@@ -1,0 +1,33 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  --color-canvas: var(--kinema-canvas);
+  --color-panel: var(--kinema-panel);
+  --color-line: var(--kinema-line);
+  --color-ink: var(--kinema-ink);
+  --color-muted: var(--kinema-muted);
+  --color-overlay: var(--kinema-overlay);
+  --color-accent: var(--kinema-accent);
+  --color-accent-ink: var(--kinema-accent-ink);
+  --color-caution: var(--kinema-caution);
+  --color-stop: var(--kinema-stop);
+  --radius-control: var(--kinema-radius-control);
+  --radius-panel: var(--kinema-radius-panel);
+  --font-sans: var(--kinema-font-sans), system-ui, sans-serif;
+  --font-mono: var(--kinema-font-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+  }
+
+  a:focus-visible {
+    @apply outline-2 outline-offset-4 outline-accent;
+  }
+}

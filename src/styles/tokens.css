@@ -1,0 +1,14 @@
+:root {
+  --kinema-canvas: #131312;
+  --kinema-panel: #1b1b19;
+  --kinema-line: #2a2926;
+  --kinema-ink: #eceae4;
+  --kinema-muted: #aaa8a0;
+  --kinema-overlay: #f8fafc;
+  --kinema-accent: #3e968c;
+  --kinema-accent-ink: var(--kinema-canvas);
+  --kinema-caution: #d49b4b;
+  --kinema-stop: #d96b6b;
+  --kinema-radius-control: 0.375rem;
+  --kinema-radius-panel: 0.75rem;
+}
