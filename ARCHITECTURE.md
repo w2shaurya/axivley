@@ -8,6 +8,7 @@ The workbench in `/assess` decodes a local clip, extracts pose samples, and disp
 | `src/lib/pose` | Landmark extraction and pose-specific quality checks. |
 | `src/lib/biomechanics` | Pure TypeScript calculations over numeric inputs. |
 | `src/lib/assessment` | Deterministic rules over quality checks and movement measures. |
+| `src/lib/anatomy` | Readonly region content and measurement references for educational video review. |
 | `src/lib/storage` | IndexedDB access and local record deletion. |
 | `src/lib/benchmark` | Pose export serialization and browser downloads. |
 | `src/components` | Shared UI and presentation. |
@@ -30,3 +31,9 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp, keeps missing samples, and groups traces by unit. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
 
 The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) records version `4.1`, the calculation and cue for each rule, and the Day 8 check for front squat standing transitions at repetition boundaries.
+
+## Anatomy and movement context
+
+`/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Kinema and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
+
+The catalog and the assessment selector share the protocol definitions in `src/lib/pose/protocols.ts`. An inspector link includes one `movement` value (`squat` or `arm_raise`) and one `view` value (`front` or `side`). `/assess` validates the pair inside the workbench's Suspense boundary and uses it to initialize the selector. A missing, repeated, or invalid value opens Squat — Front. The page heading prerenders, and each extraction captures the selected protocol when it starts. Clearing a clip keeps the selected protocol.

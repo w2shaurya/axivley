@@ -82,3 +82,20 @@ The Observations & Cues panel shows version `4.1` assessment evidence, recording
 The production server started with `npm.cmd run start -- -H 127.0.0.1 -p 3129`. The temporary Chromium 159 harness used generated video and synthetic landmarks and found the exact scope text visible in all three panel states at 1440 × 960 and 375 × 812. The 12.167 s, 13.000 s, and 13.867 s rep buttons shared one row and the page fit both viewports. A jump during playback paused the video at 13.000 s and aligned the skeleton and chart cursor. A mismatched squat kept rep timing. Both viewports recorded zero third-party requests, CSP violations, hydration warnings, console warnings, and console errors. The first desktop run identified a missing favicon request. A local Assess icon resolved the 404 and returned HTTP 200 in the verified run.
 
 Unit tests check the evidence, frame targets, capture gates, and terminology across all four protocols. The language test permits the exact scope note in its own field and checks the rest of the generated copy for diagnostic, fault, injury-risk, and muscle-attribution claims. This browser run exercised production UI integration with a pose fixture. Real-clip inference and threshold calibration were outside the run. In Day 8, compare front squat medial-offset peaks from wide-stance standing transitions with peaks from the movement phases. Day 5 can proceed with the interactive anatomical symptom mapper.
+
+## Day 5
+
+`/symptoms` maps 12 regions across front and back diagrams. The map and region index share a selection. A movement filter narrows the video checks, and each region shows when to seek clinical evaluation. The links open `/assess` with a validated squat or arm-raise protocol. Tests cover query fallback, protocol locking while extracting, and Clear session with a linked protocol.
+
+| Command | Result |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 169 passed and 0 failed across 15 files. |
+| `npm.cmd run build` | Exit 0. All four app routes prerendered. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Production server ready. |
+| `node "$env:TEMP/kinema-day5-check.mjs"` | Exit 0 on the final run. Desktop and mobile passed. |
+
+Chromium 159 checked the production build at 1440 × 960 and 375 × 812. Both viewports passed the view and filter controls, SVG pointer or touch selection, keyboard selection on the map and index, and the clinical callout check. On mobile, the details link moved focus to the inspector. The arm-raise link opened the exact Assess URL with Arm Raise — Side selected. Direct navigation selected Squat — Side, and a repeated view parameter opened Squat — Front.
+
+All four app routes returned HTTP 200 with CSP headers. Each viewport recorded 68 same-origin requests, zero third-party requests, CSP violations, hydration warnings, console warnings, and console errors. Both pages fit the viewport. The language scan passed for all regions and the mapper UI. This run used the Assess intake controls. Real-clip inference and threshold calibration remain open. Day 6 can add explicit local session saving, review and deletion controls, and longitudinal comparison.

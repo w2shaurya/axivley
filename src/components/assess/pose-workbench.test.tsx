@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
+import { protocolFromQuery } from "@/lib/pose/protocols";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { PoseWorkbench } from "./pose-workbench";
 import type { ReplayHandle } from "./video-replay";
@@ -76,4 +77,34 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:replacement.mp4");
+});
+
+it("locks a linked protocol during extraction and keeps that choice after clearing the clip", async () => {
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: () => "blob:linked.mp4",
+    revokeObjectURL,
+  }));
+  const initialProtocolKey = protocolFromQuery(new URLSearchParams("movement=arm_raise&view=side"));
+  const result = fixture("arm-raise", "side");
+  let finish: (clip: PoseExtractionResult) => void = () => { throw new Error("Extraction was not started"); };
+  extractPose.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+
+  render(<PoseWorkbench initialProtocolKey={initialProtocolKey} />);
+  const picker = screen.getByLabelText<HTMLSelectElement>("Movement and requested view");
+  expect(picker.value).toBe("raise-side");
+  selectClip();
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  expect(picker.disabled).toBe(true);
+  await waitFor(() => expect(extractPose).toHaveBeenCalledTimes(1));
+  const pending = extractPose.mock.calls[0][0] as { protocol: PoseProtocol; signal: AbortSignal };
+  expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  expect(pending.signal.aborted).toBe(true);
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:linked.mp4");
+  expect(picker.disabled).toBe(false);
+  expect(picker.value).toBe("raise-side");
+  await act(async () => finish(result));
+  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
 });

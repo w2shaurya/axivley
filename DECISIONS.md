@@ -12,7 +12,7 @@ Use one semantic token file for the shell. Components refer to roles such as sur
 
 ## Anatomy assets
 
-Consider `open-anatomy-3d` after checking its license and download size. Plan a 2D SVG fallback for the anatomy mapper.
+Use inline front and back SVG diagrams for the anatomy mapper. The diagrams and the button index share a region selection. The local diagrams load with the mapper and support pointer and keyboard selection under the app's content security policy.
 
 ## Project-local development skills
 
@@ -50,3 +50,18 @@ Version `4.1` keeps coaching rules separate from projected measurements. Observa
 All three assessment states identify the feedback as educational and state the medical scope explicitly. The language test requires the exact wording in the scope field and applies the blocked language checks to the rest of the generated assessment.
 
 Keep the Day 3 front squat medial-offset window across the full rep. During Day 8 calibration compare wide-stance standing transitions at the boundaries with the movement phases to see which frames should drive review. [Assessment rules](ASSESSMENT_RULES.md) records the calculation and threshold.
+
+## Day 5 movement context
+
+The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.
+
+The clinical-evaluation copy uses warning signs and the corresponding urgency from these NHS references. The links are here for content review.
+
+- Knee locking, giving way, inability to bear weight, swelling, and heat with fever. [Knee pain](https://www.nhs.uk/symptoms/knee-pain/)
+- Hip pain that limits activity or sleep, sudden severe pain, swelling with heat, and severe symptoms after a fall. [Hip pain in adults](https://www.nhs.uk/symptoms/hip-pain/)
+- Sudden ankle symptoms, difficulty walking, and changes in sensation. [Ankle pain](https://www.nhs.uk/symptoms/foot-pain/ankle-pain/), [Foot and ankle pain](https://clch.nhs.uk/services/musculoskeletal-physiotherapy/managing-conditions/foot-and-ankle-pain)
+- Sudden severe shoulder pain, marked swelling, inability to move the arm, and persistent changes in sensation. [Shoulder pain](https://www.nhs.uk/symptoms/shoulder-pain/)
+- Neck pain with changes in arm sensation, walking, or hand movement. [Neck pain](https://www.nhs.uk/symptoms/neck-pain-and-stiff-neck/), [Lower back and neck](https://www.esht.nhs.uk/service/physiotherapy/where-does-it-hurt/lower-back-and-neck/)
+- Back pain after a serious accident or with new loss of sensation around the genitals or anus or sudden bladder or bowel changes. [Back pain](https://www.nhs.uk/conditions/back-pain/)
+- Sudden thigh pain with difficulty standing or walking, or substantial or worsening bruising and swelling. [Hamstring injury](https://www.nhs.uk/conditions/hamstring-injury/)
+- One-sided calf swelling or pain, including when chest pain or shortness of breath calls for emergency care. [NHS leg pain and swelling guidance](https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/), [Lower-leg warning signs](https://www.pah.nhs.uk/resources/soft-tissue-injury-knee/)

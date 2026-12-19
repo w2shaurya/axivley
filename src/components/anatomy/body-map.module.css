@@ -1,0 +1,67 @@
+.map {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  margin-inline: auto;
+}
+
+.outline {
+  fill: var(--kinema-panel);
+  stroke: var(--kinema-muted);
+  stroke-opacity: 0.65;
+  stroke-width: 1.2;
+}
+
+.contour {
+  fill: none;
+  stroke: var(--kinema-muted);
+  stroke-opacity: 0.35;
+  stroke-linecap: round;
+  stroke-width: 1.1;
+}
+
+.zone {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.target {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.marker {
+  fill: var(--kinema-canvas);
+  stroke: var(--kinema-muted);
+  stroke-width: 1.2;
+  pointer-events: none;
+}
+
+.center {
+  fill: var(--kinema-muted);
+  pointer-events: none;
+}
+
+.zone:hover .marker {
+  stroke: var(--kinema-overlay);
+  stroke-width: 2;
+}
+
+.zone[aria-pressed="true"] .marker {
+  fill: var(--kinema-accent);
+  stroke: var(--kinema-overlay);
+  stroke-width: 1.6;
+}
+
+.zone[aria-pressed="true"] .center {
+  fill: var(--kinema-accent-ink);
+}
+
+.zone:focus-visible {
+  outline: none;
+}
+
+.zone:focus-visible .target {
+  stroke: var(--kinema-overlay);
+}
