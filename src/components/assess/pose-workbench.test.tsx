@@ -1,15 +1,24 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { PoseWorkbench } from "./pose-workbench";
+import type { ReplayHandle } from "./video-replay";
 
-const { extractPose } = vi.hoisted(() => ({ extractPose: vi.fn() }));
+const { extractPose, seekToMs } = vi.hoisted(() => ({ extractPose: vi.fn(), seekToMs: vi.fn() }));
 vi.mock("@/lib/pose/extract-pose", () => ({ extractPose }));
-vi.mock("./video-replay", () => ({ VideoReplay: () => <div aria-label="Video replay" /> }));
+vi.mock("./analysis-chart", () => ({ AnalysisChart: () => null }));
+vi.mock("./video-replay", () => ({
+  VideoReplay: function VideoReplay({ ref }: { ref: Ref<ReplayHandle> }) {
+    useImperativeHandle(ref, () => ({ seekToMs }));
+    return <div aria-label="Video replay" />;
+  },
+}));
 
 afterEach(() => {
   extractPose.mockReset();
+  seekToMs.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -25,12 +34,6 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
     createObjectURL: (file: File) => `blob:${file.name}`,
     revokeObjectURL,
   }));
-  const observers = class implements ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  vi.stubGlobal("ResizeObserver", observers);
   const result = fixture("squat", "front");
   let finish: (clip: PoseExtractionResult) => void = () => { throw new Error("Extraction was not started"); };
   extractPose.mockResolvedValueOnce(result).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -41,6 +44,9 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   const summary = await screen.findByRole("region", { name: "Movement analysis" });
   expect(summary.textContent).toContain("Squat — Front");
   expect(summary.textContent).toContain("3 complete reps");
+  const panel = screen.getByRole("region", { name: "Observations & Cues" });
+  fireEvent.click(within(panel).getByRole("button", { name: /Jump to frame/ }));
+  expect(seekToMs.mock.calls).toEqual([[2000]]);
   fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "raise-side" } });
   expect(summary.textContent).toContain("Squat — Front");
 
@@ -49,10 +55,12 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   const pending = extractPose.mock.calls[1][0] as { protocol: PoseProtocol; signal: AbortSignal };
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(pending.signal.aborted).toBe(true);
   await act(async () => finish(result));
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
 
   extractPose.mockResolvedValue(result);
   fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "squat-front" } });
@@ -61,9 +69,11 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   selectClip("replacement.mp4");
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:first.mp4");
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
   await screen.findByRole("region", { name: "Movement analysis" });
   fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:replacement.mp4");
 });

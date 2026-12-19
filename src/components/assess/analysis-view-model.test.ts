@@ -61,7 +61,10 @@ describe("analysis view model", () => {
       { seriesId: "right", frameIndex: 5, startMs: 167, endMs: 167 },
       { seriesId: "left", frameIndex: 7, startMs: 233, endMs: 233 },
     ]);
-    expect(formatMeasurement(0, "°")).toBe("0°");
+    expect(formatMeasurement(0, "°")).toBe("0.0°");
+    expect(formatMeasurement(14, "%")).toBe("14.0%");
+    expect(formatMeasurement(4, "pp")).toBe("4.0\u00a0pp");
+    expect(formatMeasurement(150, "ms")).toBe("150\u00a0ms");
     expect(formatMeasurement(null, "%")).toBe("Unavailable");
     expect(formatMeasurement(NaN, "°")).toBe("Unavailable");
   });

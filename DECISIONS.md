@@ -42,3 +42,11 @@ Use the selected hip and ankle for side squats. A hidden far leg can otherwise i
 Separate counting from measurement eligibility. A squat with an unsuitable view can retain reliable event times. An arm raise needs a confirmed view because its primary trace depends on the requested movement plane. Low wrist visibility reduces confidence in a visible upper-arm measurement.
 
 Keep partial events for replay. Summarize valid complete reps with medians and report depth variation within the recording. Synthetic fixtures verified these conventions. Calibration against real recordings remains open.
+
+## Day 4 movement assessment
+
+Version `4.1` keeps coaching rules separate from projected measurements. Observations name the metric, evidence and provisional rule. A failed view or tracking check leaves capture guidance, with rep timing available when the analysis can count a mismatched squat reliably. Front arm-raise height and timing comparisons use complete reps with both wrists visible. Shoulder-to-elbow elevation remains available with a confidence note when a wrist is obscured.
+
+All three assessment states identify the feedback as educational and state the medical scope explicitly. The language test requires the exact wording in the scope field and applies the blocked language checks to the rest of the generated assessment.
+
+Keep the Day 3 front squat medial-offset window across the full rep. During Day 8 calibration compare wide-stance standing transitions at the boundaries with the movement phases to see which frames should drive review. [Assessment rules](ASSESSMENT_RULES.md) records the calculation and threshold.

@@ -1,0 +1,126 @@
+import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { assessArmRaise } from "./arm-raise";
+import { defaultAssessmentRules, type AssessmentRulesConfig } from "./config";
+import { assessSquat } from "./squat";
+import type { AssessmentRuleId, MovementAssessmentResult, SuppressedCategory } from "./types";
+
+const scopeDisclaimer = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+
+const trackingTips = {
+  no_pose: "Keep your whole body in frame and record in even light with a plain background.",
+  low_coverage: "Keep your whole body in frame from the first position through the last rep.",
+  frame_edge: "Move the camera farther back so your hands and feet stay in frame throughout the movement.",
+  low_visibility: "Use brighter, even light and clothing that stands out from the background.",
+  detection_gap: "Keep the camera still and clear any objects between you and the camera.",
+};
+
+const protocolRules = {
+  squat: {
+    front: ["front_squat_knee_medial_offset", "front_squat_lateral_hip_shift"],
+    side: ["side_squat_knee_flexion_range", "side_squat_forward_trunk_inclination", "side_squat_depth_consistency"],
+  },
+  "arm-raise": {
+    front: ["front_arm_raise_bilateral_elevation", "front_arm_raise_peak_elevation_difference", "front_arm_raise_peak_timing_offset"],
+    side: ["side_arm_raise_near_arm_elevation", "side_arm_raise_trunk_change"],
+  },
+} as const satisfies Record<MovementAnalysisResult["movement"], Record<MovementAnalysisResult["requestedView"], readonly AssessmentRuleId[]>>;
+
+function viewExclusion({ movement, requestedView }: MovementAnalysisResult): SuppressedCategory[] {
+  if (requestedView === "front") return movement === "squat" ? [{
+    id: "front_view_knee_flexion", reason: "view", detail: "Use a side recording to see how much the knee bends.",
+  }] : [];
+  return movement === "squat" ? [{
+    id: "side_view_bilateral_symmetry", reason: "view", detail: "Use a front recording to compare both sides.",
+  }] : [{
+    id: "side_view_far_arm_comparison", reason: "view", detail: "Use a front recording to compare both arms.",
+  }];
+}
+
+function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualitySummary) {
+  const { reasons, requestedView, viewCheck } = analysis;
+  const isSide = requestedView === "side";
+  const angle = isSide ? "from the side, with your near shoulder and hip in profile" : "straight on, with both shoulders and hips facing the camera";
+  const tips: string[] = [];
+  if (viewCheck.apparentView === "uncertain" || reasons.includes("uncertain_view")) {
+    tips.push(`Set the camera ${angle} and avoid a diagonal angle.`);
+  } else if (viewCheck.viewMismatch || viewCheck.apparentView !== requestedView || reasons.includes("view_mismatch")) {
+    tips.push(`Turn 90° relative to the camera and record ${angle}.`);
+  }
+  if (quality.qualityStatus !== "usable") {
+    tips.push(...quality.reasons.map(reason => trackingTips[reason]));
+    if (!quality.reasons.length) tips.push("Keep your whole body in frame and record in brighter, even light.");
+  }
+  if (reasons.includes("no_measured_side")) tips.push("Keep your near shoulder, hip, knee and ankle visible in profile.");
+  if (reasons.includes("insufficient_trace")) tips.push("Keep the moving joints in frame for the entire repetition.");
+  if (reasons.includes("invalid_input")) tips.push("Re-record the clip with a steady camera and try opening the new file.");
+  if (reasons.includes("invalid_baseline") || reasons.includes("partial_rep")) {
+    tips.push(analysis.movement === "squat" ? "Start and finish standing, with a brief pause." : "Start and finish with your arms down, with a brief pause.");
+  }
+  if (reasons.includes("unknown_facing") || (isSide && analysis.measuredSide !== "none" && analysis.facingDirection === "unknown")) {
+    tips.push("Keep your face and near foot visible in profile so Kinema can tell which way you’re facing.");
+  }
+  if (reasons.includes("low_wrist_visibility") || analysis.series.some(trace => trace.reducedConfidenceMs.length > 0)) {
+    tips.push("Keep your wrists in frame from arms down to the top of the reach.");
+  }
+  if (reasons.includes("incomplete_measurement") && !tips.length) tips.push("Keep your hands, feet and the joints between them visible throughout the rep.");
+  return [...new Set(tips)];
+}
+
+function withheldProtocol(analysis: MovementAnalysisResult, reason: "capture" | "no_complete_rep", detail: string) {
+  return [...viewExclusion(analysis), ...protocolRules[analysis.movement][analysis.requestedView].map(id => ({ id, reason, detail }))];
+}
+
+function captureOnly(analysis: MovementAnalysisResult, rulesVersion: AssessmentRulesConfig["rulesVersion"],
+  tips: string[]): MovementAssessmentResult {
+  const timingAvailable = analysis.movement === "squat" && analysis.countEligible &&
+    (analysis.viewCheck.viewMismatch || analysis.reasons.includes("view_mismatch"));
+  const [first = "Keep your whole body in frame and record in brighter, even light.", ...rest] = tips;
+  return {
+    rulesVersion, status: "capture_guidance_only", headline: "This clip needs a clearer recording",
+    summary: timingAvailable
+      ? "You can still review rep timing. Movement observations are withheld until the camera view matches."
+      : "The view or tracking in this clip leaves too little information for movement observations.",
+    scopeDisclaimer, observations: [], captureGuidance: [first, ...rest],
+    suppressedCategories: withheldProtocol(analysis, "capture", "The view or tracking did not support this measurement."),
+  };
+}
+
+function observationSummary(observations: number, limited: boolean) {
+  if (!observations) return "There were no observations to show from the available measurements.";
+  if (limited) return "The observations use the complete reps with reliable measurements.";
+  return "Compare this set with another recording from the same camera view.";
+}
+
+/** Apply versioned rules to existing image-plane measurements without changing analysis or quality data. */
+export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality: PoseQualitySummary,
+  config: AssessmentRulesConfig = defaultAssessmentRules): MovementAssessmentResult {
+  const { rulesVersion, minimumCompleteReps } = config;
+  const captureGuidance = assessabilityTips(analysis, quality);
+  if (analysis.assessmentStatus === "unable_to_assess" || quality.qualityStatus === "unusable" ||
+    analysis.viewCheck.viewMismatch || analysis.viewCheck.apparentView !== analysis.requestedView || !analysis.countEligible) {
+    return captureOnly(analysis, rulesVersion, captureGuidance);
+  }
+  const reps = analysis.reps.filter(rep => rep.status === "complete");
+  if (analysis.completeRepCount < minimumCompleteReps || reps.length < minimumCompleteReps) {
+    return {
+      rulesVersion, status: "limited", headline: "Record a complete repetition",
+      summary: analysis.reps.some(rep => rep.status === "partial")
+        ? "Only partial reps were tracked. Movement observations need at least one complete rep."
+        : "Movement observations need at least one complete rep from start to finish.",
+      scopeDisclaimer, observations: [], captureGuidance,
+      suppressedCategories: withheldProtocol(analysis, "no_complete_rep", "This measurement needs a complete rep."),
+    };
+  }
+  const evaluate = analysis.movement === "squat" ? assessSquat : assessArmRaise;
+  const results = evaluate({ analysis, reps }, config);
+  const observations = results.flatMap(result => result.outcome === "observation" ? [result.observation] : []);
+  const suppressed = results.flatMap(result => result.outcome !== "within_band" && result.suppression ? [result.suppression] : []);
+  const limited = analysis.assessmentStatus === "partial" || quality.qualityStatus === "caution" ||
+    suppressed.some(item => item.reason !== "too_few_reps");
+  return {
+    rulesVersion, status: limited ? "limited" : "assessed", headline: limited ? "Some measurements are limited" : "Movement observations are ready",
+    summary: observationSummary(observations.length, limited), scopeDisclaimer, captureGuidance, observations,
+    suppressedCategories: [...viewExclusion(analysis), ...suppressed],
+  };
+}

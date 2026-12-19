@@ -1,0 +1,68 @@
+import type { AssessmentRulesConfig } from "./config";
+
+export const ruleLabels = {
+  front_squat_knee_medial_offset: "Inward knee offset",
+  front_squat_lateral_hip_shift: "Lateral hip shift",
+  side_squat_knee_flexion_range: "Projected knee flexion",
+  side_squat_forward_trunk_inclination: "Forward trunk inclination",
+  side_squat_depth_consistency: "Depth consistency",
+  front_arm_raise_bilateral_elevation: "Bilateral arm elevation",
+  front_arm_raise_peak_elevation_difference: "Arm elevation difference",
+  front_arm_raise_peak_timing_offset: "Arm peak timing",
+  side_arm_raise_near_arm_elevation: "Near-arm elevation",
+  side_arm_raise_trunk_change: "Trunk change at peak reach",
+  front_view_knee_flexion: "Side-on knee flexion",
+  side_view_bilateral_symmetry: "Left-to-right squat comparison",
+  side_view_far_arm_comparison: "Far-arm comparison",
+} as const;
+
+export type SuppressedCategoryId = keyof typeof ruleLabels;
+export type AssessmentRuleId = Exclude<SuppressedCategoryId,
+  "front_view_knee_flexion" | "side_view_bilateral_symmetry" | "side_view_far_arm_comparison">;
+
+export type SuppressedCategory = Readonly<{
+  id: SuppressedCategoryId;
+  reason: "capture" | "view" | "no_complete_rep" | "too_few_reps" | "missing_metric" | "unknown_facing" | "wrist_visibility";
+  detail: string;
+}>;
+
+export type AssessmentEvidence = Readonly<{
+  metricLabel: string;
+  observedValue: number;
+  unit: "°" | "%" | "pp" | "ms";
+  ruleDescription: string;
+}>;
+
+export type AssessmentJumpTarget = Readonly<{ timestampMs: number; label: string; repIndex?: number }>;
+
+export type AssessmentObservation = Readonly<{
+  id: AssessmentRuleId;
+  category: "tracking" | "depth_range" | "alignment" | "symmetry" | "consistency" | "compensation";
+  severity: "neutral" | "review";
+  title: string;
+  detail: string;
+  evidence: readonly AssessmentEvidence[];
+  cue: string;
+  jumpTarget?: AssessmentJumpTarget;
+}>;
+
+type AssessmentSummary = Readonly<{
+  rulesVersion: AssessmentRulesConfig["rulesVersion"];
+  headline: string;
+  summary: string;
+  scopeDisclaimer: string;
+  suppressedCategories: readonly SuppressedCategory[];
+}>;
+
+export type MovementAssessmentResult = AssessmentSummary & (
+  | Readonly<{
+    status: "assessed" | "limited";
+    captureGuidance: readonly string[];
+    observations: readonly AssessmentObservation[];
+  }>
+  | Readonly<{
+    status: "capture_guidance_only";
+    captureGuidance: readonly [string, ...string[]];
+    observations: readonly [];
+  }>
+);

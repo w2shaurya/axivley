@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { assessMovementAnalysis } from "@/lib/assessment/assess";
 import { fixture, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
-import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { evaluatePoseQuality } from "@/lib/pose/quality";
+import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
 import { AnalysisReview } from "./analysis-review";
 import { buildChartGroups, groupReviewHighlights } from "./analysis-view-model";
 import { createReplayClock } from "./replay-clock";
 
 afterEach(() => vi.unstubAllGlobals());
+
+const scopeDisclaimer = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
 function watchChartSize() {
   const callbacks = new Set<ResizeObserverCallback>();
@@ -23,21 +27,36 @@ function watchChartSize() {
   });
 }
 
-function renderReview(analysis: MovementAnalysisResult) {
+function renderReview(clip: PoseExtractionResult) {
   watchChartSize();
   const clock = createReplayClock();
   const onJump = vi.fn();
-  const view = render(<AnalysisReview analysis={analysis} protocolLabel="Locked protocol" durationMs={10100} clock={clock} onJump={onJump} />);
+  const analysis = run(clip);
+  const assessment = assessMovementAnalysis(analysis, evaluatePoseQuality(clip));
+  const view = render(<AnalysisReview analysis={analysis} assessment={assessment} protocolLabel="Locked protocol"
+    durationMs={10100} clock={clock} onJump={onJump} />);
   return { ...view, clock, onJump };
 }
 
+function assessmentPanel() {
+  return within(screen.getByRole("region", { name: "Observations & Cues" }));
+}
+
 it("renders front squat measurements and valid zero without presenting side measurements", async () => {
-  renderReview(run(fixture("squat", "front")));
+  const { onJump } = renderReview(fixture("squat", "front"));
   const summary = screen.getByRole("region", { name: "Movement analysis" });
   expect(within(summary).getByRole("status").textContent).toBe("Assessed");
   expect(within(summary).getByText("Locked protocol")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
-  expect(within(summary).getByText("Left knee offset").nextElementSibling?.textContent).toBe("0%");
+  expect(within(summary).getByText("Left knee offset").nextElementSibling?.textContent).toBe("0.0%");
+  const panel = assessmentPanel();
+  expect(panel.getByRole("status").textContent).toBe("Assessed");
+  expect(panel.getByText("15.0%")).toBeTruthy();
+  expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
+  expect(onJump.mock.calls).toEqual([[2000]]);
+  fireEvent.click(panel.getByText("Not evaluated in this view"));
+  expect(panel.getByText("Side-on knee flexion").closest("details")?.open).toBe(true);
   await screen.findByRole("region", { name: "Movement over time" });
   expect(screen.queryByText("Projected knee flexion")).toBeNull();
   expect(screen.queryByText("Trunk inclination")).toBeNull();
@@ -46,17 +65,21 @@ it("renders front squat measurements and valid zero without presenting side meas
 it("presents cautionary wrist and facing states with eligible measurements", () => {
   const arm = fixture("arm-raise", "front");
   obscure(arm, [15]);
-  const first = renderReview(run(arm));
+  const first = renderReview(arm);
   expect(screen.getByText("Partial", { selector: "[role=status]" })).toBeTruthy();
   expect(screen.getByText(/Wrist visibility was low/)).toBeTruthy();
   expect(screen.getAllByText("Left arm elevation").length).toBeGreaterThan(0);
+  expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
+  expect(assessmentPanel().getByText(scopeDisclaimer)).toBeTruthy();
+  expect(assessmentPanel().getByText("156.0°")).toBeTruthy();
+  expect(assessmentPanel().getByText(/Wrist visibility was reduced/)).toBeTruthy();
   first.unmount();
 
   const squat = fixture("squat", "side");
   for (const frame of squat.frames) {
     if (frame.detected) frame.landmarks[0].x = frame.landmarks[8].x - 0.1;
   }
-  renderReview(run(squat));
+  renderReview(squat);
   expect(screen.getByText("Facing unclear")).toBeTruthy();
   expect(screen.getByText(/Facing direction is unclear/)).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
@@ -65,13 +88,15 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
 });
 
 it("distinguishes static recordings from partial-only clips", () => {
-  const first = renderReview(run(fixture("squat", "front", { motion: () => 0 })));
+  const first = renderReview(fixture("squat", "front", { motion: () => 0 }));
   expect(screen.getByText("0 complete reps")).toBeTruthy();
   expect(screen.getByText("No repetitions detected in this clip.")).toBeTruthy();
   expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+  expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
+  expect(assessmentPanel().queryByRole("list", { name: "Movement observations" })).toBeNull();
   first.unmount();
 
-  renderReview(run(fixture("squat", "front", { count: 65 })));
+  renderReview(fixture("squat", "front", { count: 65 }));
   expect(screen.getByText("0 complete reps · 1 partial")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Jump to rep 1 bottom/ })).toBeTruthy();
   expect(screen.queryByText("No repetitions detected in this clip.")).toBeNull();
@@ -80,8 +105,14 @@ it("distinguishes static recordings from partial-only clips", () => {
 it.each(["squat", "arm-raise"] as const)("respects view gating for %s", (movement) => {
   const clip = fixture(movement, "side");
   clip.clip.requestedView = "front";
-  renderReview(run(clip));
-  expect(screen.getByRole("status").textContent).toBe("Unable to assess");
+  renderReview(clip);
+  const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  expect(summary.getByRole("status").textContent).toBe("Unable to assess");
+  const panel = assessmentPanel();
+  expect(panel.getByRole("status").textContent).toBe("Capture guidance only");
+  expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
+  expect(panel.getByText(/Turn 90°/)).toBeTruthy();
+  expect(panel.queryByRole("list", { name: "Movement observations" })).toBeNull();
   expect(screen.getByText("View mismatch · Appears side")).toBeTruthy();
   expect(screen.queryByText("Projected knee flexion")).toBeNull();
   expect(screen.queryByText("Left knee offset")).toBeNull();
@@ -98,8 +129,9 @@ it.each(["squat", "arm-raise"] as const)("respects view gating for %s", (movemen
 });
 
 it("jumps to exact repetition timestamps and tracks the active row", () => {
-  const analysis = run(fixture("arm-raise", "side"));
-  const { clock, onJump } = renderReview(analysis);
+  const clip = fixture("arm-raise", "side");
+  const analysis = run(clip);
+  const { clock, onJump } = renderReview(clip);
   const [rep] = analysis.reps;
   for (const event of ["start", "peak", "end"]) {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`Jump to rep 1 ${event}`) }));

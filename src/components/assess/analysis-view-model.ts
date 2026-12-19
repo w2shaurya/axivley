@@ -80,7 +80,8 @@ export function groupReviewHighlights(highlights: Highlight[]): ReviewInterval[]
 
 export function formatMeasurement(value: number | null | undefined, unit: SummaryMetric["units"]) {
   if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const rounded = Number(value.toFixed(unit === "ms" ? 0 : 1));
+  const places = unit === "ms" ? 0 : 1;
+  const rounded = Number(value.toFixed(places)).toFixed(places);
   return `${rounded}${unit === "°" || unit === "%" ? "" : "\u00a0"}${unit}`;
 }
 

@@ -25,6 +25,8 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 
 ## Movement review
 
-`PoseWorkbench` evaluates tracking quality and calls `analyzePoseExtraction` when the current extraction completes. The result stays with the clip and the protocol selected at extraction start. Clearing or replacing the clip also clears the result.
+`PoseWorkbench` evaluates tracking quality and calls `analyzePoseExtraction` when the current extraction completes. It passes those two results to the pure `assessMovementAnalysis` rules and stores the assessment with the clip and the protocol selected at extraction start. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
 
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp, keeps missing samples, and groups traces by unit. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
+
+The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) records version `4.1`, the calculation and cue for each rule, and the Day 8 check for front squat standing transitions at repetition boundaries.

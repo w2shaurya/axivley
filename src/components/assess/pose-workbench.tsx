@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import { downloadPose } from "@/lib/benchmark/download-pose";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import type { ExtractionProgress } from "@/lib/pose/extract-pose";
@@ -24,7 +25,8 @@ type Session =
   | { status: "empty" }
   | { status: "ready"; selection: Selection }
   | { status: "extracting"; selection: Selection; progress: ExtractionProgress; started: number }
-  | { status: "complete"; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string; analysis: MovementAnalysisResult }
+  | { status: "complete"; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string;
+    analysis: MovementAnalysisResult; assessment: MovementAssessmentResult }
   | { status: "failed"; selection: Selection; message: string };
 
 const percentage = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -151,8 +153,9 @@ export function PoseWorkbench() {
     setNotice("");
     setSession({ status: "extracting", selection, started, progress: { completed: 0, total: 0, elapsedMs: 0 } });
     try {
-      const [{ extractPose }, { analyzePoseExtraction }] = await Promise.all([
+      const [{ extractPose }, { analyzePoseExtraction }, { assessMovementAnalysis }] = await Promise.all([
         import("@/lib/pose/extract-pose"), import("@/lib/biomechanics/analyze"),
+        import("@/lib/assessment/assess"),
       ]);
       const result = await extractPose({
         ...selection, signal: controller.signal, protocol,
@@ -163,7 +166,8 @@ export function PoseWorkbench() {
       if (active.current === controller) {
         const quality = evaluatePoseQuality(result);
         const analysis = analyzePoseExtraction(result, quality);
-        setSession({ status: "complete", selection, result, quality, protocolLabel, analysis });
+        const assessment = assessMovementAnalysis(analysis, quality);
+        setSession({ status: "complete", selection, result, quality, protocolLabel, analysis, assessment });
       }
     } catch (error) {
       if (active.current === controller) {
@@ -247,7 +251,7 @@ export function PoseWorkbench() {
           </section>
           {session.status === "complete" ? (
             <>
-              <AnalysisReview analysis={session.analysis} protocolLabel={session.protocolLabel} clock={clock}
+              <AnalysisReview analysis={session.analysis} assessment={session.assessment} protocolLabel={session.protocolLabel} clock={clock}
                 durationMs={session.result.clip.durationS * 1000} onJump={jumpToFrame} />
               <Diagnostics {...session} />
             </>

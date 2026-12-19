@@ -67,3 +67,18 @@ Chromium 159 opened the production build at desktop and mobile widths. MediaPipe
 The browser checks recorded zero third-party requests and zero CSP violations. React and Recharts emitted no hydration or chart sizing warnings. MediaPipe logged OpenGL and ROI warnings, and the desktop smoke check logged a same-origin favicon 404.
 
 The private front and side development clips still need comparison with reference counts, event times, and visible motion. Day 4 can use the existing analysis result for deterministic assessment rules and coaching cues.
+
+## Day 4
+
+The Observations & Cues panel shows version `4.1` assessment evidence, recording tips, and the reasons a measurement was withheld. Its scope note identifies the feedback as educational and states that it is not a medical diagnosis. Observation jumps use the same paused replay, overlay, and chart cursor as repetition jumps. The repetition breakdown keeps the three event buttons on one row and displays percentages and angles to one decimal. [Assessment rules](ASSESSMENT_RULES.md) records the thresholds and their evidence. The rules and the video stay in the browser.
+
+| Command | Result |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 129 passed and 0 failed across 13 files. |
+| `npm.cmd run build` | Exit 0. `/assess` and its local tab icon were prerendered. |
+
+The production server started with `npm.cmd run start -- -H 127.0.0.1 -p 3129`. The temporary Chromium 159 harness used generated video and synthetic landmarks and found the exact scope text visible in all three panel states at 1440 × 960 and 375 × 812. The 12.167 s, 13.000 s, and 13.867 s rep buttons shared one row and the page fit both viewports. A jump during playback paused the video at 13.000 s and aligned the skeleton and chart cursor. A mismatched squat kept rep timing. Both viewports recorded zero third-party requests, CSP violations, hydration warnings, console warnings, and console errors. The first desktop run identified a missing favicon request. A local Assess icon resolved the 404 and returned HTTP 200 in the verified run.
+
+Unit tests check the evidence, frame targets, capture gates, and terminology across all four protocols. The language test permits the exact scope note in its own field and checks the rest of the generated copy for diagnostic, fault, injury-risk, and muscle-attribution claims. This browser run exercised production UI integration with a pose fixture. Real-clip inference and threshold calibration were outside the run. In Day 8, compare front squat medial-offset peaks from wide-stance standing transitions with peaks from the movement phases. Day 5 can proceed with the interactive anatomical symptom mapper.

@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { useMemo } from "react";
+import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { AssessmentPanel } from "./assessment-panel";
 import { AnalysisSummary } from "./analysis-summary";
 import { buildChartGroups, groupReviewHighlights, turningPointLabel } from "./analysis-view-model";
 import { RepetitionBreakdown } from "./repetition-breakdown";
@@ -13,8 +15,9 @@ const AnalysisChart = dynamic(() => import("./analysis-chart").then((module) => 
   loading: () => <p role="status" className="text-sm text-muted">Loading chart…</p>,
 });
 
-export function AnalysisReview({ analysis, protocolLabel, durationMs, clock, onJump }: {
+export function AnalysisReview({ analysis, assessment, protocolLabel, durationMs, clock, onJump }: {
   analysis: MovementAnalysisResult;
+  assessment: MovementAssessmentResult;
   protocolLabel: string;
   durationMs: number;
   clock: ReplayClock;
@@ -25,6 +28,7 @@ export function AnalysisReview({ analysis, protocolLabel, durationMs, clock, onJ
   return (
     <>
       <AnalysisSummary analysis={analysis} protocolLabel={protocolLabel} />
+      <AssessmentPanel assessment={assessment} onJump={onJump} />
       {groups.length > 0 ? (
         <AnalysisChart groups={groups} reps={analysis.reps} turningPoint={turningPointLabel(analysis.movement)}
           highlights={highlights} durationMs={durationMs} clock={clock} onJump={onJump} />
