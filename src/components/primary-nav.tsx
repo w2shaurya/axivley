@@ -20,6 +20,7 @@ export function PrimaryNav() {
           <li key={href}>
             <Link
               href={href}
+              prefetch={href === "/symptoms" ? false : undefined}
               aria-current={pathname === href ? "page" : undefined}
               className="block rounded-control px-2.5 py-2 text-sm text-muted hover:bg-panel hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:text-ink sm:px-3"
             >

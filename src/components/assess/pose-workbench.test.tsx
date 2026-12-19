@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
+import { historyStorageKey, loadSavedSessions } from "@/lib/history/storage";
 import { protocolFromQuery } from "@/lib/pose/protocols";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { PoseWorkbench } from "./pose-workbench";
@@ -21,6 +22,7 @@ afterEach(() => {
   extractPose.mockReset();
   seekToMs.mockClear();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 function selectClip(name = "first.mp4") {
@@ -107,4 +109,42 @@ it("locks a linked protocol during extraction and keeps that choice after cleari
   expect(picker.value).toBe("raise-side");
   await act(async () => finish(result));
   expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
+});
+
+it("saves only on request, keeps the completed protocol, and resets saving for a new run or clip", async () => {
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: (file: File) => `blob:${file.name}`,
+    revokeObjectURL: vi.fn(),
+  }));
+  extractPose.mockResolvedValue(fixture("squat", "front"));
+  render(<PoseWorkbench />);
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  selectClip();
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  const button = await screen.findByRole("button", { name: "Save to History" });
+  expect(localStorage.getItem(historyStorageKey)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "raise-side" } });
+  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "  First set  " } });
+  const form = button.closest("form")!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect((await screen.findByRole("link", { name: "View history" })).getAttribute("href")).toBe("/history");
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  expect(loadSavedSessions().sessions).toEqual([expect.objectContaining({
+    note: "First set", protocol: { movement: "squat", requestedView: "front", label: "Squat — Front" },
+  })]);
+
+  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "squat-front" } });
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  await screen.findByRole("button", { name: "Save to History" });
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Note (optional)").value).toBe("");
+  selectClip("replacement.mp4");
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save to History" }));
+  await screen.findByText("Session saved in this browser.");
+  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  expect(screen.queryByRole("link", { name: "View history" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  expect(loadSavedSessions().sessions).toHaveLength(2);
 });

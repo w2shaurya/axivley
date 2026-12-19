@@ -51,6 +51,12 @@ All three assessment states identify the feedback as educational and state the m
 
 Keep the Day 3 front squat medial-offset window across the full rep. During Day 8 calibration compare wide-stance standing transitions at the boundaries with the movement phases to see which frames should drive review. [Assessment rules](ASSESSMENT_RULES.md) records the calculation and threshold.
 
+## Day 6 local summaries
+
+Use the versioned `kinema.history.v1` localStorage key for opt-in summaries. The workbench writes only when the user clicks Save to History. Keep frame data in the live workbench and its separate pose export. History exports and deletes the saved summaries through the same storage module.
+
+Match comparisons on movement, requested view, metric ID, unit, and measurement convention. Report side and version changes alongside the readings. A projected angle or offset can differ because the capture conditions changed, so display numeric differences in their original units and keep observation labels separate.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

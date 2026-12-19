@@ -1,0 +1,104 @@
+"use client";
+
+import { useState } from "react";
+import { compareTwoSessions } from "@/lib/history/compare";
+import type { SavedSessionRecord } from "@/lib/history/record";
+import { Caveats, formatSavedTime, formatValue, historyPanelClass, historySelectClass, numericClass } from "./history-ui";
+
+const hiddenObservation = "Not reported";
+const observationLabels = { neutral: "Neutral", review: "Review" } as const;
+
+function SessionPicker({ label, sessions, selected, onSelect }: {
+  label: string;
+  sessions: readonly SavedSessionRecord[];
+  selected: SavedSessionRecord;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <label className="grid min-w-0 gap-1.5 text-sm">
+      {label}
+      <select value={selected.id} onChange={(event) => onSelect(event.currentTarget.value)}
+        className={`${historySelectClass} ${numericClass} text-xs`}>
+        {sessions.toReversed().map((session) => <option key={session.id} value={session.id}>
+          {formatSavedTime(session.savedAtIso)} · {session.clipMeta.fileName}
+        </option>)}
+      </select>
+    </label>
+  );
+}
+
+function MeasurementRow({ label, baseline, comparison, difference }: {
+  label: string; baseline: string; comparison: string; difference: string;
+}) {
+  return <tr className="border-b border-line last:border-0">
+    <th scope="row" className="wrap-anywhere py-2 pr-1 text-left font-normal">{label}</th>
+    {[baseline, comparison, difference].map((value, index) => (
+      <td key={index} className={`${numericClass} wrap-anywhere py-2 pl-1 text-right`}>{value}</td>
+    ))}
+  </tr>;
+}
+
+export function CompareSessions({ sessions }: { sessions: readonly SavedSessionRecord[] }) {
+  const [selection, setSelection] = useState<{ baseline: string; comparison: string } | null>(null);
+  // The workspace supplies at least two sessions in chronological order.
+  const baseline = sessions.find(({ id }) => id === selection?.baseline) ?? sessions.at(-2)!;
+  const comparison = sessions.find(({ id }) => id !== baseline.id && id === selection?.comparison) ??
+    sessions.findLast(({ id }) => id !== baseline.id)!;
+  const result = compareTwoSessions(baseline, comparison);
+
+  return (
+    <section aria-labelledby="compare-title" className={historyPanelClass}>
+      <h2 id="compare-title" className="text-lg font-semibold">Compare sessions</h2>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <SessionPicker label="Baseline" sessions={sessions} selected={baseline} onSelect={(id) => {
+          setSelection({ baseline: id, comparison: id === comparison.id ? baseline.id : comparison.id });
+        }} />
+        <SessionPicker label="Comparison" sessions={sessions} selected={comparison} onSelect={(id) => {
+          setSelection({ baseline: id === baseline.id ? comparison.id : baseline.id, comparison: id });
+        }} />
+      </div>
+      {result.status === "compared" ? (
+        <>
+          <Caveats items={result.caveats} />
+          <table className="w-full table-fixed border-collapse text-xs sm:text-sm">
+            <caption className="pb-2 text-left text-sm text-muted">Difference is comparison minus baseline.</caption>
+            <thead className="border-b border-line text-muted">
+              <tr>
+                <th scope="col" className="w-[28%] wrap-anywhere pb-2 pr-1 text-left font-medium sm:w-[31%]">Measurement</th>
+                <th scope="col" className="wrap-anywhere pb-2 pl-1 text-right font-medium">Baseline</th>
+                <th scope="col" className="wrap-anywhere pb-2 pl-1 text-right font-medium">Comparison</th>
+                <th scope="col" className="wrap-anywhere pb-2 pl-1 text-right font-medium">Difference</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.metrics.map(({ id, label, baseline, comparison, delta }) => (
+                <MeasurementRow key={id} label={label}
+                  baseline={formatValue(baseline?.value ?? null, baseline?.units)}
+                  comparison={formatValue(comparison?.value ?? null, comparison?.units)}
+                  difference={formatValue(delta, baseline?.units, true)} />
+              ))}
+              <MeasurementRow label="Complete reps" baseline={formatValue(baseline.completeRepCount)}
+                comparison={formatValue(comparison.completeRepCount)} difference={formatValue(result.completeRepDelta, undefined, true)} />
+              <MeasurementRow label="Partial reps" baseline={formatValue(baseline.partialRepCount)}
+                comparison={formatValue(comparison.partialRepCount)} difference={formatValue(result.partialRepDelta, undefined, true)} />
+              <MeasurementRow label="Median complete rep duration" baseline={formatValue(result.repTiming.baseline, "ms")}
+                comparison={formatValue(result.repTiming.comparison, "ms")} difference={formatValue(result.repTiming.delta, "ms", true)} />
+            </tbody>
+          </table>
+          <div className="grid gap-2 border-t border-line pt-3 text-sm">
+            <h3 className="font-medium">Observation changes</h3>
+            {result.observationChanges.length ? (
+              <ul className="space-y-2">
+                {result.observationChanges.map(({ id, title, baseline, comparison }) => <li key={id} className="wrap-anywhere">
+                  <p>{title}</p>
+                  <p className="text-muted">Baseline {baseline ? observationLabels[baseline] : hiddenObservation}
+                    {" · "}Comparison {comparison ? observationLabels[comparison] : hiddenObservation}</p>
+                </li>)}
+              </ul>
+            ) : <p className="text-muted">No changes in the reported observation labels.</p>}
+          </div>
+        </>
+      ) : <p className="text-sm text-muted">Choose two different sessions from the same protocol.</p>}
+    </section>
+  );
+}

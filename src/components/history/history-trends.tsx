@@ -1,0 +1,41 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import { buttonClass } from "@/components/assess/workbench-styles";
+import type { buildLongitudinalSeries, HistoryUnit } from "@/lib/history/compare";
+import { Caveats, historyPanelClass, numericClass } from "./history-ui";
+
+const TrendChart = dynamic(() => import("./trend-chart").then((module) => module.TrendChart), {
+  ssr: false,
+  loading: () => <p role="status" className="text-sm text-muted">Loading chart…</p>,
+});
+
+const unitNames = { "°": "Degrees", "%": "Percent", pp: "Percentage points", ms: "Milliseconds" } as const;
+
+export function HistoryTrends({ trend }: { trend: ReturnType<typeof buildLongitudinalSeries> }) {
+  const [unit, setUnit] = useState<HistoryUnit>();
+  const group = trend.groups.find((item) => item.unit === unit) ?? trend.groups[0];
+
+  return (
+    <section aria-labelledby="trends-title" className={historyPanelClass}>
+      <h2 id="trends-title" className="text-lg font-semibold">Trends</h2>
+      {trend.plottableSessionCount < 2 || !group ? (
+        <p className="text-sm text-muted">Trends need measurements from at least two sessions of this protocol.</p>
+      ) : (
+        <>
+          <div role="group" aria-label="Trend measurement unit" className="flex flex-wrap gap-1.5">
+            {trend.groups.map(({ unit }) => (
+              <button key={unit} type="button" aria-pressed={group.unit === unit} onClick={() => setUnit(unit)}
+                aria-label={unitNames[unit]} className={`${buttonClass} ${numericClass} aria-pressed:border-accent aria-pressed:bg-canvas`}>
+                {unit}
+              </button>
+            ))}
+          </div>
+          <Caveats items={trend.caveats} />
+          <TrendChart group={group} />
+        </>
+      )}
+    </section>
+  );
+}

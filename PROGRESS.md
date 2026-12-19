@@ -99,3 +99,23 @@ Unit tests check the evidence, frame targets, capture gates, and terminology acr
 Chromium 159 checked the production build at 1440 × 960 and 375 × 812. Both viewports passed the view and filter controls, SVG pointer or touch selection, keyboard selection on the map and index, and the clinical callout check. On mobile, the details link moved focus to the inspector. The arm-raise link opened the exact Assess URL with Arm Raise — Side selected. Direct navigation selected Squat — Side, and a repeated view parameter opened Squat — Front.
 
 All four app routes returned HTTP 200 with CSP headers. Each viewport recorded 68 same-origin requests, zero third-party requests, CSP violations, hydration warnings, console warnings, and console errors. Both pages fit the viewport. The language scan passed for all regions and the mapper UI. This run used the Assess intake controls. Real-clip inference and threshold calibration remain open. Day 6 can add explicit local session saving, review and deletion controls, and longitudinal comparison.
+
+## Day 6
+
+Save to History keeps a measurement summary in this browser after the user chooses to save a completed review. History lists and exports those summaries and asks for confirmation before deletion. Trends use saved sessions from one protocol at a time. The comparison table shows signed differences, rep counts and timing, observation changes, and caveats about the recorded side, versions, or assessment limits.
+
+| Command | Final result |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 190 passed and 0 failed across 18 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Server ready. Stopped after the browser checks with Ctrl+C, exit 1. |
+| `node --check "$env:TEMP/kinema-day6-check.cjs"` | Exit 0. |
+| `node "$env:TEMP/kinema-day6-check.cjs"` | Exit 0. Desktop and mobile passed. |
+
+Chromium 159.0.8154.108 checked the production build at 1440 × 960 and 375 × 812. Each viewport completed two opt-in saves, kept both summaries across reload, rendered the trend and a signed comparison, and passed JSON export, single deletion, and cancel and confirm for Delete all sessions. Storage and export contained no video, blob URLs, frame images, or landmark arrays.
+
+All four routes and their icon requests returned HTTP 200. The routes sent CSP headers. Each viewport recorded 119 same-origin requests and zero third-party requests, CSP violations, hydration or chart sizing warnings, console warnings, and console errors. Both layouts fit the viewport, including the chart labels and comparison heading. Earlier runs identified an outdated Symptoms icon reference and unused Symptoms stylesheet preloads. The final build uses the shared icon and loads the Symptoms stylesheet on navigation.
+
+The browser harness supplied synthetic landmarks for a generated video. The checks exercised video decoding, analysis, assessment, and history without testing real-clip model inference or threshold calibration. Day 7 can proceed with home page polish.

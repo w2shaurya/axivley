@@ -1,0 +1,58 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { buildSavedSessionRecord, historyNoteMaxLength } from "@/lib/history/record";
+import { historyStorageMessages, saveSessionRecord } from "@/lib/history/storage";
+import { primaryButtonClass } from "./workbench-styles";
+
+type SaveState = { status: "ready" | "saving" | "saved" } | { status: "error"; message: string };
+
+export function SaveSession(summary: Omit<Parameters<typeof buildSavedSessionRecord>[0], "id" | "savedAtIso" | "note">) {
+  const headingId = useId();
+  const [state, setState] = useState<SaveState>({ status: "ready" });
+  const pendingOrSaved = useRef(false);
+  const recordId = useRef<string>(null);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pendingOrSaved.current) return;
+    const note = String(new FormData(event.currentTarget).get("note") ?? "");
+    pendingOrSaved.current = true;
+    setState({ status: "saving" });
+    recordId.current ??= Array.from(window.crypto.getRandomValues(new Uint32Array(4))).join("-");
+    const record = buildSavedSessionRecord({ ...summary, id: recordId.current, savedAtIso: new Date().toISOString(), note });
+    const result = await saveSessionRecord(record);
+    if (result.status === "ok") {
+      setState({ status: "saved" });
+    } else {
+      pendingOrSaved.current = false;
+      setState({ status: "error", message: historyStorageMessages[result.status] });
+    }
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-5">
+      <h2 id={headingId} className="font-semibold">Save session locally</h2>
+      <p className="text-sm text-muted">Saves measurements and observations in this browser only. Videos are never stored.</p>
+      {state.status === "saved" ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <p role="status" className="text-accent">Session saved in this browser.</p>
+          <Link className="rounded-control underline underline-offset-4 hover:text-accent" href="/history">View history</Link>
+        </div>
+      ) : (
+        <form className="grid justify-items-start gap-3" onSubmit={save}>
+          <label className="grid w-full gap-1.5 text-sm">
+            Note (optional)
+            <textarea name="note" rows={2} autoComplete="off" maxLength={historyNoteMaxLength}
+              className="w-full resize-y rounded-control border border-line bg-canvas px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent" />
+          </label>
+          {state.status === "error" && <p role="alert" className="text-sm text-caution">{state.message}</p>}
+          <button type="submit" disabled={state.status === "saving"} className={primaryButtonClass}>
+            {state.status === "saving" ? "Saving…" : "Save to History"}
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}

@@ -3,7 +3,7 @@ import Link from "next/link";
 const workflows = [
   { href: "/assess", title: "Assess movement", detail: "Extract and review pose tracking from a local video." },
   { href: "/symptoms", title: "Map symptoms", detail: "An independent anatomy mapper." },
-  { href: "/history", title: "Review history", detail: "Local records and benchmark exports." },
+  { href: "/history", title: "Review history", detail: "Saved sessions, trends and comparisons." },
 ];
 
 export default function Home() {
@@ -36,6 +36,7 @@ export default function Home() {
             <li key={href}>
               <Link
                 href={href}
+                prefetch={href === "/symptoms" ? false : undefined}
                 className="block h-full rounded-panel border border-line bg-panel p-5 hover:border-accent"
               >
                 <span className="block font-semibold">{title}</span>

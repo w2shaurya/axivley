@@ -1,0 +1,71 @@
+import type { SavedSessionRecord } from "@/lib/history/record";
+import { DeleteControl, formatSavedTime, formatValue, numericClass } from "./history-ui";
+
+const statuses = {
+  assessed: { label: "Assessed", color: "text-accent" },
+  limited: { label: "Limited assessment", color: "text-caution" },
+  capture_guidance_only: { label: "Unable to assess", color: "text-caution" },
+} as const;
+
+export function SessionCard({ session, deleting, busy, onOpenDelete, onDelete }: {
+  session: SavedSessionRecord;
+  deleting: boolean;
+  busy: boolean;
+  onOpenDelete: (open: boolean) => void;
+  onDelete: () => void;
+}) {
+  const { label, color } = statuses[session.assessmentStatus];
+  const savedAt = formatSavedTime(session.savedAtIso);
+  const metrics = session.summaryMetrics.filter(({ value }) => value !== null).slice(0, 3);
+  return (
+    <li className="grid min-w-0 gap-3 border-b border-line pb-4 last:border-0 last:pb-0">
+      <div className="grid min-w-0 justify-items-start gap-1">
+        <h3 className="wrap-anywhere font-medium">{session.clipMeta.fileName}</h3>
+        <time dateTime={session.savedAtIso} className={`${numericClass} text-xs text-muted`}>{savedAt}</time>
+        <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+          <span className="rounded-control border border-line bg-canvas px-2 py-1">{session.protocol.label}</span>
+          <span className={`rounded-control border border-line bg-canvas px-2 py-1 ${color}`}>{label}</span>
+        </div>
+      </div>
+      <p className="text-sm text-muted">{session.completeRepCount === null ? "Complete rep count unavailable" :
+        <><span className={`${numericClass} text-ink`}>{session.completeRepCount}</span> complete {session.completeRepCount === 1 ? "rep" : "reps"}</>}</p>
+      {metrics.length > 0 && (
+        <dl className="grid gap-1 text-sm">
+          {metrics.map(({ id, label, value, units }) => <div key={id} className="flex justify-between gap-2">
+            <dt className="min-w-0 wrap-anywhere text-muted">{label}</dt>
+            <dd className={`${numericClass} min-w-0 wrap-anywhere text-right`}>{formatValue(value, units)}</dd>
+          </div>)}
+        </dl>
+      )}
+      {session.note && <p className="whitespace-pre-wrap wrap-anywhere border-l-2 border-line pl-3 text-sm">{session.note}</p>}
+      <details className="min-w-0 text-sm">
+        <summary className="min-h-10 cursor-pointer rounded-control py-2 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+          Observations and limitations
+        </summary>
+        <div className="grid gap-3 pt-1 text-muted">
+          {session.observations.length ? (
+            <ul aria-label="Observations" className="space-y-2">
+              {session.observations.map(({ id, title, severity, evidence }) => <li key={id} className="wrap-anywhere">
+                <p className="text-ink">{title} <span className={severity === "review" ? "text-caution" : "text-muted"}>
+                  ({severity === "review" ? "Review" : "Neutral"})
+                </span></p>
+                {evidence.map(({ metricLabel, observedValue, unit }, index) => <p key={index} className="mt-1">
+                  {metricLabel} <span className={numericClass}>{formatValue(observedValue, unit)}</span>
+                </p>)}
+              </li>)}
+            </ul>
+          ) : <p>No observations were reported.</p>}
+          {session.limitations.length ? (
+            <ul aria-label="Limitations" className="list-disc space-y-1 pl-4">
+              {session.limitations.map((limitation) => <li key={limitation} className="wrap-anywhere">{limitation}</li>)}
+            </ul>
+          ) : <p>No limitations were reported.</p>}
+        </div>
+      </details>
+      <DeleteControl label="Delete" accessibleLabel={`Delete session saved ${savedAt}, ${session.clipMeta.fileName}`}
+        open={deleting} busy={busy} onOpen={onOpenDelete} onConfirm={onDelete}>
+        Delete this saved session from this browser?
+      </DeleteControl>
+    </li>
+  );
+}

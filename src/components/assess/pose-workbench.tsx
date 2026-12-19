@@ -12,6 +12,7 @@ import type { PoseExtractionResult } from "@/lib/pose/types";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
 import { AnalysisReview } from "./analysis-review";
 import { createReplayClock } from "./replay-clock";
+import { SaveSession } from "./save-session";
 import { VideoReplay, type ReplayHandle } from "./video-replay";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 
@@ -20,7 +21,7 @@ type Session =
   | { status: "empty" }
   | { status: "ready"; selection: Selection }
   | { status: "extracting"; selection: Selection; progress: ExtractionProgress; started: number }
-  | { status: "complete"; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string;
+  | { status: "complete"; run: number; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string;
     analysis: MovementAnalysisResult; assessment: MovementAssessmentResult }
   | { status: "failed"; selection: Selection; message: string };
 
@@ -99,6 +100,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
   const [notice, setNotice] = useState("");
   const ownedUrl = useRef<string | null>(null);
   const active = useRef<AbortController | null>(null);
+  const runCount = useRef(0);
   const replay = useRef<ReplayHandle>(null);
   const [clock] = useState(createReplayClock);
   const jumpToFrame = useCallback((timestampMs: number) => replay.current?.seekToMs(timestampMs), []);
@@ -147,6 +149,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
     if (session.status === "empty" || active.current) return;
     const { selection } = session;
     const controller = new AbortController();
+    const run = ++runCount.current;
     const started = performance.now();
     const { label: protocolLabel, movement, requestedView } = protocols[protocolKey];
     active.current = controller;
@@ -167,7 +170,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
         const quality = evaluatePoseQuality(result);
         const analysis = analyzePoseExtraction(result, quality);
         const assessment = assessMovementAnalysis(analysis, quality);
-        setSession({ status: "complete", selection, result, quality, protocolLabel, analysis, assessment });
+        setSession({ status: "complete", run, selection, result, quality, protocolLabel, analysis, assessment });
       }
     } catch (error) {
       if (active.current === controller) {
@@ -245,6 +248,8 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
           <>
             <AnalysisReview analysis={session.analysis} assessment={session.assessment} protocolLabel={session.protocolLabel} clock={clock}
               durationMs={session.result.clip.durationS * 1000} onJump={jumpToFrame} />
+            <SaveSession key={session.run} clip={session.result.clip} protocolLabel={session.protocolLabel} quality={session.quality}
+              analysis={session.analysis} assessment={session.assessment} />
             <Diagnostics {...session} />
           </>
         ) : null}

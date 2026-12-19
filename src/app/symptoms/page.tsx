@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SymptomMapper } from "@/components/anatomy/symptom-mapper";
 
-export const metadata: Metadata = { title: "Symptoms", icons: { icon: "/assess/icon.png" } };
+export const metadata: Metadata = { title: "Symptoms" };
 
 export default function SymptomsPage() {
   return (

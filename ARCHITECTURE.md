@@ -9,7 +9,7 @@ The workbench in `/assess` decodes a local clip, extracts pose samples, and disp
 | `src/lib/biomechanics` | Pure TypeScript calculations over numeric inputs. |
 | `src/lib/assessment` | Deterministic rules over quality checks and movement measures. |
 | `src/lib/anatomy` | Readonly region content and measurement references for educational video review. |
-| `src/lib/storage` | IndexedDB access and local record deletion. |
+| `src/lib/history` | Summary serialization, browser storage, and pure session comparisons. |
 | `src/lib/benchmark` | Pose export serialization and browser downloads. |
 | `src/components` | Shared UI and presentation. |
 | `src/styles/tokens.css` | Semantic design tokens. |
@@ -18,7 +18,7 @@ The UI connects the modules. Biomechanics and assessment code do not depend on b
 
 ## Pose sessions
 
-The browser reads the selected file through a blob URL. A paused video decoder samples the clip on a 30 FPS grid by default. Each sample records its requested time on the clip timeline in integer milliseconds. This is a sampling grid, so consecutive samples can refer to the same source frame. Each run starts a fresh MediaPipe tracker. Session state stays in memory until cleared, replaced, or closed.
+The browser reads the selected file through a blob URL. A paused video decoder samples the clip on a 30 FPS grid by default. Each sample records its requested time on the clip timeline in integer milliseconds. This is a sampling grid, so consecutive samples can refer to the same source frame. Each run starts a fresh MediaPipe tracker. The video and frame samples stay in memory until cleared, replaced, or closed.
 
 `kinema.pose.v1` stores 33 landmarks in MediaPipe's anatomical order for each detected sample. Image coordinates use x right and y down, scaled by frame width and height. Image z uses roughly the x scale and decreases toward the camera. World coordinates, when present, are in meters with the hip midpoint as origin. Presence is null when the SDK does not return a value. The skeleton is drawn from the recorded image coordinates for the nearest sample.
 
@@ -31,6 +31,14 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp, keeps missing samples, and groups traces by unit. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
 
 The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) records version `4.1`, the calculation and cue for each rule, and the Day 8 check for front squat standing transitions at repetition boundaries.
+
+## Local session history
+
+After a review completes, Save to History writes one `kinema.history.v1` summary per run to this origin’s `localStorage`. The summary includes the clip basename and dimensions, the selected protocol, result statuses and versions, measurement summaries, rep timings, observations and limitations, and an optional note. Video, object URLs, frame images and landmark samples stay out of the record and the History JSON export. The timestamped pose export remains a separate download.
+
+History reads local records after hydration. The storage module validates the collection and each record before displaying it. Reads preserve the stored bytes, and an explicit save or deletion can replace a damaged collection with readable records. Write failures leave the previous collection in place. Export History JSON downloads all readable sessions. Each delete control asks for confirmation.
+
+The comparison module groups sessions by movement and requested view. Trends use save time on the horizontal axis and preserve missing readings as gaps. The comparison table shows comparison minus baseline for matching metric definitions. Side and version differences, partial analysis, limited assessment, and capture-only results appear alongside the readings.
 
 ## Anatomy and movement context
 

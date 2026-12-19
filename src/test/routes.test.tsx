@@ -90,11 +90,11 @@ test("Symptoms opens the interactive mapper with educational scope", () => {
   expect(screen.getByText(/educational anatomy and movement context only/iu)).toBeTruthy();
 });
 
-test("History shows its pending milestone", () => {
+test("History shows local review and an Assess link before the first save", () => {
   render(<HistoryPage />);
 
   expect(screen.getByRole("heading", { level: 1, name: "Review history" })).toBeTruthy();
-  expect(screen.getByText("Not yet implemented")).toBeTruthy();
-  expect(screen.getByText("Planned for the local history and benchmark milestone.")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Back to Home" }).getAttribute("href")).toBe("/");
+  expect(screen.getByText("Saved in this browser only. Videos are never stored.")).toBeTruthy();
+  expect(screen.getByText(/^No saved sessions\./)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Go to Assess" }).getAttribute("href")).toBe("/assess");
 });
