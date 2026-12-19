@@ -1,0 +1,79 @@
+import { lowVisibility } from "@/lib/pose/quality";
+import type { PoseFrame } from "@/lib/pose/types";
+
+const connections = [
+  [7, 3], [3, 2], [2, 1], [1, 0], [0, 4], [4, 5], [5, 6], [6, 8], [9, 10],
+  [11, 12], [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [17, 19],
+  [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [18, 20],
+  [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [27, 29], [29, 31], [27, 31],
+  [24, 26], [26, 28], [28, 30], [30, 32], [28, 32],
+] as const;
+
+export function containVideoRect(width: number, height: number, videoWidth: number, videoHeight: number) {
+  const scale = Math.min(width / videoWidth, height / videoHeight);
+  const contentWidth = videoWidth * scale;
+  const contentHeight = videoHeight * scale;
+  return {
+    x: (width - contentWidth) / 2, y: (height - contentHeight) / 2,
+    width: contentWidth, height: contentHeight,
+  };
+}
+
+export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
+  const context = canvas.getContext("2d");
+  const tokens = getComputedStyle(canvas);
+  const white = tokens.getPropertyValue("--kinema-overlay").trim();
+  const teal = tokens.getPropertyValue("--kinema-accent").trim();
+  const ochre = tokens.getPropertyValue("--kinema-caution").trim();
+  let width = 0;
+  let height = 0;
+  let scale = 1;
+
+  return {
+    resize() {
+      const rect = video.getBoundingClientRect();
+      width = rect.width;
+      height = rect.height;
+      scale = window.devicePixelRatio || 1;
+      const pixelWidth = Math.round(width * scale);
+      const pixelHeight = Math.round(height * scale);
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    },
+    draw(frame?: PoseFrame) {
+      if (!context) return;
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, width, height);
+      if (!frame?.detected || !video.videoWidth || !video.videoHeight) return;
+
+      const rect = containVideoRect(width, height, video.videoWidth, video.videoHeight);
+      const landmarks = frame.landmarks.map(({ x, y, visibility }) => ({
+        x: rect.x + x * rect.width,
+        y: rect.y + y * rect.height,
+        low: visibility < lowVisibility,
+      }));
+      context.save();
+      context.beginPath();
+      context.rect(rect.x, rect.y, rect.width, rect.height);
+      context.clip();
+      context.lineWidth = 2;
+      context.lineCap = "round";
+      for (const [from, to] of connections) {
+        const a = landmarks[from];
+        const b = landmarks[to];
+        context.strokeStyle = a.low || b.low ? ochre : white;
+        context.beginPath();
+        context.moveTo(a.x, a.y);
+        context.lineTo(b.x, b.y);
+        context.stroke();
+      }
+      for (const { x, y, low } of landmarks) {
+        context.fillStyle = low ? ochre : teal;
+        context.beginPath();
+        context.arc(x, y, 3, 0, 2 * Math.PI);
+        context.fill();
+      }
+      context.restore();
+    },
+  };
+}

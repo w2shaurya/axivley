@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const workflows = [
-  { href: "/assess", title: "Assess movement", detail: "Squats first, followed by overhead arm raises." },
+  { href: "/assess", title: "Assess movement", detail: "Extract and review pose tracking from a local video." },
   { href: "/symptoms", title: "Map symptoms", detail: "An independent anatomy mapper." },
   { href: "/history", title: "Review history", detail: "Local records and benchmark exports." },
 ];
@@ -23,13 +23,13 @@ export default function Home() {
             On-device privacy
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Video processing is planned for this browser. This preview does not accept videos or collect usage data.
+            Video stays in this browser. Kinema collects no usage data.
           </p>
         </aside>
       </div>
       <section className="mt-9" aria-labelledby="planned-workflows">
         <h2 id="planned-workflows" className="text-lg font-semibold">
-          Planned workflows
+          Workflows
         </h2>
         <ul className="mt-4 grid gap-3 md:grid-cols-3">
           {workflows.map(({ href, title, detail }) => (

@@ -1,0 +1,7 @@
+MediaPipe Tasks Vision and the MediaPipe Pose Landmarker Full model are
+distributed under the Apache License, Version 2.0.
+
+Runtime source: https://github.com/google-ai-edge/mediapipe
+Package: https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.35
+Model: https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task
+Model license clarification: https://github.com/google-ai-edge/mediapipe/issues/6306

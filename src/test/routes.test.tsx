@@ -25,11 +25,20 @@ test("the landing shell provides navigation and explains the preview's privacy",
   expect(nav.getByRole("link", { name: "History" }).getAttribute("href")).toBe("/history");
 
   const privacy = screen.getByRole("complementary", { name: "On-device privacy" });
-  expect(privacy.textContent).toContain("does not accept videos or collect usage data");
+  expect(privacy.textContent).toContain("Video stays in this browser. Kinema collects no usage data.");
+});
+
+test("Assess shows the local intake controls and truthful empty state", () => {
+  render(<AssessPage />);
+  expect(screen.getByRole("heading", { name: "Assess movement" })).toBeTruthy();
+  expect(screen.getByText("Video stays in this browser.")).toBeTruthy();
+  expect(screen.getByLabelText("Video file").getAttribute("accept")).toContain(".mov");
+  expect(screen.getByLabelText("Movement and requested view")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Extract pose" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test.each([
-  ["Assess movement", AssessPage, "Planned for the squat workflow milestone."],
   ["Map symptoms", SymptomsPage, "Planned for the independent anatomy mapper milestone."],
   ["Review history", HistoryPage, "Planned for the local history and benchmark milestone."],
 ] as const)("%s shows its pending milestone", (title, Page, milestone) => {

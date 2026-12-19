@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "setup:mediapipe": "node scripts/setup-mediapipe.mjs",
+    "predev": "npm run setup:mediapipe",
     "dev": "node scripts/next.mjs dev",
+    "prebuild": "npm run setup:mediapipe",
     "build": "node scripts/next.mjs build",
     "start": "node scripts/next.mjs start",
     "lint": "eslint",
@@ -12,6 +15,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.35",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,6 +1,6 @@
 # Architecture
 
-The Day 1 app contains the route shell and shared styles. These are the proposed boundaries for later work.
+The Day 2 workbench in `/assess` decodes a local clip, extracts pose samples, and displays the saved samples alongside the video.
 
 | Location | Responsibility |
 |---|---|
@@ -9,8 +9,16 @@ The Day 1 app contains the route shell and shared styles. These are the proposed
 | `src/lib/biomechanics` | Pure TypeScript calculations over numeric inputs. |
 | `src/lib/assessment` | Deterministic rules over quality checks and movement measures. |
 | `src/lib/storage` | IndexedDB access and local record deletion. |
-| `src/lib/benchmark` | Serialization of benchmark predictions for export. |
+| `src/lib/benchmark` | Pose export serialization and browser downloads. |
 | `src/components` | Shared UI and presentation. |
 | `src/styles/tokens.css` | Semantic design tokens. |
 
 The UI connects the modules. Biomechanics and assessment code do not depend on browser APIs, rendering, or persistence. Storage and export consume results through explicit interfaces.
+
+## Pose sessions
+
+The browser reads the selected file through a blob URL. A paused video decoder samples the clip on a 30 FPS grid by default. Each sample records its requested time on the clip timeline in integer milliseconds. This is a sampling grid, so consecutive samples can refer to the same source frame. Each run starts a fresh MediaPipe tracker. Session state stays in memory until cleared, replaced, or closed.
+
+`kinema.pose.v1` stores 33 landmarks in MediaPipe's anatomical order for each detected sample. Image coordinates use x right and y down, scaled by frame width and height. Image z uses roughly the x scale and decreases toward the camera. World coordinates, when present, are in meters with the hip midpoint as origin. Presence is null when the SDK does not return a value. The skeleton is drawn from the recorded image coordinates for the nearest sample.
+
+Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/mediapipe/`. The development and build scripts run setup automatically. On a package upgrade, update the exact pin, rerun setup, verify the runtime file list, and repeat the browser network check. Model provenance and the pinned checksum are in `DECISIONS.md`.
