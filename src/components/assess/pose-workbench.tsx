@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { downloadPose } from "@/lib/benchmark/download-pose";
+import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import type { ExtractionProgress } from "@/lib/pose/extract-pose";
 import { evaluatePoseQuality, type PoseQualitySummary } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
-import { VideoReplay } from "./video-replay";
+import { AnalysisReview } from "./analysis-review";
+import { createReplayClock } from "./replay-clock";
+import { VideoReplay, type ReplayHandle } from "./video-replay";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 
 const protocols = {
@@ -21,7 +24,7 @@ type Session =
   | { status: "empty" }
   | { status: "ready"; selection: Selection }
   | { status: "extracting"; selection: Selection; progress: ExtractionProgress; started: number }
-  | { status: "complete"; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string }
+  | { status: "complete"; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string; analysis: MovementAnalysisResult }
   | { status: "failed"; selection: Selection; message: string };
 
 const percentage = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -94,6 +97,9 @@ export function PoseWorkbench() {
   const [notice, setNotice] = useState("");
   const ownedUrl = useRef<string | null>(null);
   const active = useRef<AbortController | null>(null);
+  const replay = useRef<ReplayHandle>(null);
+  const [clock] = useState(createReplayClock);
+  const jumpToFrame = useCallback((timestampMs: number) => replay.current?.seekToMs(timestampMs), []);
 
   useEffect(() => () => {
     active.current?.abort();
@@ -106,6 +112,7 @@ export function PoseWorkbench() {
     active.current = null;
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
     ownedUrl.current = null;
+    clock.publish(0);
     setFileError("");
     setNotice("");
     setSession({ status: "empty" });
@@ -144,7 +151,9 @@ export function PoseWorkbench() {
     setNotice("");
     setSession({ status: "extracting", selection, started, progress: { completed: 0, total: 0, elapsedMs: 0 } });
     try {
-      const { extractPose } = await import("@/lib/pose/extract-pose");
+      const [{ extractPose }, { analyzePoseExtraction }] = await Promise.all([
+        import("@/lib/pose/extract-pose"), import("@/lib/biomechanics/analyze"),
+      ]);
       const result = await extractPose({
         ...selection, signal: controller.signal, protocol,
         onProgress: (progress) => {
@@ -152,7 +161,9 @@ export function PoseWorkbench() {
         },
       });
       if (active.current === controller) {
-        setSession({ status: "complete", selection, result, quality: evaluatePoseQuality(result), protocolLabel });
+        const quality = evaluatePoseQuality(result);
+        const analysis = analyzePoseExtraction(result, quality);
+        setSession({ status: "complete", selection, result, quality, protocolLabel, analysis });
       }
     } catch (error) {
       if (active.current === controller) {
@@ -180,12 +191,12 @@ export function PoseWorkbench() {
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div>
           <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Assess movement</h1>
-          <p className="mt-2 text-sm text-muted">Review pose tracking before movement measurements are available.</p>
+          <p className="mt-2 text-sm text-muted">Review movement measurements alongside your video.</p>
         </div>
         <p className="text-sm text-ink"><span className="mr-2 inline-block size-2 rounded-full bg-accent" aria-hidden="true" />Video stays in this browser.</p>
       </header>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.42fr)]">
-        <div className="grid min-w-0 gap-4">
+      <div className={`grid items-start gap-5 ${session.status === "complete" ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.42fr)]"}`}>
+        <div className="grid min-w-0 gap-3 lg:sticky lg:top-4">
           {session.status === "empty" ? (
             <section onDragOver={(event) => event.preventDefault()} onDrop={drop} className="grid min-h-64 place-items-center rounded-panel border border-dashed border-line bg-panel p-6 text-center">
               <div>
@@ -196,9 +207,11 @@ export function PoseWorkbench() {
           ) : (
             <VideoReplay
               key={session.selection.url}
+              ref={replay}
+              clock={clock}
               url={session.selection.url}
               result={session.status === "complete"
-                ? { frames: session.result.frames, sampleFps: session.result.clip.sampleFps }
+                ? { frames: session.result.frames }
                 : undefined}
             />
           )}
@@ -232,7 +245,13 @@ export function PoseWorkbench() {
               <button type="button" onClick={clear} disabled={session.status === "empty"} className={buttonClass}>Clear session</button>
             </div>
           </section>
-          {session.status === "complete" && <Diagnostics {...session} />}
+          {session.status === "complete" ? (
+            <>
+              <AnalysisReview analysis={session.analysis} protocolLabel={session.protocolLabel} clock={clock}
+                durationMs={session.result.clip.durationS * 1000} onJump={jumpToFrame} />
+              <Diagnostics {...session} />
+            </>
+          ) : null}
         </div>
       </div>
     </>

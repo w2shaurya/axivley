@@ -1,26 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseFrame } from "@/lib/pose/types";
+import { clampTimestamp } from "./analysis-view-model";
 import { createPoseOverlay } from "./pose-overlay";
+import type { ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
 const emptyFrames: readonly PoseFrame[] = [];
 
-type ReplayProps = { url: string; result?: { frames: readonly PoseFrame[]; sampleFps: number } };
+export type ReplayHandle = { seekToMs: (timestampMs: number) => void };
+type ReplayProps = { url: string; result?: { frames: readonly PoseFrame[] }; clock: ReplayClock; ref: Ref<ReplayHandle> };
 
-export function VideoReplay({ url, result }: ReplayProps) {
+export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
   const frames = result?.frames ?? emptyFrames;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [duration, setDuration] = useState(0);
-  const [time, setTime] = useState(0);
+  const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
   const [error, setError] = useState("");
-  const frame = findNearestPoseFrame(frames, time * 1000);
+  const frame = findNearestPoseFrame(frames, timeMs);
+  const updateTime = useCallback((timestampMs: number) => {
+    setTimeMs(timestampMs);
+    clock.publish(timestampMs);
+  }, [clock]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -28,8 +35,9 @@ export function VideoReplay({ url, result }: ReplayProps) {
     if (!video || !canvas) return;
     const overlay = createPoseOverlay(canvas, video);
     const update = (mediaTime = video.currentTime) => {
-      setTime(mediaTime);
-      overlay.draw(showOverlay && !video.seeking ? findNearestPoseFrame(frames, mediaTime * 1000) : undefined);
+      const timestampMs = mediaTime * 1000;
+      updateTime(timestampMs);
+      overlay.draw(showOverlay && !video.seeking ? findNearestPoseFrame(frames, timestampMs) : undefined);
     };
     const sync = () => update();
     const resize = () => {
@@ -52,7 +60,7 @@ export function VideoReplay({ url, result }: ReplayProps) {
     events.forEach((event) => video.addEventListener(event, sync));
     let callback: number | undefined;
     const present = (_now: number, { mediaTime }: VideoFrameCallbackMetadata) => {
-      update(mediaTime);
+      if (!video.paused && !video.seeking) update(mediaTime);
       callback = video.requestVideoFrameCallback(present);
     };
     if (hasFrameCallback) callback = video.requestVideoFrameCallback(present);
@@ -62,20 +70,23 @@ export function VideoReplay({ url, result }: ReplayProps) {
       events.forEach((event) => video.removeEventListener(event, sync));
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
     };
-  }, [frames, showOverlay]);
+  }, [frames, showOverlay, updateTime]);
 
-  function seek(seconds: number) {
+  const seekToMs = useCallback((timestampMs: number) => {
     const video = videoRef.current;
     if (!video) return;
+    const target = clampTimestamp(timestampMs, video.duration * 1000);
+    if (target === null) return;
     video.pause();
-    video.currentTime = seconds;
-    setTime(seconds);
-  }
+    video.currentTime = target / 1000;
+    updateTime(target);
+  }, [updateTime]);
+  useImperativeHandle(ref, () => ({ seekToMs }), [seekToMs]);
 
   function step(direction: -1 | 1) {
     if (!frame || !result) return;
     const next = frames[frame.frameIndex + direction];
-    if (next) seek(next.frameIndex / result.sampleFps);
+    if (next) seekToMs(next.timestampMs);
   }
 
   async function togglePlayback() {
@@ -124,8 +135,8 @@ export function VideoReplay({ url, result }: ReplayProps) {
             max={duration || 1}
             step="any"
             disabled={!duration}
-            value={time}
-            onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+            value={timeMs / 1000}
+            onChange={(event) => seekToMs(event.currentTarget.valueAsNumber * 1000)}
             className="w-full accent-accent focus-visible:outline-2 focus-visible:outline-accent"
           />
         </label>
@@ -139,7 +150,7 @@ export function VideoReplay({ url, result }: ReplayProps) {
           </label>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-muted tabular-nums">
-          <span>{time.toFixed(3)} s ({Math.round(time * 1000)} ms)</span>
+          <span>{(timeMs / 1000).toFixed(3)} s ({Math.round(timeMs)} ms)</span>
           {frame && <span>Frame {frame.frameIndex + 1} / {frames.length}</span>}
           <span>{visibility}</span>
         </div>

@@ -48,3 +48,22 @@ The TypeScript engine measures front and side squats and arm raises from Day 2 p
 The mirrored front squat fixtures returned 15% medial offset on the right, 0% on the left and 10% displacement toward anatomical left. Both side orientations returned 95° knee flexion and 30° forward lean. Hiding the far knee and ankle preserved all three reps. The bilateral arm fixture recovered a 12° higher left peak 200 ms after the right peak.
 
 Part 3B can connect the traces and event times to Recharts and frame navigation. The workbench still uses the Day 2 interface. Real footage, threshold tuning and comparison against reference annotations remain untested in Part 3A.
+
+## Part 3B
+
+`/assess` runs movement analysis when extraction finishes. The review workspace shows the locked protocol, available measurements, and repetition timing next to the video. The charts keep gaps in the trace. The playback cursor, repetition buttons, and review highlights share the video's sample timeline.
+
+| Command | Result |
+|---|---|
+| `npm.cmd install --save-exact recharts@3.11.3 react-is@19.3.1` | Exit 0. npm reported 0 vulnerabilities. |
+| `npm.cmd ls next react react-dom react-is recharts --depth=0` | Exit 0. Resolved Next.js 16.5.3, React, React DOM and React Is 19.3.1, and Recharts 3.11.3. |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 91 passed and 0 failed across 12 files. |
+| `npm.cmd run build` | Exit 0. `/assess` and the other app routes prerendered. |
+
+Chromium 159 opened the production build at desktop and mobile widths. MediaPipe detected 33 landmarks on all 36 samples of the generated portrait clip on both viewports. Frame stepping and `kinema.pose.v1` export passed. A separate temporary browser harness supplied synthetic squat landmarks for the chart and seek checks. Both viewports passed unit switching, raw trace toggling, the long-gap check, timeline and repetition jumps, and skeleton alignment after seeking. The front-view fixture also passed review highlight navigation.
+
+The browser checks recorded zero third-party requests and zero CSP violations. React and Recharts emitted no hydration or chart sizing warnings. MediaPipe logged OpenGL and ROI warnings, and the desktop smoke check logged a same-origin favicon 404.
+
+The private front and side development clips still need comparison with reference counts, event times, and visible motion. Day 4 can use the existing analysis result for deterministic assessment rules and coaching cues.

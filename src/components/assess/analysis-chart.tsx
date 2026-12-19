@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea,
+} from "recharts";
+import type { Rep } from "@/lib/biomechanics/types";
+import { formatMeasurement, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
+import { initialPlaybackTime, type ReplayClock } from "./replay-clock";
+import { buttonClass } from "./workbench-styles";
+
+const traceColors = ["var(--kinema-overlay)", "var(--kinema-accent)", "var(--kinema-caution)", "var(--kinema-trace-slate)"];
+const axisText = { fill: "var(--kinema-muted)", fontSize: 11, fontFamily: "var(--kinema-font-mono)" };
+const height = 244;
+
+type ChartProps = {
+  groups: ChartGroup[];
+  reps: Rep[];
+  highlights: ReviewInterval[];
+  durationMs: number;
+  turningPoint: string;
+  clock: ReplayClock;
+  onJump: (timestampMs: number) => void;
+};
+
+function PlaybackCursor({ clock }: { clock: ReplayClock }) {
+  const timestampMs = useSyncExternalStore(clock.subscribe, clock.read, initialPlaybackTime);
+  return <ReferenceLine className="kinema-playback-cursor" x={timestampMs} stroke="var(--kinema-ink)" strokeWidth={1.5} />;
+}
+
+function PlotJump({ rows, durationMs, onJump }: { rows: ChartRow[]; durationMs: number; onJump: ChartProps["onJump"] }) {
+  const plot = usePlotArea();
+  if (!plot) return null;
+  return (
+    <ZIndexLayer zIndex={1000}>
+      <rect {...plot} aria-hidden="true" fill="transparent" className="cursor-crosshair" onClick={(event) => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (bounds.width <= 0) return;
+        const target = ((event.clientX - bounds.left) / bounds.width) * durationMs;
+        const row = nearestChartRow(rows, target);
+        if (row) onJump(row.timestampMs);
+      }} />
+    </ZIndexLayer>
+  );
+}
+
+function ChartPlot({ selected, showRaw, reps, highlights, durationMs, clock, onJump }:
+  Omit<ChartProps, "groups" | "turningPoint"> & { selected: ChartGroup; showRaw: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!host.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={host} className="min-w-0 rounded-control border border-line bg-canvas px-1" style={{ minHeight: height + 2 }}>
+      {width > 0 ? (
+        <LineChart width={width} height={height} data={selected.rows} accessibilityLayer={false}
+          margin={{ top: 16, right: 26, bottom: 8, left: 0 }}>
+          <CartesianGrid stroke="var(--kinema-line)" vertical={false} />
+          <XAxis dataKey="timestampMs" type="number" domain={[0, durationMs]} allowDataOverflow tickCount={5}
+            tick={axisText} tickFormatter={(ms: number) => `${Number((ms / 1000).toFixed(2))} s`} />
+          <YAxis unit={selected.unit} tick={axisText} width={54} />
+          {highlights.map(({ seriesId, frameIndex, startMs, endMs }) => startMs === endMs
+            ? <ReferenceLine key={`${seriesId}-${frameIndex}`} x={startMs} stroke="var(--kinema-trace-slate)" strokeDasharray="2 3" />
+            : <ReferenceArea key={`${seriesId}-${frameIndex}`} x1={startMs} x2={endMs} fill="var(--kinema-trace-slate)" fillOpacity={0.14} />)}
+          {reps.map((rep) => (
+            <ReferenceLine key={rep.repIndex} x={rep.peakOrBottomMs} stroke="var(--kinema-caution)" strokeDasharray="4 4" />
+          ))}
+          {selected.series.map((trace, index) => (
+            <Line key={trace.id} dataKey={`${trace.id}-smoothed`} name={trace.label} type="linear"
+              stroke={traceColors[index]} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
+          ))}
+          {showRaw ? selected.series.map((trace, index) => (
+            <Line key={`${trace.id}-raw`} dataKey={`${trace.id}-raw`} name={`${trace.label} (raw)`} type="linear"
+              stroke={traceColors[index]} strokeOpacity={0.65} strokeDasharray="3 3" dot={false}
+              connectNulls={false} isAnimationActive={false} />
+          )) : null}
+          <PlaybackCursor clock={clock} />
+          <Tooltip cursor={false} separator=" · " isAnimationActive={false}
+            labelFormatter={(label) => typeof label === "number" ? formatTime(label) : ""}
+            formatter={(value) => formatMeasurement(typeof value === "number" ? value : null, selected.unit)}
+            contentStyle={{ background: "var(--kinema-panel)", borderColor: "var(--kinema-muted)", fontSize: 12 }} />
+          <PlotJump rows={selected.rows} durationMs={durationMs} onJump={onJump} />
+        </LineChart>
+      ) : null}
+    </div>
+  );
+}
+
+function SampleJump({ group, showRaw, onJump }: { group: ChartGroup; showRaw: boolean; onJump: ChartProps["onJump"] }) {
+  const [index, setIndex] = useState(0);
+  const row = group.rows[index];
+  const readout = group.series.map(({ id, label }) => {
+    const smoothed = `${label} ${formatMeasurement(row[`${id}-smoothed`], group.unit)}`;
+    return showRaw ? `${smoothed}, raw ${formatMeasurement(row[`${id}-raw`], group.unit)}` : smoothed;
+  }).join(", ");
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="grid min-w-32 flex-1 gap-1 text-xs text-muted">
+        Chart sample <span className="font-mono text-ink tabular-nums">{formatTime(row.timestampMs)}</span>
+        <input type="range" min={0} max={Math.max(1, group.rows.length - 1)} value={index} disabled={group.rows.length < 2}
+          aria-label="Chart sample" aria-valuetext={`${formatTime(row.timestampMs)}, ${readout}`}
+          onChange={(event) => setIndex(event.currentTarget.valueAsNumber)}
+          className="w-full accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
+      </label>
+      <button type="button" className={buttonClass} onClick={() => onJump(row.timestampMs)}>Jump to sample</button>
+    </div>
+  );
+}
+
+export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartProps) {
+  const [unit, setUnit] = useState(groups[0].unit);
+  const [showRaw, setShowRaw] = useState(false);
+  const group = groups.find((item) => item.unit === unit) ?? groups[0];
+  const seriesById = new Map(group.series.map((trace) => [trace.id, trace.label]));
+  const visibleHighlights = plot.highlights.filter((highlight) => seriesById.has(highlight.seriesId));
+
+  return (
+    <section aria-labelledby="chart-title" className="grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-4 sm:p-5">
+      <h2 id="chart-title" className="text-lg font-semibold">Movement over time</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Chart measurement unit" className="flex flex-wrap gap-1.5">
+          {groups.map((item) => (
+            <button key={item.unit} type="button" aria-pressed={group.unit === item.unit} onClick={() => setUnit(item.unit)}
+              className={`${buttonClass} text-xs aria-pressed:border-accent aria-pressed:bg-canvas`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <label className="flex min-h-10 items-center gap-2 text-sm">
+          <input type="checkbox" checked={showRaw} onChange={(event) => setShowRaw(event.currentTarget.checked)}
+            className="accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
+          Show raw trace
+        </label>
+      </div>
+      <ul aria-label="Chart legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        {group.series.map((trace, index) => (
+          <li key={trace.id} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="h-0.5 w-4" style={{ backgroundColor: traceColors[index] }} />{trace.label}
+          </li>
+        ))}
+        {plot.reps.length > 0 ? <li className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="w-4 border-t border-dashed border-caution" />Rep {turningPoint.toLowerCase()}
+        </li> : null}
+      </ul>
+      <ChartPlot {...plot} selected={group} highlights={visibleHighlights} showRaw={showRaw} onJump={onJump} />
+      <SampleJump key={group.unit} group={group} showRaw={showRaw} onJump={onJump} />
+      {visibleHighlights.length > 0 ? (
+        <details className="border-t border-line pt-2 text-sm">
+          <summary className="cursor-pointer rounded-control py-1 focus-visible:outline-2 focus-visible:outline-accent">Review highlights ({visibleHighlights.length})</summary>
+          <ul className="mt-2 grid gap-2">
+            {visibleHighlights.map(({ seriesId, frameIndex, startMs, endMs }) => (
+              <li key={`${seriesId}-${frameIndex}`}>
+                <button type="button" className={`${buttonClass} flex-wrap gap-x-2 text-left`} onClick={() => onJump(startMs)}
+                  aria-label={`Jump to review highlight for ${seriesById.get(seriesId)} at ${formatTime(startMs)}`}>
+                  {seriesById.get(seriesId)} <span className="font-mono text-xs tabular-nums">
+                    {formatTime(startMs)}{startMs === endMs ? "" : ` to ${formatTime(endMs)}`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
