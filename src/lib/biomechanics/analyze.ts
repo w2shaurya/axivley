@@ -1,0 +1,101 @@
+import type { PoseExtractionResult } from "@/lib/pose/types";
+import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { armRaise } from "./armRaise";
+import { defaultConfig, type BiomechanicsConfig } from "./config";
+import { toPixelPoint } from "./geometry";
+import { coverage } from "./signal";
+import { countingSource, squat } from "./squat";
+import type { Context, Measures, MovementAnalysisResult, TrackingSource } from "./types";
+import { checkView, inferFacing, selectSide } from "./viewCheck";
+
+const messages = {
+  invalid_input: "The recording needs valid dimensions, a sample rate and increasing timestamps.",
+  view_mismatch: "The apparent camera view differs from the requested view.",
+  uncertain_view: "The shoulder and hip widths do not establish a clear camera view.",
+  no_measured_side: "Visibility does not identify a reliable near side.",
+  unknown_facing: "Facing direction is unclear, so signed trunk measurements are unavailable.",
+  insufficient_trace: "Too few samples have the landmarks needed to track this movement.",
+  invalid_baseline: "The recording lacks a usable reference for this measurement.",
+  low_wrist_visibility: "Wrist visibility was low for some upper-arm measurements.",
+  incomplete_measurement: "Some measurements are unavailable for part or all of the recording.",
+  partial_rep: "A movement ended without an observed return to neutral.",
+};
+
+function warn(result: MovementAnalysisResult, reason: keyof typeof messages) {
+  result.reasons.push(reason);
+  result.limitations.push(messages[reason]);
+}
+
+function prepare({ frames, clip }: PoseExtractionResult, config: BiomechanicsConfig): Context {
+  return {
+    config, fps: clip.sampleFps, facing: "unknown",
+    timestampsMs: frames.map(f => f.timestampMs), frameIndices: frames.map(f => f.frameIndex),
+    frames: frames.map(f => f.landmarks.map(p => toPixelPoint(p, clip.widthPx, clip.heightPx, config.minVisibility))),
+  };
+}
+
+function emptyResult(ctx: Context, { clip }: PoseExtractionResult, quality: PoseQualitySummary): MovementAnalysisResult {
+  return {
+    movement: clip.movement, requestedView: clip.requestedView, configVersion: ctx.config.configVersion,
+    viewCheck: checkView(ctx.frames, clip.requestedView, ctx.config),
+    measuredSide: "none", facingDirection: "unknown", trackingSource: "none",
+    assessmentStatus: "unable_to_assess", reasons: [...quality.reasons], limitations: [...quality.messages],
+    countEligible: false, completeRepCount: null, reps: [], series: [], summaryMetrics: [], highlights: [],
+  };
+}
+
+function sourceFor(ctx: Context, extraction: PoseExtractionResult, result: MovementAnalysisResult): TrackingSource | "none" {
+  const { viewCheck, requestedView, movement } = result;
+  if (viewCheck.viewMismatch || viewCheck.apparentView === "uncertain") {
+    warn(result, viewCheck.viewMismatch ? "view_mismatch" : "uncertain_view");
+    return movement === "squat" ? countingSource(ctx, extraction.frames) : "none";
+  }
+  if (requestedView === "front") return "bilateral";
+  const side = selectSide(extraction.frames, ctx.config.minVisibility);
+  if (side === "none") {
+    warn(result, "no_measured_side");
+    return "none";
+  }
+  result.measuredSide = side;
+  ctx.facing = inferFacing(ctx.frames, side, ctx.config);
+  result.facingDirection = ctx.facing;
+  if (ctx.facing === "unknown") warn(result, "unknown_facing");
+  return side;
+}
+
+function finish(result: MovementAnalysisResult, data: Measures, config: BiomechanicsConfig,
+  countOnly: boolean): MovementAnalysisResult {
+  if (data.reps.some(r => r.status === "partial")) warn(result, "partial_rep");
+  if (data.series.some(s => s.reducedConfidenceMs.length)) warn(result, "low_wrist_visibility");
+  const missing = data.series.some(s => coverage(s.raw) < config.minTraceCoverage || s.smoothed.includes(null)) ||
+    data.summaryMetrics.some(m => m.repValues.some((v, i) => v.value === null && data.reps[i].status === "complete"));
+  if (missing) warn(result, "incomplete_measurement");
+  return {
+    ...result, ...data, countEligible: true, completeRepCount: data.reps.filter(r => r.status === "complete").length,
+    assessmentStatus: countOnly ? "unable_to_assess" : result.reasons.length ? "partial" : "assessed",
+  };
+}
+
+/** Analyze projected image measurements (+x right, +y down) in °, %, percentage points and clip ms.
+ * Flexion, elevation, forward lean, medial knee offset, leftward shift and downward hip drop are positive. */
+export function analyzePoseExtraction(extraction: PoseExtractionResult, quality: PoseQualitySummary,
+  config: BiomechanicsConfig = defaultConfig): MovementAnalysisResult {
+  const ctx = prepare(extraction, config), result = emptyResult(ctx, extraction, quality);
+  const { clip } = extraction;
+  if (![clip.widthPx, clip.heightPx, clip.sampleFps].every(v => Number.isFinite(v) && v > 0) ||
+    ctx.timestampsMs.some((t, i) => !Number.isSafeInteger(t) || t < 0 || (i > 0 && t <= ctx.timestampsMs[i - 1]))) {
+    warn(result, "invalid_input");
+    return result;
+  }
+  if (quality.qualityStatus === "unusable") return result;
+  const source = sourceFor(ctx, extraction, result);
+  if (source === "none") return result;
+  result.trackingSource = source;
+  const countOnly = result.viewCheck.apparentView !== clip.requestedView;
+  const data = clip.movement === "squat" ? squat(ctx, source, countOnly ? "count" : "measure") : armRaise(ctx, source);
+  if ("error" in data) {
+    warn(result, data.error);
+    return result;
+  }
+  return finish(result, data, config, countOnly);
+}
