@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-      <body>
+      <body className="flex min-h-dvh flex-col">
         <AppShell>{children}</AppShell>
       </body>
     </html>

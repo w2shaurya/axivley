@@ -119,3 +119,25 @@ Chromium 159.0.8154.108 checked the production build at 1440 × 960 and 375 × 8
 All four routes and their icon requests returned HTTP 200. The routes sent CSP headers. Each viewport recorded 119 same-origin requests and zero third-party requests, CSP violations, hydration or chart sizing warnings, console warnings, and console errors. Both layouts fit the viewport, including the chart labels and comparison heading. Earlier runs identified an outdated Symptoms icon reference and unused Symptoms stylesheet preloads. The final build uses the shared icon and loads the Symptoms stylesheet on navigation.
 
 The browser harness supplied synthetic landmarks for a generated video. The checks exercised video decoding, analysis, assessment, and history without testing real-clip model inference or threshold calibration. Day 7 can proceed with home page polish.
+
+## Day 7
+
+Home now links to all four recording protocols and explains what each camera view can measure. It includes a camera setup checklist, the steps from local extraction to optional summary saving, and a brief explanation of the 2D measurements and evidence checks.
+
+All four routes share the skip link, main landmark, active navigation style, and footer. The skip link moves keyboard focus into the page, and the navigation stays on one row at 375 px. Each route has its own title and description.
+
+| Command | Result |
+|---|---|
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 200 passed and 0 failed across 18 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Server ready. Ctrl+C shutdown exited 1. |
+| `node --check "$env:TEMP/kinema-day7-check.cjs"` | Exit 0. |
+| `node "$env:TEMP/kinema-day7-check.cjs"` | Final exit 0. The first run exited 1 because the harness used the page response header method on the icon probe. |
+
+Chromium 159.0.8154.108 checked all four routes at 1440 × 960 and 375 × 812 with reduced motion enabled. Every route and icon probe returned HTTP 200 with CSP and without the `unsafe-eval` source. Each viewport passed all four protocol launches, keyboard navigation, skip-link focus, metadata, and layout checks. Each recorded 273 same-origin browser requests, excluding the separate icon probes, and zero third-party requests, failed requests, HTTP errors, CSP violations, hydration warnings, console warnings, console errors, or horizontal overflow.
+
+Route tests scan home and shared chrome copy, including accessible labels, and allow the exact educational disclaimer in the footer. The Day 7 walkthrough stopped at the Assess intake controls. It did not run pose extraction on real clips or recheck the saved-session trend and comparison flows.
+
+Day 8 starts with a benchmark harness for real clips. Compare rep counts, event times, and measured values with manual annotations before calibrating thresholds. For front squats, compare standing transitions with movement phases to decide which frames should contribute to medial knee offset review.

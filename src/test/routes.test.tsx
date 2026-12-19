@@ -6,33 +6,109 @@ import Home from "@/app/page";
 import SymptomsPage from "@/app/symptoms/page";
 import { AppShell } from "@/components/app-shell";
 
-const { useSearchParams } = vi.hoisted(() => ({ useSearchParams: vi.fn() }));
+const { usePathname, useSearchParams } = vi.hoisted(() => ({
+  usePathname: vi.fn(),
+  useSearchParams: vi.fn(),
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
-  usePathname: () => "/",
+  usePathname,
   useSearchParams,
 }));
 
 beforeEach(() => {
+  usePathname.mockReturnValue("/");
   useSearchParams.mockReturnValue(new URLSearchParams());
 });
 
-test("the landing shell provides navigation and explains the preview's privacy", () => {
+const routes = [
+  ["/", "Home", Home],
+  ["/assess", "Assess", AssessPage],
+  ["/symptoms", "Symptoms", SymptomsPage],
+  ["/history", "History", HistoryPage],
+] as const;
+const scope = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+
+test.each(routes)("%s has one main landmark, skip link and current navigation item", (path, name, Page) => {
+  usePathname.mockReturnValue(path);
   render(
     <AppShell>
-      <Home />
+      <Page />
     </AppShell>,
   );
 
   const nav = within(screen.getByRole("navigation", { name: "Primary navigation" }));
-  expect(nav.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
-  expect(nav.getByRole("link", { name: "Assess" }).getAttribute("href")).toBe("/assess");
-  expect(nav.getByRole("link", { name: "Symptoms" }).getAttribute("href")).toBe("/symptoms");
-  expect(nav.getByRole("link", { name: "History" }).getAttribute("href")).toBe("/history");
-
-  const privacy = screen.getByRole("complementary", { name: "On-device privacy" });
-  expect(privacy.textContent).toContain("Video stays in this browser. Kinema collects no usage data.");
+  for (const [href, label] of routes) {
+    expect(nav.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
+  }
+  expect(nav.getAllByRole("link", { current: "page" })).toEqual([nav.getByRole("link", { name })]);
+  const main = screen.getByRole("main");
+  expect(main.id).toBe("main-content");
+  expect(main.tabIndex).toBe(-1);
+  expect(screen.getByRole("link", { name: "Skip to main content" }).getAttribute("href")).toBe("#main-content");
+  expect(within(screen.getByRole("contentinfo")).getByText(scope)).toBeTruthy();
 });
+
+test("Home links directly to the workspaces and every recording protocol", () => {
+  render(<AppShell><Home /></AppShell>);
+  const main = within(screen.getByRole("main"));
+  const links = [
+    ["Assess movement", "/assess"],
+    ["Map symptoms", "/symptoms"],
+    ["Review history", "/history"],
+    ["Squat — Front", "/assess?movement=squat&view=front"],
+    ["Squat — Side", "/assess?movement=squat&view=side"],
+    ["Arm Raise — Front", "/assess?movement=arm_raise&view=front"],
+    ["Arm Raise — Side", "/assess?movement=arm_raise&view=side"],
+  ] as const;
+  for (const [name, href] of links) {
+    expect(main.getByRole("link", { name }).getAttribute("href")).toBe(href);
+  }
+  const camera = within(main.getByRole("region", { name: "Camera setup guide" }));
+  for (const cue of [/face the camera squarely.*90°/u, /full body in frame/u, /steady surface/u, /even lighting.*contrast/u, /10–25 s.*neutral stand/u]) {
+    expect(camera.getByText(cue)).toBeTruthy();
+  }
+  expect(main.getByText("Videos stay on your device")).toBeTruthy();
+  expect(main.getByText("Educational 2D feedback")).toBeTruthy();
+  expect(within(screen.getByRole("contentinfo")).getByText(/collects no usage data/u)).toBeTruthy();
+});
+
+const forbiddenCopy = [
+  /diagnos|impingement|tendinopath|patholog|\b(?:syndrome|tear|torn|damaged)\b/iu,
+  /\binjur(?:y|ies)\b|\bhigh[\s_-]+risk\b|\bfault\w*\b|\bhealth[\s_-]+score\b/iu,
+  /\b(?:treat(?:ment|ing|s)?|prescri\w*|rehab\w*|clinical recommendation)\b/iu,
+];
+
+function findForbiddenCopy(root: HTMLElement) {
+  const copy = [
+    root.textContent ?? "",
+    ...[root, ...root.querySelectorAll("*")].flatMap((element) =>
+      ["aria-label", "aria-description", "title", "alt"].map((attribute) => element.getAttribute(attribute) ?? "")),
+  ];
+  return copy.flatMap((value) => forbiddenCopy.flatMap((pattern) => {
+    const match = value.replace(/\s+/gu, " ").match(pattern);
+    return match ? [match[0]] : [];
+  }));
+}
+
+test("Home and shared chrome keep diagnostic, risk, fault and prescription wording out of rendered copy and labels", () => {
+  const { container } = render(<AppShell><Home /></AppShell>);
+  const copy = container.cloneNode(true) as HTMLElement;
+  const disclaimer = within(within(copy).getByRole("contentinfo")).getByText(scope);
+  expect(disclaimer.textContent).toBe(scope);
+  expect(disclaimer.childNodes).toHaveLength(1);
+  disclaimer.textContent = "";
+  expect(findForbiddenCopy(copy)).toEqual([]);
+});
+
+test.each([scope, "This indicates a tendon tear", "Injury risk", "Movement fault", "Prescribed treatment"])(
+  "the language guard catches %j in either visible copy or an accessible label",
+  (phrase) => {
+    render(<><p>{phrase}</p><button aria-label={phrase}>Review</button></>);
+    expect(findForbiddenCopy(screen.getByText(phrase)).length).toBeGreaterThan(0);
+    expect(findForbiddenCopy(screen.getByRole("button", { name: phrase })).length).toBeGreaterThan(0);
+  },
+);
 
 test("Assess shows the local intake controls and truthful empty state", () => {
   render(<AssessPage />);

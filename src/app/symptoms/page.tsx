@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { SymptomMapper } from "@/components/anatomy/symptom-mapper";
 
-export const metadata: Metadata = { title: "Symptoms" };
+export const metadata: Metadata = {
+  title: "Map symptoms",
+  description: "Explore an anatomy map and find video checks for squats and overhead arm raises by body region.",
+};
 
 export default function SymptomsPage() {
   return (

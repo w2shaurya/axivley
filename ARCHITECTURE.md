@@ -44,4 +44,12 @@ The comparison module groups sessions by movement and requested view. Trends use
 
 `/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Kinema and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
 
-The catalog and the assessment selector share the protocol definitions in `src/lib/pose/protocols.ts`. An inspector link includes one `movement` value (`squat` or `arm_raise`) and one `view` value (`front` or `side`). `/assess` validates the pair inside the workbench's Suspense boundary and uses it to initialize the selector. A missing, repeated, or invalid value opens Squat — Front. The page heading prerenders, and each extraction captures the selected protocol when it starts. Clearing a clip keeps the selected protocol.
+## Home and shared navigation
+
+The home protocol matrix, symptom inspector, and Assess selector share the protocol definitions in `src/lib/pose/protocols.ts`. A quick-launch link includes one `movement` value (`squat` or `arm_raise`) and one `view` value (`front` or `side`). `/assess` validates the pair inside the workbench's Suspense boundary and uses it to initialize the selector. A missing, repeated, or invalid value opens Squat — Front. The page heading prerenders, and each extraction captures the selected protocol when it starts. Clearing a clip keeps the selected protocol.
+
+The home page presents the measurements available in each view, recording guidance, and the review workflow. The shared layout provides one main landmark, a keyboard skip target, a pathname-aware navigation bar, and a privacy and scope footer. Each route supplies its own static metadata and uses the shared icon.
+
+## Next milestone
+
+Day 8 will add a real-clip benchmark harness and compare rep counts, event times, and measurements against manual annotations. Use that comparison to calibrate provisional thresholds and assess whether standing transitions should contribute to front squat medial knee offset review.

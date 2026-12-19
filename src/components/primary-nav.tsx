@@ -14,15 +14,15 @@ export function PrimaryNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Primary navigation">
-      <ul className="flex flex-wrap gap-1">
+    <nav aria-label="Primary navigation" className="w-full sm:w-auto">
+      <ul className="grid grid-cols-4 gap-1 sm:flex">
         {links.map(({ href, label }) => (
           <li key={href}>
             <Link
               href={href}
               prefetch={href === "/symptoms" ? false : undefined}
               aria-current={pathname === href ? "page" : undefined}
-              className="block rounded-control px-2.5 py-2 text-sm text-muted hover:bg-panel hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:text-ink sm:px-3"
+              className="flex min-h-11 items-center justify-center rounded-control px-1 text-sm whitespace-nowrap text-muted hover:bg-panel hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-accent aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-4 sm:px-3"
             >
               {label}
             </Link>

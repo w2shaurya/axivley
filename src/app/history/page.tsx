@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { HistoryWorkspace } from "@/components/history/history-workspace";
 
-export const metadata: Metadata = { title: "History" };
+export const metadata: Metadata = {
+  title: "Review history",
+  description: "Review, export, or delete summaries saved in this browser and compare sessions from the same recording protocol.",
+};
 
 export default function HistoryPage() {
   return (
