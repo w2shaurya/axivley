@@ -18,7 +18,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 ## Working on Kinema
 
-- Keep video capture and decoding, pose extraction, pure TypeScript biomechanics math, deterministic assessment rules, UI presentation, IndexedDB storage, and benchmark export in separate modules. See `ARCHITECTURE.md` for the boundaries.
+- Keep video capture and decoding, pose extraction, pure TypeScript biomechanics math, deterministic assessment rules, UI presentation, opt-in session history in `localStorage`, and benchmark export in separate modules. See `ARCHITECTURE.md` for the boundaries.
 - Keep video in the browser and collect zero telemetry. Make storage explicit and give users controls to review and delete what they have saved.
 - Describe movement with explicit units and conventions. Return “unable to assess” when the view or landmarks fail quality checks. Exclude diagnoses, injury-risk scores, and overall health scores.
 - Apply the project-local `blader/humanizer` skill to documentation and UI copy. Use only supplied or verified facts. Keep identifying details, local paths, secrets, and private participant data out of public files.

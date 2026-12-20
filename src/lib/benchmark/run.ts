@@ -4,10 +4,9 @@ import { protocols } from "@/lib/pose/protocols";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { BenchmarkCase } from "./manifest";
 import { parsePoseExport } from "./readPose";
-import { scoreTiming, summarizeTiming } from "./timing";
+import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeTiming } from "./timing";
 
-export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
-  const extraction = parsePoseExport(input);
+function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeof parsePoseExport>) {
   const { movement, requestedView } = protocols[entry.requestedProtocol];
   if (extraction.clip.movement !== movement) throw new Error("The requested movement differs from the pose export.");
   const { sampleFps, durationS } = extraction.clip;
@@ -20,23 +19,12 @@ export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
   const assessment = assessMovementAnalysis(analysis, quality);
   const { viewCheck, measuredSide, facingDirection, completeRepCount } = analysis;
   const { effectiveProtocol } = viewCheck;
-  const expectedCount = entry.completeRepCount ?? null;
-  const countError = expectedCount === null || completeRepCount === null ? null : completeRepCount - expectedCount;
   return {
-    clipId: entry.clipId, tags: entry.tags, requestedProtocol: entry.requestedProtocol, effectiveProtocol,
+    outcome: "completed" as const, effectiveProtocol,
     configVersion: analysis.configVersion, rulesVersion: assessment.rulesVersion, sampleFps,
-    expectedEffectiveProtocol: entry.expectedEffectiveProtocol, expectedViewStatus: entry.expectedViewStatus,
-    expectedMeasuredSide: entry.expectedMeasuredSide ?? null, expectedFacingDirection: entry.expectedFacingDirection ?? null,
     viewCheck, measuredSide, facingDirection, trackingSource: analysis.trackingSource,
-    matches: {
-      effectiveProtocol: effectiveProtocol === entry.expectedEffectiveProtocol,
-      view: viewCheck.status === entry.expectedViewStatus,
-      measuredSide: entry.expectedMeasuredSide === undefined ? null : measuredSide === entry.expectedMeasuredSide,
-      facingDirection: entry.expectedFacingDirection === undefined ? null : facingDirection === entry.expectedFacingDirection,
-    },
     qualityStatus: quality.qualityStatus, analysisStatus: analysis.assessmentStatus, assessmentStatus: assessment.status,
-    countEligible: analysis.countEligible, completeRepCount, expectedCount, countError,
-    timing: entry.reps == null ? null : scoreTiming(analysis.reps.filter(rep => rep.status === "complete"), entry.reps, sampleFps),
+    quality, countEligible: analysis.countEligible, completeRepCount,
     reps: analysis.reps, summaryMetrics: analysis.summaryMetrics,
     reviewObservations: assessment.observations.filter(item => item.severity === "review")
       .map(({ id, evidence, jumpTarget }) => ({ id, evidence, jumpTarget })),
@@ -45,6 +33,62 @@ export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
       bySeries: Object.fromEntries(analysis.series.map(({ id }) => [id, analysis.highlights.filter(h => h.seriesId === id).length])),
     },
   };
+}
+
+type FailureReason = "unextracted" | "pose_missing" | "pose_unreadable" | "pose_invalid";
+
+function failedPrediction(failureReason: FailureReason) {
+  return {
+    outcome: "failed" as const, failureReason, effectiveProtocol: null,
+    configVersion: null, rulesVersion: null, sampleFps: null,
+    viewCheck: null, measuredSide: null, facingDirection: null, trackingSource: null,
+    qualityStatus: null, quality: null, analysisStatus: null, assessmentStatus: null,
+    countEligible: false, completeRepCount: null,
+    reps: [], summaryMetrics: [], reviewObservations: [], highlightCounts: { total: 0, bySeries: {} },
+  };
+}
+
+export function scoreBenchmarkCase(entry: BenchmarkCase,
+  prediction: ReturnType<typeof analyzeBenchmarkCase> | ReturnType<typeof failedPrediction>) {
+  const available = prediction.outcome === "completed";
+  const viewAnnotated = entry.expectedViewStatus !== null;
+  const expectedCount = entry.countEligible === false ? null : entry.completeRepCount ?? null;
+  const count = prediction.countEligible ? prediction.completeRepCount : null;
+  const timing = entry.reps == null ? null : prediction.countEligible && available
+    ? scoreTiming(prediction.reps.filter(rep => rep.status === "complete"), entry.reps, prediction.sampleFps)
+    : scoreUnavailableTiming(entry.reps);
+  const referenceQualityClass = entry.referenceQualityClass ?? null;
+  return {
+    ...prediction, clipId: entry.clipId, tags: entry.tags, requestedProtocol: entry.requestedProtocol,
+    split: entry.split, actualView: entry.actualView, caseRole: entry.caseRole,
+    expectedEffectiveProtocol: entry.expectedEffectiveProtocol, expectedViewStatus: entry.expectedViewStatus,
+    expectedMeasuredSide: entry.expectedMeasuredSide ?? null, expectedFacingDirection: entry.expectedFacingDirection ?? null,
+    referenceCountEligible: entry.countEligible ?? null, referenceCount: entry.completeRepCount ?? null,
+    referenceQualityClass,
+    referenceQualityEligible: entry.referenceQualityEligible ?? (referenceQualityClass === null ? null : referenceQualityClass !== "unusable"),
+    expectedCount, countError: expectedCount === null || count === null ? null : count - expectedCount, timing,
+    timingCovered: timing !== null && prediction.countEligible,
+    matches: {
+      effectiveProtocol: viewAnnotated ? available && prediction.effectiveProtocol === entry.expectedEffectiveProtocol : null,
+      view: viewAnnotated ? available && prediction.viewCheck.status === entry.expectedViewStatus : null,
+      measuredSide: entry.expectedMeasuredSide === undefined ? null : prediction.measuredSide === entry.expectedMeasuredSide,
+      facingDirection: entry.expectedFacingDirection === undefined ? null : prediction.facingDirection === entry.expectedFacingDirection,
+    },
+  };
+}
+
+export function failedBenchmarkCase(entry: BenchmarkCase, reason: FailureReason) {
+  return scoreBenchmarkCase(entry, failedPrediction(reason));
+}
+
+export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
+  let extraction;
+  try {
+    extraction = parsePoseExport(input);
+  } catch {
+    return failedBenchmarkCase(entry, "pose_invalid");
+  }
+  return scoreBenchmarkCase(entry, analyzeBenchmarkCase(entry, extraction));
 }
 
 export type ClipBenchmark = ReturnType<typeof runBenchmarkCase>;
@@ -61,6 +105,42 @@ function frequencies(values: readonly string[]) {
   return counts;
 }
 
+function confusion(entries: readonly { expected: string; predicted: string }[], total: number) {
+  const matrix: Record<string, Record<string, number>> = {};
+  for (const { expected, predicted } of entries) {
+    const row = matrix[expected] ??= {};
+    row[predicted] = (row[predicted] ?? 0) + 1;
+  }
+  return { ...matchRate(entries.map(({ expected, predicted }) => expected === predicted)), total, matrix };
+}
+
+function categoricalSummary(clips: readonly ClipBenchmark[]) {
+  const labeledViews = clips.filter(clip => clip.expectedViewStatus !== null);
+  return {
+    view: confusion(labeledViews.map(clip => ({
+      expected: clip.expectedViewStatus!, predicted: clip.viewCheck?.status ?? "unavailable",
+    })), clips.length),
+    effectiveProtocol: confusion(labeledViews.map(clip => ({
+      expected: clip.expectedEffectiveProtocol ?? "none",
+      predicted: clip.outcome === "failed" ? "unavailable" : clip.effectiveProtocol ?? "none",
+    })), clips.length),
+  };
+}
+
+function qualitySummary(clips: readonly ClipBenchmark[]) {
+  return {
+    predicted: frequencies(clips.map(clip => clip.qualityStatus ?? "unavailable")),
+    classes: confusion(clips.flatMap(clip => clip.referenceQualityClass === null ? [] : [{
+      expected: clip.referenceQualityClass,
+      predicted: clip.qualityStatus ?? "unavailable",
+    }]), clips.length),
+    acceptance: confusion(clips.flatMap(clip => clip.referenceQualityEligible === null ? [] : [{
+      expected: clip.referenceQualityEligible ? "accepted" : "rejected",
+      predicted: clip.qualityStatus === null ? "unavailable" : clip.qualityStatus === "unusable" ? "rejected" : "accepted",
+    }]), clips.length),
+  };
+}
+
 export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const countCases = clips.filter(clip => clip.expectedCount !== null);
   const errors = countCases.flatMap(clip => clip.countError === null ? [] : [clip.countError]);
@@ -69,7 +149,8 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const pairs = timingCases.flatMap(timing => timing.pairs);
   return {
     caseCount: clips.length,
-    assessmentStatuses: frequencies(clips.map(clip => clip.assessmentStatus)),
+    failures: frequencies(clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : [])),
+    assessmentStatuses: frequencies(clips.map(clip => clip.assessmentStatus ?? "unavailable")),
     reviewObservations: frequencies(clips.flatMap(clip => clip.reviewObservations.map(({ id }) => id))),
     totalHighlights: clips.reduce((sum, clip) => sum + clip.highlightCounts.total, 0),
     matches: {
@@ -78,21 +159,38 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
       measuredSide: matchRate(clips.map(clip => clip.matches.measuredSide)),
       facingDirection: matchRate(clips.map(clip => clip.matches.facingDirection)),
     },
+    confusion: categoricalSummary(clips), quality: qualitySummary(clips),
     count: {
       ...countMatches, scored: errors.length, unavailable: countCases.length - errors.length,
       mae: errors.length ? errors.reduce((sum, error) => sum + Math.abs(error), 0) / errors.length : null,
     },
     timing: {
-      annotatedCases: timingCases.length, matched: pairs.length,
+      annotatedCases: timingCases.length, coveredCases: clips.filter(clip => clip.timingCovered).length,
+      matched: pairs.length,
+      referenceReps: timingCases.reduce((sum, timing) => sum + timing.referenceReps, 0),
+      predictedReps: timingCases.reduce((sum, timing) => sum + timing.predictedReps, 0),
       unmatchedPredicted: timingCases.reduce((sum, timing) => sum + timing.unmatchedPredicted, 0),
       unmatchedExpected: timingCases.reduce((sum, timing) => sum + timing.unmatchedExpected, 0),
-      events: summarizeTiming(pairs),
+      events: summarizeTiming(pairs), overlap: summarizeOverlap(pairs),
     },
   };
 }
 
 export function buildBenchmarkReport(clips: readonly ClipBenchmark[]) {
-  return { clips, aggregate: aggregateBenchmarks(clips) };
+  const primary = new Map<string, ClipBenchmark>();
+  for (const clip of clips) {
+    if (clip.caseRole === "primary" || (clip.caseRole !== "cross-view" && !primary.has(clip.clipId))) {
+      primary.set(clip.clipId, clip);
+    }
+  }
+  const primaryCases = [...primary.values()];
+  const primarySet = new Set(primaryCases);
+  const cases = clips.map(clip => ({ ...clip, caseRole: primarySet.has(clip) ? "primary" as const : "cross-view" as const }));
+  return {
+    clips: cases, aggregate: aggregateBenchmarks(cases),
+    uniqueClips: aggregateBenchmarks(primaryCases),
+    crossViewRequests: aggregateBenchmarks(cases.filter(clip => clip.caseRole === "cross-view")),
+  };
 }
 
 export type BenchmarkReport = ReturnType<typeof buildBenchmarkReport>;

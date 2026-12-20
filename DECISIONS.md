@@ -81,6 +81,14 @@ Keep elevation from image vertical as the primary arm-raise signal. Add the angl
 
 Compute recurrence from each rule’s eligible complete reps and keep the sample time that supports the review. The side-squat trunk jump uses the forward-angle peak. The side-arm trunk jump uses the near-arm peak sample where trunk change was read. Keep recurrence and jump evidence in the live workbench so `kinema.history.v1` stays readable across versions. Keep decoder-clock observations in memory and use the requested sample grid for inference and `kinema.pose.v1`.
 
+## Milestone 8C benchmark design
+
+Use the 8.3 source as the reference for boundaries in [Threshold rationale](THRESHOLD_RATIONALE.md). Explain the original design choices where the decision history records them. Keep provisional numeric bands descriptive while blind count, timing and manual 2D measurement evidence is collected. The NHS references below support symptom-referral wording.
+
+Assign one primary request per recording in the analysis totals. Report all requests and cross-view requests as additional totals. Keep unavailable predictions in the accuracy denominator when a reference exists. Report count MAE with its covered-case denominator. Keep chronological overlap matching and report temporal IoU alongside event errors so a weak match remains visible.
+
+Keep `annotations.v1` readable for existing manifests. Record blinded eligibility and quality with optional labels, and represent known missing exports explicitly. Lock recording splits, labels and checksums before opening held-out predictions. Use raw-video browser runs to measure capture and extraction outcomes, and offline replay to measure the deterministic pipeline from landmarks. Pair the two using the same export and request. [Benchmark protocol](BENCHMARK_PROTOCOL.md)
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

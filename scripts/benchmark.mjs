@@ -18,8 +18,31 @@ async function readJson(path, errorMessage) {
   }
 }
 
+async function readPose(root, path, label) {
+  if (path === null) return { failure: "unextracted" };
+  const resolved = resolve(root, path);
+  if (!within(root, resolved)) throw new Error(`${label} must reference a pose export below the manifest directory.`);
+  let actual, contents;
+  try {
+    actual = await realpath(resolved);
+  } catch (error) {
+    return { failure: ["ENOENT", "ENOTDIR"].includes(error.code) ? "pose_missing" : "pose_unreadable" };
+  }
+  if (!within(root, actual)) throw new Error(`${label} must reference a pose export below the manifest directory.`);
+  try {
+    contents = await readFile(actual, "utf8");
+  } catch (error) {
+    return { failure: ["ENOENT", "ENOTDIR"].includes(error.code) ? "pose_missing" : "pose_unreadable" };
+  }
+  try {
+    return { pose: JSON.parse(contents.replace(/^\uFEFF/u, "")) };
+  } catch {
+    return { failure: "pose_invalid" };
+  }
+}
+
 async function readPrivateBenchmark(server, manifestPath) {
-  const [{ parseAnnotationManifest }, { buildBenchmarkReport, runBenchmarkCase }] = await Promise.all([
+  const [{ parseAnnotationManifest }, { buildBenchmarkReport, runBenchmarkCase, failedBenchmarkCase }] = await Promise.all([
     server.ssrLoadModule("/src/lib/benchmark/manifest.ts"), server.ssrLoadModule("/src/lib/benchmark/run.ts"),
   ]);
   const manifest = parseAnnotationManifest(await readJson(manifestPath, "Could not read the benchmark manifest. Pass --manifest or create the private annotation template."));
@@ -28,15 +51,10 @@ async function readPrivateBenchmark(server, manifestPath) {
   const exports = new Map();
   for (const [index, entry] of manifest.cases.entries()) {
     const label = `Case ${index + 1}`;
-    const resolved = resolve(root, entry.posePath);
-    if (!within(root, resolved)) throw new Error(`${label} must reference a pose export below the manifest directory.`);
-    if (!exports.has(resolved)) {
-      const actual = await realpath(resolved).catch(() => null);
-      if (!actual || !within(root, actual)) throw new Error(`${label} could not resolve a local pose export.`);
-      exports.set(resolved, await readJson(actual, `${label} could not read its pose export.`));
-    }
+    if (!exports.has(entry.posePath)) exports.set(entry.posePath, await readPose(root, entry.posePath, label));
+    const input = exports.get(entry.posePath);
     try {
-      clips.push(runBenchmarkCase(entry, exports.get(resolved)));
+      clips.push(input.failure ? failedBenchmarkCase(entry, input.failure) : runBenchmarkCase(entry, input.pose));
     } catch (error) {
       throw new Error(`${label} could not run. ${error.message}`);
     }
@@ -54,14 +72,6 @@ async function saveReports(stem, report, markdown) {
   } catch {
     throw new Error("Could not create the private reports. Choose a new report name and check the private report directory.");
   }
-}
-
-function differsFromFixture(clip) {
-  if (clip.expectedViewStatus === "conflict" && (clip.assessmentStatus !== "capture_guidance_only" ||
-    clip.countEligible || clip.reps.length || clip.summaryMetrics.length || clip.reviewObservations.length ||
-    Object.keys(clip.highlightCounts.bySeries).length)) return true;
-  return clip.completeRepCount !== clip.expectedCount || Object.values(clip.matches).includes(false) ||
-    clip.timing?.unmatchedExpected || clip.timing?.unmatchedPredicted;
 }
 
 async function main() {
@@ -90,9 +100,6 @@ async function main() {
     const markdown = formatBenchmarkMarkdown(report);
     process.stdout.write(markdown);
     if (values.report) await saveReports(values.report, report, markdown);
-    if (values.synthetic && report.clips.some(differsFromFixture)) {
-      throw new Error("The synthetic run differed from one or more fixture expectations.");
-    }
   } finally {
     await server.close();
   }

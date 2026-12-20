@@ -1,7 +1,7 @@
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
-import type { BenchmarkCase } from "./manifest";
-import { buildBenchmarkReport, runBenchmarkCase } from "./run";
+import { events, type BenchmarkCase } from "./manifest";
+import { buildBenchmarkReport, runBenchmarkCase, type BenchmarkReport } from "./run";
 import { centers, fixture, motion } from "./synthetic-pose";
 
 export function wideStanceSquat(depthOffset: -15 | 15) {
@@ -68,6 +68,39 @@ export function syntheticBenchmarkCases() {
   }));
 }
 
+function fixtureFailures(clip: BenchmarkReport["clips"][number], entry: BenchmarkCase) {
+  if (clip.outcome === "failed") return ["pipeline"];
+  const failures = [];
+  if (clip.clipId !== entry.clipId || clip.requestedProtocol !== entry.requestedProtocol) failures.push("case identity");
+  if (clip.viewCheck.status !== entry.expectedViewStatus) failures.push("view status");
+  if (clip.effectiveProtocol !== entry.expectedEffectiveProtocol) failures.push("effective protocol");
+  if (entry.expectedMeasuredSide !== undefined && clip.measuredSide !== entry.expectedMeasuredSide) failures.push("measured side");
+  if (entry.expectedFacingDirection !== undefined && clip.facingDirection !== entry.expectedFacingDirection) failures.push("facing direction");
+  if (entry.completeRepCount !== undefined && clip.completeRepCount !== entry.completeRepCount) failures.push("rep count");
+  if (entry.expectedViewStatus === "conflict" && (clip.assessmentStatus !== "capture_guidance_only" ||
+    clip.countEligible || clip.reps.length || clip.summaryMetrics.length || clip.reviewObservations.length ||
+    clip.highlightCounts.total || Object.keys(clip.highlightCounts.bySeries).length)) failures.push("arm conflict gating");
+  if (entry.reps != null) {
+    const timing = clip.timing;
+    if (!timing || !clip.timingCovered || timing.unmatchedExpected !== 0 || timing.unmatchedPredicted !== 0 ||
+      timing.pairs.length !== entry.reps.length ||
+      timing.pairs.some(pair => pair.temporalIou !== 1 || events.some(event => pair.errors[event].errorMs !== 0))) {
+      failures.push("exact event timing");
+    }
+  }
+  return failures;
+}
+
+export function verifySyntheticBenchmark(report: BenchmarkReport, expectations: readonly BenchmarkCase[]) {
+  if (report.clips.length !== expectations.length) throw new Error("Synthetic benchmark case count differed from fixtures.");
+  const failures = report.clips.flatMap((clip, index) =>
+    fixtureFailures(clip, expectations[index]).map(failure => `case ${index + 1} ${failure}`));
+  if (failures.length) throw new Error(`Synthetic benchmark failed: ${failures.join(", ")}.`);
+}
+
 export function runSyntheticBenchmark() {
-  return buildBenchmarkReport(syntheticBenchmarkCases().map(({ entry, pose }) => runBenchmarkCase(entry, pose)));
+  const fixtures = syntheticBenchmarkCases();
+  const report = buildBenchmarkReport(fixtures.map(({ entry, pose }) => runBenchmarkCase(entry, pose)));
+  verifySyntheticBenchmark(report, fixtures.map(({ entry }) => entry));
+  return report;
 }

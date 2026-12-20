@@ -208,3 +208,22 @@ The first full test run passed 263 tests and failed one UI assertion that querie
 Chromium 159.0.8154.108 tested 1440 × 960 and 375 × 812 with generated MP4 video and synthetic landmarks. Each viewport processed 461 samples per recording across four reviews. Both displayed the `1 of 5` and `5 of 5` recurrence counts, jumped to the squat trunk peak at 2,100 ms and the side-arm reach at 2,000 ms, and showed the arm-view mismatch guidance. History retained the requested front arm protocol for the capture-only save and read 8.1 and 8.2 records after reload. It withheld the 8.1 knee difference and displayed compatible hip and 8.2 knee differences. The timestamped pose download stayed at `kinema.pose.v1`.
 
 The first browser run reached the History check in both viewports and timed out resolving the protocol picker. The final run passed with a selector scoped to Saved sessions. Both layouts fit their viewports. Each made 134 same-origin requests with zero third-party requests, CSP violations, hydration warnings, console warnings or errors, HTTP errors, or uncanceled request failures. Live MediaPipe inference on real recordings and threshold calibration remain unverified for this milestone.
+
+## Milestone 8C
+
+[Threshold rationale](THRESHOLD_RATIONALE.md) records the source-verified 8.3 boundaries, the reasons behind the documented choices, and the evidence still needed for calibration. [Benchmark protocol](BENCHMARK_PROTOCOL.md) assigns 8 development, 16 tuning, and 48 held-out recording slots, with a predeclared 24-clip squat fallback. It defines blind count, event and 2D measurement labels and the browser and replay evaluations.
+
+The offline scorer reads existing `annotations.v1` cases and accepts optional reference eligibility, quality and catalog labels. Reports show all requests, primary cases per unique clip, and cross-view requests. Known failures remain in the relevant accuracy denominators. Timing uses chronological positive-overlap matches and reports temporal IoU, missed and extra reps, and event errors. The synthetic command fails on fixture mismatches, including any nonzero event error. Biomechanics and assessment versions are both `8.3`.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0, with zero warnings. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test -- src/lib/benchmark/benchmark.test.ts` | Exit 0. 34 passed and 0 failed. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 280 passed and 0 failed across 20 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol each matched 11/11 request cases. Count matched 9/9. All 21 matched reps had 0 ms event errors and IoU 1. Primary cases covered 7 unique clips. |
+| `npm.cmd run benchmark -- --manifest $kinemaFixtureManifest` | Exit 0 using a temporary generated manifest. Both case failures remained in the count denominator. One referenced rep was missed. |
+| `git diff --check` | Exit 0. |
+
+The hand-calculated fixture checked distinct clip and request denominators, a failed count, a missed and an extra rep, and a weak match with IoU `7/15`. The CLI smoke check used invented references and no pose files. Browser end-to-end evaluation, parity on real pose exports, held-out accuracy and threshold calibration remain untested in 8C.

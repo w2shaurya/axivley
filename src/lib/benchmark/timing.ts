@@ -41,7 +41,8 @@ export function matchReps(predicted: readonly RepTiming[], expected: readonly Re
 
 type Event = (typeof events)[number];
 type EventError = { errorMs: number; errorFrames: number };
-export type TimingPair = Match & { errors: Record<Event, EventError> };
+export const weakTemporalIouThreshold = 0.5;
+export type TimingPair = Match & { errors: Record<Event, EventError>; temporalIou: number; weakOverlap: boolean };
 export type ErrorStats = { mae: number | null; medianAbsoluteError: number | null; maxAbsoluteError: number | null };
 
 function stats(values: number[]): ErrorStats {
@@ -61,17 +62,43 @@ export function summarizeTiming(pairs: readonly TimingPair[]) {
   return { startMs: summarizeEvent("startMs"), peakOrBottomMs: summarizeEvent("peakOrBottomMs"), endMs: summarizeEvent("endMs") };
 }
 
+export function summarizeOverlap(pairs: readonly TimingPair[]) {
+  const values = pairs.map(pair => pair.temporalIou);
+  return {
+    matchedPairs: values.length,
+    weakMatches: pairs.filter(pair => pair.weakOverlap).length,
+    mean: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+    median: quantile(values),
+    minimum: values.length ? values.reduce((min, value) => Math.min(min, value), 1) : null,
+  };
+}
+
+function timingResult(pairs: TimingPair[], predictedReps: number, referenceReps: number) {
+  return {
+    pairs, predictedReps, referenceReps,
+    unmatchedPredicted: predictedReps - pairs.length, unmatchedExpected: referenceReps - pairs.length,
+    events: summarizeTiming(pairs), overlap: summarizeOverlap(pairs),
+  };
+}
+
 export function scoreTiming(predicted: readonly RepTiming[], expected: readonly RepTiming[], sampleFps: number) {
   const pairs = matchReps(predicted, expected).map((match): TimingPair => {
     const a = predicted[match.predictedIndex], b = expected[match.expectedIndex];
+    const overlap = Math.min(a.endMs, b.endMs) - Math.max(a.startMs, b.startMs);
+    const union = Math.max(a.endMs, b.endMs) - Math.min(a.startMs, b.startMs);
+    const temporalIou = overlap / union;
     const error = (event: Event) => {
       const errorMs = a[event] - b[event];
       return { errorMs, errorFrames: errorMs * sampleFps / 1000 };
     };
-    return { ...match, errors: { startMs: error("startMs"), peakOrBottomMs: error("peakOrBottomMs"), endMs: error("endMs") } };
+    return {
+      ...match, temporalIou, weakOverlap: temporalIou < weakTemporalIouThreshold,
+      errors: { startMs: error("startMs"), peakOrBottomMs: error("peakOrBottomMs"), endMs: error("endMs") },
+    };
   });
-  return {
-    pairs, unmatchedPredicted: predicted.length - pairs.length, unmatchedExpected: expected.length - pairs.length,
-    events: summarizeTiming(pairs),
-  };
+  return timingResult(pairs, predicted.length, expected.length);
+}
+
+export function scoreUnavailableTiming(expected: readonly RepTiming[]) {
+  return timingResult([], 0, expected.length);
 }

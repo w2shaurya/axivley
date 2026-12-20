@@ -1,33 +1,82 @@
 import { events } from "./manifest";
 import type { BenchmarkReport } from "./run";
+import { weakTemporalIouThreshold } from "./timing";
 
 const number = (value: number | null) => value === null ? "—" : value.toFixed(3);
+type Aggregate = BenchmarkReport["aggregate"];
+type Confusion = Aggregate["confusion"]["view"];
 
-export function formatBenchmarkMarkdown({ clips, aggregate }: BenchmarkReport) {
-  const lines = [
+function confusionTable(title: string, { matching, annotated, total, matrix }: Confusion) {
+  const rows = Object.entries(matrix).flatMap(([expected, predictions]) =>
+    Object.entries(predictions).map(([predicted, count]) => `| ${expected} | ${predicted} | ${count} |`));
+  return [
+    `### ${title}`, "", `Exact agreement ${matching}/${annotated}. Reference coverage ${annotated}/${total}.`, "",
+    ...(rows.length ? ["| Reference | Prediction | Cases |", "| --- | --- | ---: |", ...rows, ""] : []),
+  ];
+}
+
+function summary(title: string, result: Aggregate) {
+  const { caseCount, count, timing, quality } = result;
+  const failed = Object.entries(result.failures).map(([reason, n]) => `${reason} ${n}/${caseCount}`);
+  const reviews = Object.values(result.reviewObservations).reduce((sum, n) => sum + n, 0);
+  return [
+    `## ${title} (${caseCount})`, "",
+    `- Failed inputs ${Object.values(result.failures).reduce((sum, n) => sum + n, 0)}/${caseCount}${failed.length ? ` (${failed.join(", ")})` : ""}.`,
+    ...(["measuredSide", "facingDirection"] as const).map(key => {
+      const match = result.matches[key];
+      return `- ${key} matches ${match.matching}/${match.annotated}. Reference coverage ${match.annotated}/${caseCount}.`;
+    }),
+    ...Object.entries(result.assessmentStatuses).map(([status, n]) => `- ${status} assessments ${n}/${caseCount}.`),
+    ...Object.entries(quality.predicted).map(([status, n]) => `- ${status} tracking results ${n}/${caseCount}.`),
+    `- Review observations ${reviews} and highlighted samples ${result.totalHighlights} across ${caseCount} cases.`,
+    `- Exact count matches ${count.matching}/${count.annotated}. Count MAE ${number(count.mae)} reps with coverage ${count.scored}/${count.annotated}. Unavailable ${count.unavailable}/${count.annotated}. Count reference coverage ${count.annotated}/${caseCount}.`,
+    `- Timing reference coverage ${timing.annotatedCases}/${caseCount}. Prediction coverage ${timing.coveredCases}/${timing.annotatedCases}. Matched ${timing.matched}/${timing.referenceReps} reference reps and ${timing.matched}/${timing.predictedReps} predicted reps. Missed ${timing.unmatchedExpected}/${timing.referenceReps}. Extra ${timing.unmatchedPredicted}/${timing.predictedReps}.`,
+    `- Temporal IoU across ${timing.overlap.matchedPairs} pairs. Mean ${number(timing.overlap.mean)}, median ${number(timing.overlap.median)}, minimum ${number(timing.overlap.minimum)}. Weak overlaps (<${weakTemporalIouThreshold}) ${timing.overlap.weakMatches}/${timing.overlap.matchedPairs}.`,
+    "", "| Event | Unit | Pairs | MAE | Median absolute error | Max absolute error |",
+    "| --- | --- | ---: | ---: | ---: | ---: |",
+    ...events.flatMap(event => Object.entries(timing.events[event]).map(([unit, stats]) =>
+      `| ${event} | ${unit} | ${timing.matched} | ${number(stats.mae)} | ${number(stats.medianAbsoluteError)} | ${number(stats.maxAbsoluteError)} |`)),
+    "",
+    ...confusionTable("View status", result.confusion.view),
+    ...confusionTable("Effective protocol", result.confusion.effectiveProtocol),
+    ...confusionTable("Tracking quality class", quality.classes),
+    ...confusionTable("Tracking acceptance", quality.acceptance),
+  ];
+}
+
+function caseDetails(clip: BenchmarkReport["clips"][number]) {
+  const lines = [`### ${clip.clipId} (${clip.requestedProtocol})`, ""];
+  if (clip.outcome === "failed") lines.push(`Input failed (${clip.failureReason}).`);
+  else {
+    const { quality } = clip;
+    lines.push(`Config ${clip.configVersion}, rules ${clip.rulesVersion}. ${clip.qualityStatus} tracking. ${clip.analysisStatus} analysis.`,
+      `Pose coverage ${number(quality.poseCoverageRatio * 100)}%. Crop risk ${number(quality.cropRiskRatio * 100)}%. Maximum gap ${quality.maxGapMs} ms. Quality reasons ${quality.reasons.join(", ") || "—"}.`);
+  }
+  lines.push(`Reference count ${clip.expectedCount ?? "—"}. Count error ${clip.countError ?? "—"}.`);
+  if (clip.timing) {
+    const timing = clip.timing;
+    lines.push(`Matched ${timing.pairs.length}/${timing.referenceReps} reference reps. Missed ${timing.unmatchedExpected}/${timing.referenceReps}. Extra ${timing.unmatchedPredicted}/${timing.predictedReps}.`);
+    if (timing.pairs.length) {
+      lines.push("", "| Predicted rep | Reference rep | Temporal IoU | Weak overlap | Start / turn / end error (ms) | Approx. sampled frames |",
+        "| ---: | ---: | ---: | --- | --- | --- |",
+        ...timing.pairs.map(pair =>
+          `| ${pair.predictedIndex + 1} | ${pair.expectedIndex + 1} | ${number(pair.temporalIou)} | ${pair.weakOverlap ? "yes" : "—"} | ${events.map(event => pair.errors[event].errorMs).join(" / ")} | ${events.map(event => number(pair.errors[event].errorFrames)).join(" / ")} |`));
+    }
+  }
+  return [...lines, "", ...clip.summaryMetrics.map(metric => `- ${metric.label} ${number(metric.value)} ${metric.units}`), ""];
+}
+
+export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossViewRequests }: BenchmarkReport) {
+  return [
     "# Kinema benchmark", "",
-    "| Clip ID | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights |",
-    "| --- | --- | --- | --- | --- | ---: | --- | --- | ---: |",
+    "| Clip ID | Case role | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights |",
+    "| --- | --- | --- | --- | --- | --- | ---: | --- | --- | ---: |",
     ...clips.map(clip => {
       const reviews = clip.reviewObservations.map(({ id }) => id).join(", ") || "—";
-      return `| ${clip.clipId} | ${clip.requestedProtocol} | ${clip.effectiveProtocol ?? "—"} | ${clip.viewCheck.status} | ${clip.measuredSide} / ${clip.facingDirection} | ${clip.completeRepCount ?? "—"} | ${clip.assessmentStatus} | ${reviews} | ${clip.highlightCounts.total} |`;
+      return `| ${clip.clipId} | ${clip.caseRole} | ${clip.requestedProtocol} | ${clip.effectiveProtocol ?? "—"} | ${clip.viewCheck?.status ?? "unavailable"} | ${clip.measuredSide ?? "—"} / ${clip.facingDirection ?? "—"} | ${clip.completeRepCount ?? "—"} | ${clip.assessmentStatus ?? "unavailable"} | ${reviews} | ${clip.highlightCounts.total} |`;
     }),
-    "", "## Aggregate", "",
-    ...Object.entries(aggregate.matches).map(([key, result]) => `- ${key} matches ${result.matching}/${result.annotated}`),
-    ...Object.entries(aggregate.assessmentStatuses).map(([status, count]) => `- ${status} assessments ${count}`),
-    `- Review observations ${Object.values(aggregate.reviewObservations).reduce((sum, count) => sum + count, 0)}. Highlighted samples ${aggregate.totalHighlights}.`,
-    `- Exact count matches ${aggregate.count.matching}/${aggregate.count.annotated}. Count MAE ${number(aggregate.count.mae)} across ${aggregate.count.scored} scored cases. ${aggregate.count.unavailable} unavailable.`,
-    `- Timing uses ${aggregate.timing.matched} matched reps from ${aggregate.timing.annotatedCases} annotated cases. Unmatched predictions ${aggregate.timing.unmatchedPredicted}. Unmatched references ${aggregate.timing.unmatchedExpected}.`,
-    "", "| Event | Unit | MAE | Median absolute error | Max absolute error |", "| --- | --- | ---: | ---: | ---: |",
-    ...events.flatMap(event => Object.entries(aggregate.timing.events[event]).map(([unit, stats]) =>
-      `| ${event} | ${unit} | ${number(stats.mae)} | ${number(stats.medianAbsoluteError)} | ${number(stats.maxAbsoluteError)} |`)),
-    "", "## Per-case measurements", "",
-  ];
-  for (const clip of clips) {
-    lines.push(`### ${clip.clipId} (${clip.requestedProtocol})`, "",
-      `Config ${clip.configVersion}, rules ${clip.rulesVersion}. ${clip.qualityStatus} tracking. ${clip.analysisStatus} analysis.`,
-      `Count error ${clip.countError ?? "—"}. Matched ${clip.timing?.pairs.length ?? "—"}, unmatched predictions ${clip.timing?.unmatchedPredicted ?? "—"}, unmatched references ${clip.timing?.unmatchedExpected ?? "—"}.`,
-      "", ...clip.summaryMetrics.map(metric => `- ${metric.label} ${number(metric.value)} ${metric.units}`), "");
-  }
-  return lines.join("\n");
+    "", ...summary("All request cases", aggregate), ...summary("Unique clips using primary cases", uniqueClips),
+    ...summary("Cross-view requests", crossViewRequests),
+    "## Per-case measurements", "", ...clips.flatMap(caseDetails),
+  ].join("\n");
 }

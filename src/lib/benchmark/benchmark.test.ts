@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { parseAnnotationManifest, type BenchmarkCase, type RepTiming } from "./manifest";
+import { evaluatePoseQuality } from "@/lib/pose/quality";
+import { buildPoseExport } from "./exportPose";
+import { events, parseAnnotationManifest, type BenchmarkCase, type RepTiming } from "./manifest";
 import { parsePoseExport } from "./readPose";
-import { aggregateBenchmarks, runBenchmarkCase } from "./run";
-import { runSyntheticBenchmark, syntheticBenchmarkCases } from "./synthetic";
+import { formatBenchmarkMarkdown } from "./report";
+import { aggregateBenchmarks, buildBenchmarkReport, failedBenchmarkCase, runBenchmarkCase, scoreBenchmarkCase } from "./run";
+import { runSyntheticBenchmark, syntheticBenchmarkCases, verifySyntheticBenchmark } from "./synthetic";
+import { fixture, motion } from "./synthetic-pose";
 import { scoreTiming } from "./timing";
 
 const timing = (startMs: number, peakOrBottomMs: number, endMs: number): RepTiming => ({ startMs, peakOrBottomMs, endMs });
@@ -29,11 +33,25 @@ test("accepts an arm conflict with no effective protocol and keeps legacy arm ex
   expect(() => parseAnnotationManifest(manifest({ ...entry, requestedProtocol: "squat-front" }))).toThrow("Invalid annotation case 1");
 });
 
+test("accepts optional annotations and unextracted cases, and validates roles and split membership", () => {
+  const annotated = { ...ready, posePath: null, completeRepCount: 2, countEligible: true, caseRole: "primary",
+    split: "held-out", condition: "cropped", actualView: "front", referenceQualityClass: "caution",
+    referenceQualityEligible: true, captureProvenance: { widthPx: 1080, heightPx: 1920, durationS: 5, nominalFps: 30 } };
+  const repeat = { ...annotated, requestedProtocol: "squat-side", expectedViewStatus: null,
+    expectedEffectiveProtocol: null, caseRole: "cross-view" };
+  expect(parseAnnotationManifest(manifest(repeat, annotated))).toEqual(manifest(repeat, annotated));
+  expect(() => parseAnnotationManifest(manifest({ ...repeat, split: "tuning" }, annotated))).toThrow("Conflicting splits");
+  expect(() => parseAnnotationManifest(manifest({ ...repeat, caseRole: "primary" }, annotated))).toThrow("one primary");
+  expect(() => parseAnnotationManifest(manifest(repeat))).toThrow("one primary");
+});
+
 test.each([
   { posePath: "../pose.json" }, { posePath: "C:/pose.json" }, { posePath: "/pose.json" }, { posePath: "sub\\..\\pose.json" },
   { tags: ["unknown"] }, { expectedViewStatus: "adapted" }, { expectedEffectiveProtocol: "raise-front" },
   { completeRepCount: -1 }, { completeRepCount: 2, reps: [timing(0, 5, 10)] },
   { reps: [timing(0, 10, 9)] }, { reps: [timing(0, 5, 10), timing(9, 12, 20)] },
+  { expectedViewStatus: null }, { caseRole: "other" }, { countEligible: 1 }, { referenceQualityClass: "unknown" },
+  { captureProvenance: { widthPx: 0 } },
 ])("rejects invalid annotation fields %j", changes => {
   expect(() => parseAnnotationManifest(manifest({ ...ready, ...changes }))).toThrow("Invalid annotation case 1");
 });
@@ -46,6 +64,13 @@ test("rejects malformed exported samples without requiring frame-count parity wi
   expect(() => parsePoseExport(modified)).toThrow("must increase");
   modified.frames[1].landmarks.pop();
   expect(() => parsePoseExport(modified)).toThrow("invalid metadata or frames");
+});
+
+test("reports invalid pose data as a failure and rejects contradictory references for valid input", () => {
+  const { pose } = syntheticBenchmarkCases()[0];
+  expect(runBenchmarkCase(ready, {})).toMatchObject({ outcome: "failed", failureReason: "pose_invalid", qualityStatus: null });
+  expect(() => runBenchmarkCase({ ...ready, reps: [timing(10, 100, 100_000)] }, pose)).toThrow("ends after the clip");
+  expect(() => runBenchmarkCase({ ...ready, requestedProtocol: "raise-front" }, pose)).toThrow("movement differs");
 });
 
 test("pairs overlapping reps in order, skips extras, and scores signed ms and approximate frame errors", () => {
@@ -71,6 +96,12 @@ test("maximizes overlap matches before minimizing the total turning-point error"
   });
 });
 
+test("the weak overlap boundary is strict and approximate frames use the matched case rate", () => {
+  const score = scoreTiming([timing(0, 30, 50), timing(100, 110, 149)], [timing(0, 20, 100), timing(100, 120, 200)], 25);
+  expect(score.pairs.map(({ temporalIou, weakOverlap }) => [temporalIou, weakOverlap])).toEqual([[0.5, false], [0.49, true]]);
+  expect(score.pairs[0].errors.peakOrBottomMs).toEqual({ errorMs: 10, errorFrames: 0.25 });
+});
+
 test("aggregates eligible count errors and reports unavailable predictions and unannotated clips separately", () => {
   const { entry, pose } = syntheticBenchmarkCases()[0];
   const missing = structuredClone(pose);
@@ -89,6 +120,82 @@ test("aggregates eligible count errors and reports unavailable predictions and u
   });
 });
 
+test("hand-calculated scoring keeps failed attempts and separates clips from repeated requests", () => {
+  const { entry, pose } = syntheticBenchmarkCases()[0];
+  const baseline = runBenchmarkCase(entry, pose);
+  if (baseline.outcome !== "completed") throw new Error("Expected valid synthetic data.");
+  const refs = [timing(100, 200, 300), timing(500, 600, 700), timing(800, 900, 1000)];
+  const rep = (times: RepTiming, index: number) => ({ ...times, repIndex: index + 1,
+    durationMs: times.endMs - times.startMs, peakValue: 30, status: "complete" as const });
+  const primaryEntry = { ...ready, clipId: "SCORE_A", completeRepCount: 3, reps: refs, countEligible: true,
+    caseRole: "primary", referenceQualityClass: "usable" } satisfies BenchmarkCase;
+  const primary = scoreBenchmarkCase(primaryEntry, { ...baseline, sampleFps: 20, completeRepCount: 2,
+    reps: [timing(160, 190, 400), timing(1100, 1200, 1300)].map(rep) });
+  const repeated = scoreBenchmarkCase({ ...primaryEntry, requestedProtocol: "squat-side", expectedViewStatus: "adapted",
+    caseRole: "cross-view" }, { ...baseline, sampleFps: 20, completeRepCount: 3, reps: refs.map(rep),
+    viewCheck: { ...baseline.viewCheck, requestedView: "side", status: "adapted", detectedView: "front",
+      effectiveView: "front", effectiveProtocol: "squat-front", metricEligibility: "protocol" } });
+  const failed = failedBenchmarkCase({ ...ready, clipId: "SCORE_B", posePath: null, completeRepCount: 1,
+    reps: [refs[0]], referenceQualityEligible: false, referenceQualityClass: "unusable" }, "unextracted");
+  const report = buildBenchmarkReport([repeated, failed, primary]);
+
+  expect(primary.timing?.pairs).toEqual([{
+    predictedIndex: 0, expectedIndex: 0, temporalIou: 7 / 15, weakOverlap: true,
+    errors: { startMs: { errorMs: 60, errorFrames: 1.2 }, peakOrBottomMs: { errorMs: -10, errorFrames: -0.2 },
+      endMs: { errorMs: 100, errorFrames: 2 } },
+  }]);
+  expect(report.uniqueClips).toMatchObject({
+    caseCount: 2, count: { matching: 0, annotated: 2, scored: 1, mae: 1, unavailable: 1 },
+    failures: { unextracted: 1 },
+    timing: { annotatedCases: 2, coveredCases: 1, matched: 1, referenceReps: 4, predictedReps: 2,
+      unmatchedExpected: 3, unmatchedPredicted: 1 },
+    confusion: { view: { matrix: { matched: { matched: 1, unavailable: 1 } } } },
+    quality: { acceptance: { matching: 1, annotated: 2, matrix: { rejected: { unavailable: 1 }, accepted: { accepted: 1 } } },
+      classes: { matrix: { unusable: { unavailable: 1 }, usable: { usable: 1 } } } },
+  });
+  expect(report.aggregate).toMatchObject({
+    caseCount: 3, count: { matching: 1, annotated: 3, scored: 2, mae: 0.5, unavailable: 1 },
+    timing: { annotatedCases: 3, coveredCases: 2, matched: 4, referenceReps: 7, predictedReps: 5,
+      unmatchedExpected: 3, unmatchedPredicted: 1, overlap: { weakMatches: 1, median: 1, minimum: 7 / 15 },
+      events: {
+        startMs: { ms: { mae: 15, medianAbsoluteError: 0, maxAbsoluteError: 60 } },
+        peakOrBottomMs: { ms: { mae: 2.5, medianAbsoluteError: 0, maxAbsoluteError: 10 } },
+        endMs: { approximateFrames: { mae: 0.5, medianAbsoluteError: 0, maxAbsoluteError: 2 } },
+      },
+    },
+  });
+  expect(report.aggregate.timing.overlap.mean).toBeCloseTo(13 / 15);
+  expect(report.crossViewRequests.count).toMatchObject({ matching: 1, annotated: 1 });
+  expect(formatBenchmarkMarkdown(report)).toContain("Count MAE 0.500 reps with coverage 2/3");
+  expect(formatBenchmarkMarkdown(report)).toContain("| matched | unavailable | 1 |");
+});
+
+test("keeps unknown labels, explicitly ineligible references, and verified zeros distinct", () => {
+  const { entry, pose } = syntheticBenchmarkCases().find(item => item.entry.clipId === "SYN_STATIC")!;
+  const unknown = { ...ready, posePath: null, expectedViewStatus: null, expectedEffectiveProtocol: null } satisfies BenchmarkCase;
+  const clips = [failedBenchmarkCase(unknown, "pose_missing"),
+    runBenchmarkCase({ ...entry, countEligible: false }, pose), runBenchmarkCase(entry, pose)];
+  expect(aggregateBenchmarks(clips)).toMatchObject({
+    count: { matching: 1, annotated: 1, scored: 1, mae: 0 },
+    timing: { annotatedCases: 2, referenceReps: 0, predictedReps: 0, overlap: { mean: null } },
+    confusion: { effectiveProtocol: { matching: 2, annotated: 2 } },
+  });
+  const blocked = failedBenchmarkCase({ ...unknown, expectedViewStatus: "uncertain" }, "pose_unreadable");
+  expect(aggregateBenchmarks([blocked]).confusion.effectiveProtocol).toMatchObject({
+    matching: 0, annotated: 1, matrix: { none: { unavailable: 1 } },
+  });
+});
+
+test("replay beginning at the bottom ignores the opening half rep and scores the next two full cycles", () => {
+  const input = fixture("squat", "front", { count: 241, motion: index => motion(index + 60) });
+  const refs = [timing(2167, 3000, 3867), timing(5167, 6000, 6867)];
+  const result = runBenchmarkCase({ ...ready, completeRepCount: 2, reps: refs },
+    buildPoseExport(input, evaluatePoseQuality(input)));
+  expect(result).toMatchObject({ outcome: "completed", completeRepCount: 2, countError: 0,
+    timing: { unmatchedExpected: 0, unmatchedPredicted: 0 } });
+  expect(result.reps).toEqual(refs.map(ref => expect.objectContaining({ ...ref, status: "complete" })));
+});
+
 test("runs the synthetic benchmark deterministically through the export, view gate, and loaded knee rules", () => {
   const report = runSyntheticBenchmark();
   expect(report).toEqual(runSyntheticBenchmark());
@@ -96,6 +203,13 @@ test("runs the synthetic benchmark deterministically through the export, view ga
     measuredSide: { matching: 3, annotated: 3 }, facingDirection: { matching: 3, annotated: 3 } },
   count: { matching: 9, annotated: 9, mae: 0 }, timing: { matched: 21, unmatchedExpected: 0, unmatchedPredicted: 0 },
   assessmentStatuses: { assessed: 7, capture_guidance_only: 3, limited: 1 }, totalHighlights: 234 });
+  expect(report.uniqueClips).toMatchObject({ caseCount: 7, count: { matching: 7, annotated: 7 },
+    timing: { matched: 15, overlap: { mean: 1, weakMatches: 0 } } });
+  for (const clip of report.clips) {
+    for (const pair of clip.timing?.pairs ?? []) {
+      for (const event of events) expect(pair.errors[event].errorMs).toBe(0);
+    }
+  }
   const [wide, loaded, side, adapted] = report.clips;
   expect(wide.highlightCounts.total).toBe(0);
   expect(wide.reviewObservations).toEqual([]);
@@ -111,3 +225,18 @@ test("runs the synthetic benchmark deterministically through the export, view ga
   });
   expect(JSON.stringify(report)).not.toMatch(/"(?:posePath|fileName|landmarks|worldLandmarks)"/u);
 });
+
+test.each(["category", "count", "timing", "missing timing", "failure"] as const)(
+  "the verifier used by --synthetic rejects a %s regression", regression => {
+    const { entry, pose } = syntheticBenchmarkCases()[0];
+    const clip = runBenchmarkCase(entry, pose);
+    if (clip.outcome !== "completed" || !clip.timing) throw new Error("Expected valid synthetic timing.");
+    if (regression === "category") clip.measuredSide = "left";
+    if (regression === "count") clip.completeRepCount = 0;
+    if (regression === "timing") clip.timing.pairs[0].errors.startMs.errorMs = 1;
+    if (regression === "missing timing") clip.timing = null;
+    const result = regression === "failure" ? failedBenchmarkCase(entry, "unextracted") : clip;
+    expect(() => verifySyntheticBenchmark(buildBenchmarkReport([result]), [{ ...entry, expectedMeasuredSide: "none" }]))
+      .toThrow("Synthetic benchmark failed");
+  },
+);
