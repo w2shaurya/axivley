@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, frontSquatOffsets } from "@/lib/biomechanics/__tests__/fixtures";
 import { analyzePoseExtraction } from "@/lib/biomechanics/analyze";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
-import { savedSession } from "./history-fixture.test-support";
+import { buildLongitudinalSeries, compareTwoSessions } from "./compare";
+import { savedMetric, savedSession } from "./history-fixture.test-support";
 import { buildSavedSessionRecord, historyNoteMaxLength, historySchemaVersion } from "./record";
 import { buildHistoryExportJson, clearSavedSessions, deleteSavedSession, historyStorageKey, loadSavedSessions, saveSessionRecord } from "./storage";
 
@@ -14,6 +15,52 @@ afterEach(() => {
 });
 
 describe("saved history", () => {
+  it("reads 8.1 alongside 8.2 and compares only matching measurement definitions", async () => {
+    const before = savedSession("before", {
+      configVersion: "8.1", rulesVersion: "8.1", measuredSide: "none", facingDirection: "unknown",
+      summaryMetrics: [
+        { ...savedMetric(12, "%", "leftKneeOffset"), label: "Left knee offset",
+          convention: "Peak offset from ankle at ≥ 12% hip drop, in % of baseline pelvic width. Medial is positive." },
+        { ...savedMetric(12, "%", "hipDisplacement"), label: "Lateral hip displacement",
+          convention: "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive." },
+      ],
+      observations: [{ id: "front_squat_lateral_hip_shift", category: "alignment", severity: "review",
+        title: "Hip shift toward your left", evidence: [{ metricLabel: "Largest hip shift", observedValue: 12, unit: "%" }] }],
+    }, "squat-front");
+    localStorage.setItem(historyStorageKey, JSON.stringify({ schemaVersion: historySchemaVersion, sessions: [before] }));
+    expect(loadSavedSessions()).toEqual({ status: "ready", sessions: [before] });
+
+    const extraction = frontSquatOffsets({ knee: () => 15, hip: () => 14 });
+    const quality = evaluatePoseQuality(extraction);
+    const analysis = analyzePoseExtraction(extraction, quality);
+    const assessment = assessMovementAnalysis(analysis, quality);
+    const after = buildSavedSessionRecord({ id: "after", savedAtIso: "2026-12-19T12:00:00.000Z",
+      note: "", clip: extraction.clip, quality, analysis, assessment });
+    expect(after).toMatchObject({ configVersion: "8.2", rulesVersion: "8.2", schemaVersion: "kinema.history.v1" });
+    expect(await saveSessionRecord(after)).toEqual({ status: "ok" });
+    const { sessions } = loadSavedSessions();
+    expect(sessions).toEqual([before, after]);
+    const comparison = compareTwoSessions(sessions[0], sessions[1]);
+    if (comparison.status !== "compared") throw new Error("Expected matching front squat protocols");
+    const metric = (id: string) => comparison.metrics.find(metric => metric.id === id);
+    expect(metric("leftKneeOffset")).toMatchObject({ definitionChanged: true, delta: null });
+    expect(metric("hipDisplacement")?.delta).toBeCloseTo(2, 9);
+    expect(metric("hipNeutralAlignment")).toMatchObject({ baseline: null, delta: null });
+    expect(metric("hipLateralExcursion")).toMatchObject({ baseline: null, comparison: { units: "pp", value: 0 }, delta: null });
+    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.2.*rules version differs.*definitions differ/i);
+    expect(comparison.observationChanges.some(({ id }) => id === "front_squat_lateral_hip_shift")).toBe(false);
+
+    const { groups } = buildLongitudinalSeries(sessions, "squat-front");
+    expect(groups.map(({ unit }) => unit)).toEqual(["%", "pp"]);
+    const [percent, change] = groups;
+    for (const trace of percent.series.filter(({ label }) => label === "Left knee offset")) {
+      expect(percent.rows.filter(({ values }) => values[trace.key] === null)).toHaveLength(1);
+    }
+    expect(percent.series.filter(({ label }) => label === "Left knee offset")).toHaveLength(2);
+    expect(Object.values(change.rows[0].values)).toEqual([null, null, null]);
+    expect(Object.values(change.rows[1].values)).toEqual([0, 0, 0]);
+  });
+
   it("adds records, treats a repeated ID as one save, deletes by ID, and only clears the history key", async () => {
     const first = savedSession("first");
     const second = savedSession("second");

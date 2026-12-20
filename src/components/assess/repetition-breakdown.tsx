@@ -49,7 +49,7 @@ export function RepetitionBreakdown({ analysis, clock, onJump }: BreakdownProps)
   const { reps } = analysis;
   const active = useSyncExternalStore(clock.subscribe, () => activeRepIndex(reps, clock.read()), () => null);
   const turningPoint = turningPointLabel(analysis.movement);
-  const metrics = analysis.summaryMetrics.filter((metric) => metric.units !== "pp");
+  const metrics = analysis.summaryMetrics.filter(({ id }) => id !== "depthRange" && id !== "depthSD");
   const empty = analysis.countEligible ? "No repetitions detected in this clip." : "Repetition timing is unavailable for this clip.";
 
   return (

@@ -3,8 +3,10 @@ import type { Highlight, MovementAnalysisResult, Rep, Series, SummaryMetric } fr
 export type ChartRow = Record<string, number | null> & { timestampMs: number };
 export type ChartGroup = { unit: Series["units"]; label: string; series: Series[]; rows: ChartRow[] };
 
+const chartUnits = [["°", "Joint angles (°)"], ["%", "Depth and offsets (%)"], ["pp", "Changes from neutral (pp)"]] as const;
+
 export function buildChartGroups(series: Series[]): ChartGroup[] {
-  return (["°", "%"] as const).flatMap((unit) => {
+  return chartUnits.flatMap(([unit, label]) => {
     const traces = series.filter((trace) => trace.units === unit && trace.smoothed.some(Number.isFinite));
     if (!traces.length) return [];
 
@@ -24,7 +26,7 @@ export function buildChartGroups(series: Series[]): ChartGroup[] {
         row[`${id}-smoothed`] ??= null;
       }
     }
-    return [{ unit, label: unit === "°" ? "Joint angles (°)" : "Depth and offsets (%)", series: traces, rows }];
+    return [{ unit, label, series: traces, rows }];
   });
 }
 

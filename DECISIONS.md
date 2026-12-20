@@ -65,6 +65,14 @@ Measure front squat knee-offset peaks at or above 12% filtered hip drop. This ma
 
 Run benchmarks offline from `kinema.pose.v1` exports. Keep manual references separate from predictions, and use the synthetic suite to check reproducibility without private data. The two development clips support the phase-window check. Count and timing accuracy await manual reference events. [Validation](VALIDATION.md) records the checks and remaining work.
 
+## Milestone 8B.2 squat measurements
+
+Use the neutral hip order to fix medial knee direction for the whole clip. It stays valid when the image is mirrored or the hip midpoint crosses an ankle. Keep the 12% filtered hip-drop cutoff for the eligible squat phase and the separate 10% pelvic-width threshold for medial knee position. Save the revised knee convention so History can distinguish it from the per-frame direction in 8.1.
+
+Keep hip position relative to the ankle midpoint and show neutral hip alignment alongside it. Knee and hip changes use the median of observed neutral offsets and are reported in percentage points. For hip excursion, take each rep’s largest-magnitude change with its sign, then take the median across reliable complete reps. The hip review card describes the alignment at the selected frame. The version 8.1 hip offset retains its History definition.
+
+Use only the depth range for review. For the same finite set of depths, population standard deviation is at most half the range, so the old 4 pp standard deviation trigger was already covered by the range above 8 pp. Keep both descriptive statistics and the two-rep gate. Measurement configuration and assessment rules both use `8.2`.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

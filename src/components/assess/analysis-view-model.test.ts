@@ -20,6 +20,19 @@ describe("analysis view model", () => {
     expect(percentages.rows[150]).toHaveProperty("hipDrop-smoothed", result.series[0].smoothed[150]);
   });
 
+  it("keeps neutral changes and gaps in the percentage-point group", () => {
+    const clip = fixture("squat", "front");
+    obscure(clip, [25], 55, 65);
+    const [percent, change] = buildChartGroups(run(clip).series);
+    expect(percent.unit).toBe("%");
+    expect(change.unit).toBe("pp");
+    expect(change.series.map(({ id }) => id)).toEqual(["leftKneeInwardChange", "rightKneeInwardChange", "hipLateralExcursion"]);
+    expect(change.rows[60]).toMatchObject({ timestampMs: 2000, "leftKneeInwardChange-raw": null, "leftKneeInwardChange-smoothed": null });
+    expect(change.rows[60]["rightKneeInwardChange-smoothed"]).toBeCloseTo(15, 9);
+    expect(change.rows[60]).not.toHaveProperty("leftKneeOffset-raw");
+    expect(percent.rows[60]).not.toHaveProperty("leftKneeInwardChange-raw");
+  });
+
   it("uses inclusive rep boundaries and leaves the spaces between reps inactive", () => {
     const { reps } = run(fixture("squat", "side"));
     const [first, second] = reps;

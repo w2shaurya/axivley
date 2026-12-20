@@ -33,7 +33,7 @@ export type Rep = {
 export type Series = {
   id: string;
   label: string;
-  units: "°" | "%";
+  units: "°" | "%" | "pp";
   raw: Sample[];
   smoothed: Sample[];
   timestampsMs: number[];
@@ -44,7 +44,7 @@ export type RepValue = { repIndex: number; value: Sample; timestampMs: Sample };
 export type SummaryMetric = {
   id: string;
   label: string;
-  units: Series["units"] | "ms" | "pp";
+  units: Series["units"] | "ms";
   convention: string;
   repValues: RepValue[];
 } & (

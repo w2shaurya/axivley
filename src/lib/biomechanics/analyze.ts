@@ -88,7 +88,7 @@ function finish(result: MovementAnalysisResult, data: Measures, config: Biomecha
 }
 
 /** Analyze projected image measurements (+x right, +y down) in °, %, percentage points and clip ms.
- * Flexion, elevation, forward lean, medial knee offset, leftward shift and downward hip drop are positive. */
+ * Flexion, elevation, forward lean, medial knee offset, anatomical-left hip offset and downward hip drop are positive. */
 export function analyzePoseExtraction(extraction: PoseExtractionResult, quality: PoseQualitySummary,
   config: BiomechanicsConfig = defaultConfig): MovementAnalysisResult {
   const ctx = prepare(extraction, config), result = emptyResult(ctx, extraction, quality);

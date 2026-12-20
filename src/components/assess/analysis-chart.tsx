@@ -63,7 +63,7 @@ function ChartPlot({ selected, showRaw, reps, highlights, durationMs, clock, onJ
           <CartesianGrid stroke="var(--kinema-line)" vertical={false} />
           <XAxis dataKey="timestampMs" type="number" domain={[0, durationMs]} allowDataOverflow tickCount={5}
             tick={axisText} tickFormatter={(ms: number) => `${Number((ms / 1000).toFixed(2))} s`} />
-          <YAxis unit={selected.unit} tick={axisText} width={54} />
+          <YAxis unit={selected.unit === "pp" ? " pp" : selected.unit} tick={axisText} width={54} />
           {highlights.map(({ seriesId, frameIndex, startMs, endMs }) => startMs === endMs
             ? <ReferenceLine key={`${seriesId}-${frameIndex}`} x={startMs} stroke="var(--kinema-trace-slate)" strokeDasharray="2 3" />
             : <ReferenceArea key={`${seriesId}-${frameIndex}`} x1={startMs} x2={endMs} fill="var(--kinema-trace-slate)" fillOpacity={0.14} />)}

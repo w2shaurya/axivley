@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { fixture, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, frontSquatOffsets, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
@@ -47,7 +47,7 @@ describe("capture gates", () => {
     const direct = evaluate(clip);
     clip.clip.requestedView = "front";
     const result = evaluate(clip);
-    expect(result).toMatchObject({ rulesVersion: "8.1", status: direct.status, observations: direct.observations,
+    expect(result).toMatchObject({ rulesVersion: "8.2", status: direct.status, observations: direct.observations,
       suppressedCategories: direct.suppressedCategories });
     expect(result.captureGuidance).toContainEqual(expect.stringContaining(
       "You selected the front view. This clip shows a clear side view. Measurements use",
@@ -130,12 +130,12 @@ describe("squat rules", () => {
     expect(knee?.detail).toContain("right knee");
     expect(knee?.evidence[1].observedValue).toBeCloseTo(15);
     expect(knee?.jumpTarget).toEqual({ timestampMs: 2000, repIndex: 1, label: "Rep 1 right knee offset" });
-    expect(hip).toMatchObject({ severity: "review", title: "Hip shift toward your right", jumpTarget: { timestampMs: 2000, repIndex: 1 } });
+    expect(hip).toMatchObject({ severity: "review", title: "Hip offset toward your right", jumpTarget: { timestampMs: 2000, repIndex: 1 } });
     expect(hip?.evidence[0].observedValue).toBeCloseTo(15);
     expect(result.suppressedCategories.map(entry => entry.id)).toEqual(["front_view_knee_flexion"]);
   });
 
-  it("uses reliable loaded peaks for review independently of chart highlights", () => {
+  it("uses eligible squat phase peaks for review independently of chart highlights", () => {
     const clip = fixture("squat", "front", { count: 155 });
     const analysis = run(clip);
     peakValues(analysis, "leftKneeOffset", [10]);
@@ -148,8 +148,8 @@ describe("squat rules", () => {
     analysis.highlights.push(...["rightKneeOffset", "leftKneeOffset"].map(seriesId =>
       ({ seriesId, timestampMs: 1967, frameIndex: 59, value: 12 })));
     expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")?.severity).toBe("neutral");
-    peakValues(analysis, "leftKneeOffset", [12]);
-    peakValues(analysis, "rightKneeOffset", [12]);
+    peakValues(analysis, "leftKneeOffset", [10.01]);
+    peakValues(analysis, "rightKneeOffset", [10.01]);
     const knee = observation(evaluate(clip, analysis), "front_squat_knee_medial_offset");
     expect(knee?.detail).toContain("Both knees");
     expect(knee?.jumpTarget).toMatchObject({ timestampMs: 2000, label: "Rep 1 left knee offset" });
@@ -157,6 +157,32 @@ describe("squat rules", () => {
     const missing = evaluate(clip, analysis);
     expect(missing.suppressedCategories).toContainEqual(expect.objectContaining({ id: "front_squat_knee_medial_offset", reason: "missing_metric" }));
     expect(observation(missing, "front_squat_knee_medial_offset")?.evidence).toHaveLength(1);
+  });
+
+  it("reviews constant medial knee position even with zero change and leaves 13 pp of inward change descriptive", () => {
+    const staticPosition = frontSquatOffsets({ knee: () => 15 });
+    const staticRule = observation(evaluate(staticPosition), "front_squat_knee_medial_offset");
+    expect(staticRule).toMatchObject({ title: "Medial knee offset", severity: "review" });
+    expect(staticRule?.detail).toContain("during the eligible squat phase");
+    expect(staticRule?.evidence[0].observedValue).toBeCloseTo(15, 9);
+
+    const inwardChange = frontSquatOffsets({ knee: i => -5 + 13 * motion(i) });
+    const result = evaluate(inwardChange);
+    expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
+    expect(result.observations.some(({ severity }) => severity === "review")).toBe(false);
+  });
+
+  it("describes static hip alignment relative to the ankles even when excursion is zero", () => {
+    const clip = frontSquatOffsets({ hip: () => 12 });
+    const hip = observation(evaluate(clip), "front_squat_lateral_hip_shift");
+    expect(hip).toMatchObject({ title: "Hip offset toward your left",
+      detail: "At the marked frame, your hip midpoint was to the left of the midpoint between your ankles.",
+      cue: "Check where your hips line up over your ankles in your starting stance.",
+      evidence: [{ metricLabel: "Largest hip offset from ankle midpoint", unit: "%" }],
+      jumpTarget: { label: "Rep 1 hip offset" },
+    });
+    expect(hip?.evidence[0].observedValue).toBeCloseTo(12, 9);
+    expect(JSON.stringify({ ...hip, id: undefined })).not.toMatch(/\bshift(?:ed|s|ing)?\b/i);
   });
 
   it.each([-10.01, -10, 10, 10.01])("compares the unrounded magnitude of hip displacement %s", value => {
@@ -191,16 +217,32 @@ describe("squat rules", () => {
     expect(trunk?.jumpTarget?.timestampMs).toBe(median > 45 ? 5000 : undefined);
   });
 
-  it.each([[8, 4, "neutral"], [8.01, 4, "review"], [8, 4.01, "review"]] as const)(
-    "compares depth range %s and population SD %s", (range, sd, severity) => {
-      const clip = fixture("squat", "side");
-      const analysis = run(clip);
-      analysis.summaryMetrics = analysis.summaryMetrics.map(entry => entry.id === "depthRange"
-        ? { ...entry, status: "available", value: range } : entry.id === "depthSD" ? { ...entry, status: "available", value: sd } : entry);
-      const depth = observation(evaluate(clip, analysis), "side_squat_depth_consistency");
-      expect(depth).toMatchObject({ severity, evidence: [{ observedValue: range, unit: "pp" }, { observedValue: sd, unit: "pp" }] });
-    },
-  );
+  it.each([
+    { depths: [50, 58], range: 8, sd: 4, severity: "neutral" },
+    { depths: [50, 60], range: 10, sd: 5, severity: "review" },
+    { depths: [50, 50, 50, 50, 59], range: 9, sd: 3.6, severity: "review" },
+    { depths: [50, null, 58, 95], partial: true, range: 8, sd: 4, severity: "neutral" },
+  ])("reviews the range of reliable complete depths $depths and reports population SD", ({ depths, partial, range, sd, severity }) => {
+    const clip = fixture("squat", "side", { count: 460, motion: i => motion(i % 90) });
+    const analysis = run(clip);
+    analysis.reps = analysis.reps.slice(0, depths.length);
+    expect(analysis.reps).toHaveLength(depths.length);
+    if (partial) analysis.reps[analysis.reps.length - 1].status = "partial";
+    analysis.completeRepCount = analysis.reps.filter(({ status }) => status === "complete").length;
+    const perRep = analysis.reps.map(({ repIndex, peakOrBottomMs }, i) => ({
+      repIndex, value: depths[i], timestampMs: depths[i] === null ? null : peakOrBottomMs,
+    }));
+    const metrics = { hipDrop: 54, depthRange: range, depthSD: sd };
+    analysis.summaryMetrics = analysis.summaryMetrics.map(entry => {
+      if (entry.id !== "hipDrop" && entry.id !== "depthRange" && entry.id !== "depthSD") return entry;
+      return { ...entry, status: "available", value: metrics[entry.id], repValues: perRep };
+    });
+    const depth = observation(evaluate(clip, analysis), "side_squat_depth_consistency");
+    expect(depth).toMatchObject({ severity, evidence: [
+      { observedValue: range, unit: "pp", ruleDescription: "Review above 8 pp." },
+      { observedValue: sd, unit: "pp", ruleDescription: "Population standard deviation across reliable complete reps." },
+    ] });
+  });
 
   it("withholds depth consistency with one complete rep and retains the descriptive observations", () => {
     const result = evaluate(fixture("squat", "side", { count: 155 }));
@@ -279,7 +321,7 @@ it("keeps input stable and uses versioned custom rules independent of the Day 3 
   const config = { ...defaultAssessmentRules, medialKneeOffsetPct: 20 };
   const result = evaluate(clip, analysis, config);
   expect(result).toEqual(evaluate(clip, analysis, config));
-  expect(result.rulesVersion).toBe("8.1");
+  expect(result.rulesVersion).toBe("8.2");
   expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
   expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")).toMatchObject({ severity: "review" });
   expect(analysis).toEqual(previous);

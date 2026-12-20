@@ -9,12 +9,16 @@ const assessmentStatus = {
 };
 
 const conventions: Record<string, string> = {
-  hipDisplacement: "% of pelvic width · + toward your left",
+  leftKneeInwardChange: "From neutral · + more medial",
+  rightKneeInwardChange: "From neutral · + more medial",
+  hipDisplacement: "% of neutral pelvic width · + left of ankle midpoint",
+  hipNeutralAlignment: "% of neutral pelvic width · + left of ankle midpoint",
+  hipLateralExcursion: "From neutral alignment · + toward your left",
   kneeFlexion: "0° with a straight leg · + flexion",
   trunkInclination: "0° upright · + forward",
   hipDrop: "% of standing hip-to-ankle span · + downward",
   depthRange: "Across complete reps · percentage points",
-  depthSD: "Across complete reps · percentage points",
+  depthSD: "Population standard deviation across complete reps",
   leftArmElevation: "0° at your side · 180° overhead",
   rightArmElevation: "0° at your side · 180° overhead",
   peakDifference: "Left peak minus right peak",

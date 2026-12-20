@@ -6,7 +6,11 @@ import { fixture, motion, obscure, run } from "./fixtures";
 test.each(["squat", "arm-raise"] as const)("static %s has an eligible zero, with no invented peaks", movement => {
   const result = run(fixture(movement, "front", { motion: () => 0 }));
   expect(result).toMatchObject({ countEligible: true, completeRepCount: 0, reps: [], assessmentStatus: "assessed" });
-  expect(result.summaryMetrics.every(m => m.status === "unavailable" && m.value === null)).toBe(true);
+  const neutral = result.summaryMetrics.find(metric => metric.id === "hipNeutralAlignment");
+  if (movement === "squat") expect(neutral).toMatchObject({ status: "available", value: 0, repValues: [] });
+  const repMetrics = result.summaryMetrics.filter(metric => metric !== neutral);
+  expect(repMetrics.length).toBeGreaterThan(0);
+  for (const metric of repMetrics) expect(metric).toMatchObject({ status: "unavailable", value: null, repValues: [] });
 });
 
 test("a mid-rep hold does not create a duplicate", () => {

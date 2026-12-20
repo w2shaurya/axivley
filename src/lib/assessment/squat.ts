@@ -25,17 +25,18 @@ function medialKnees(input: AssessmentInput, threshold: number): RuleOutcome {
   const peak = strongest(crossings);
   const singleSide = peaks.length === 1 ? peaks[0].side : undefined;
   const sides = crossings.length === 2 ? "Both knees" : `The ${peak?.side} knee`;
+  const reference = crossings.length === 2 ? "their ankles" : "its ankle";
   return observed({
     id: kneeId,
     category: peak ? "alignment" : "consistency",
     severity: peak ? "review" : "neutral",
-    title: peak ? "Inward knee tracking" : "Knee offset within the review band",
+    title: peak ? "Medial knee offset" : "Knee offset within the review band",
     detail: peak
-      ? `${sides} crossed the inward review threshold during the squat.`
-      : `Knee offset stayed within the review band during the squat ${singleSide ? `for the measured ${singleSide} knee` : "on both sides"}.`,
+      ? `${sides} measured more than ${threshold}% of neutral pelvic width inward from ${reference} during the eligible squat phase.`
+      : `Knee offset stayed within the review band ${singleSide ? `for the measured ${singleSide} knee` : "on both sides"} during the eligible squat phase.`,
     evidence: peaks.map(({ side, value }) => ({
       metricLabel: `${side === "left" ? "Left" : "Right"} peak medial offset`, observedValue: value, unit: "%",
-      ruleDescription: `Review above ${threshold}% of baseline pelvic width during the loaded phase. Positive is inward.`,
+      ruleDescription: `Review above ${threshold}% of neutral pelvic width inward from the ankle during the eligible squat phase.`,
     })),
     cue: peak ? "Try guiding your knees toward the middle toes as you lower and stand." : "Keep the same stance and pace when comparing another set.",
     jumpTarget: peak ? jump(peak, `${peak.side} knee offset`) : undefined,
@@ -51,11 +52,11 @@ function lateralHip(input: AssessmentInput, threshold: number): RuleOutcome {
   if (magnitude <= threshold) return withinBand;
   const side = peak.value > 0 ? "left" : "right";
   return observed({
-    id: hipId, category: "alignment", severity: "review", title: `Hip shift toward your ${side}`,
-    detail: `Your hip midpoint shifted toward your ${side} relative to the midpoint between your ankles.`,
-    evidence: [{ metricLabel: "Largest hip shift", observedValue: magnitude, unit: "%",
-      ruleDescription: `Review above ${threshold}% of baseline pelvic width in either direction.` }],
-    cue: "Try keeping pressure even under both feet as you lower and stand.", jumpTarget: jump(peak, "hip shift"),
+    id: hipId, category: "alignment", severity: "review", title: `Hip offset toward your ${side}`,
+    detail: `At the marked frame, your hip midpoint was to the ${side} of the midpoint between your ankles.`,
+    evidence: [{ metricLabel: "Largest hip offset from ankle midpoint", observedValue: magnitude, unit: "%",
+      ruleDescription: `Review above ${threshold}% of neutral pelvic width in either direction.` }],
+    cue: "Check where your hips line up over your ankles in your starting stance.", jumpTarget: jump(peak, "hip offset"),
   });
 }
 
@@ -107,14 +108,14 @@ function depthConsistency(input: AssessmentInput, config: AssessmentRulesConfig)
   if (repMeasurements(input, "hipDrop", "%").length < config.minimumDepthReps || !finite(range) || !finite(sd)) {
     return withheld(depthId, "missing_metric", "Depth comparison needs at least two reliable complete depths.");
   }
-  const review = range > config.depthRangePp || sd > config.depthSdPp;
+  const review = range > config.depthRangePp;
   return observed({
     id: depthId, category: "consistency", severity: review ? "review" : "neutral",
     title: review ? "Depth varied between reps" : "Steady depth across reps",
     detail: "Depth here is peak hip drop relative to your standing hip-to-ankle span.",
     evidence: [
       { metricLabel: "Depth range", observedValue: range, unit: "pp", ruleDescription: `Review above ${config.depthRangePp} pp.` },
-      { metricLabel: "Depth standard deviation", observedValue: sd, unit: "pp", ruleDescription: `Review above ${config.depthSdPp} pp.` },
+      { metricLabel: "Depth standard deviation", observedValue: sd, unit: "pp", ruleDescription: "Population standard deviation across reliable complete reps." },
     ],
     cue: review ? "Try the same descent pace and a brief pause at the bottom of each rep." : "Keep that pace when you record another set.",
   });
@@ -122,6 +123,6 @@ function depthConsistency(input: AssessmentInput, config: AssessmentRulesConfig)
 
 export function assessSquat(input: AssessmentInput, config: AssessmentRulesConfig): RuleOutcome[] {
   return input.analysis.viewCheck.effectiveView === "front"
-    ? [medialKnees(input, config.medialKneeOffsetPct), lateralHip(input, config.lateralHipShiftPct)]
+    ? [medialKnees(input, config.medialKneeOffsetPct), lateralHip(input, config.lateralHipOffsetPct)]
     : [kneeFlexion(input, config), squatTrunk(input, config.forwardSquatLeanDeg), depthConsistency(input, config)];
 }

@@ -2,7 +2,7 @@ import type { AssessmentRulesConfig } from "./config";
 
 export const ruleLabels = {
   front_squat_knee_medial_offset: "Inward knee offset",
-  front_squat_lateral_hip_shift: "Lateral hip shift",
+  front_squat_lateral_hip_shift: "Lateral hip alignment",
   side_squat_knee_flexion_range: "Projected knee flexion",
   side_squat_forward_trunk_inclination: "Forward trunk inclination",
   side_squat_depth_consistency: "Depth consistency",

@@ -49,6 +49,12 @@ it("renders front squat measurements and valid zero without presenting side meas
   expect(within(summary).getByText("Squat — Front")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
   expect(within(summary).getByText("Left knee offset").nextElementSibling?.textContent).toBe("0.0%");
+  expect(within(summary).getByText("Right knee change from neutral").nextElementSibling?.textContent).toBe("15.0\u00a0pp");
+  expect(within(summary).getByText("Neutral hip alignment").nextElementSibling?.textContent).toBe("0.0%");
+  expect(within(summary).getByText("Hip excursion from neutral").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
+  const rep = screen.getByRole("rowheader", { name: "Rep 1, complete" }).closest("tr")!;
+  expect(within(rep).getByText("Right knee change from neutral").nextElementSibling?.textContent).toBe("15.0\u00a0pp");
+  expect(within(rep).getByText("Hip excursion from neutral").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
   const panel = assessmentPanel();
   expect(panel.getByRole("status").textContent).toBe("Assessed");
   expect(panel.getByText("15.0%")).toBeTruthy();
@@ -91,7 +97,7 @@ it("distinguishes static recordings from partial-only clips", () => {
   const first = renderReview(fixture("squat", "front", { motion: () => 0 }));
   expect(screen.getByText("0 complete reps")).toBeTruthy();
   expect(screen.getByText("No repetitions detected in this clip.")).toBeTruthy();
-  expect(screen.getAllByText("Unavailable")).toHaveLength(3);
+  expect(screen.getAllByText("Unavailable")).toHaveLength(6);
   expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
   expect(assessmentPanel().queryByRole("list", { name: "Movement observations" })).toBeNull();
   first.unmount();
@@ -169,4 +175,22 @@ it("waits for a positive chart width and jumps to the same exact sample from plo
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
   fireEvent.click(screen.getByRole("button", { name: "Depth and offsets (%)" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(2);
+});
+
+it("switches from positional percentages to neutral changes on a separate axis", () => {
+  const setWidth = watchChartSize();
+  const analysis = run(fixture("squat", "front"));
+  const { container } = render(<AnalysisChart groups={buildChartGroups(analysis.series)} reps={analysis.reps} turningPoint="Bottom"
+    highlights={groupReviewHighlights(analysis.highlights)} durationMs={10000} clock={createReplayClock()} onJump={vi.fn()} />);
+  setWidth(550);
+  expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
+  expect(screen.getByText(/Review highlights/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Changes from neutral (pp)" }));
+  expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(3);
+  const readout = screen.getByRole("slider", { name: "Chart sample" }).getAttribute("aria-valuetext");
+  expect(readout).toContain("0.0\u00a0pp");
+  expect(readout).not.toMatch(/[%°]/);
+  expect(screen.queryByText(/Review highlights/)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show raw trace" }));
+  expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(6);
 });

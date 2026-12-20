@@ -162,3 +162,25 @@ Front squat knee peaks and review highlights use samples at or above 12% hip dro
 | `node (Join-Path $env:TEMP 'kinema-day8-fixture-browser.cjs')` | Exit 0. Both production viewport checks passed. |
 
 Chromium 159.0.8154.108 checked `/assess` and `/history` at 1440 × 960 and 375 × 812 using a generated MP4 and synthetic side landmarks. Each viewport processed 494 samples, showed the adaptation notice, kept Squat — Front in the selector and pose export, and saved the session under Squat — Side. History showed the side measurements after reload. Each viewport recorded 50 same-origin requests and zero third-party requests, uncanceled request failures, HTTP errors, CSP violations, hydration warnings, console warnings, or console errors. The fixture check exercised video decoding, measurement, export, and storage. Live inference on the private MOV remains unverified in this browser.
+
+## Milestone 8B.2
+
+Front squat review distinguishes knee position relative to the ankle from knee change relative to neutral. The eligible squat phase uses filtered hip drop of at least 12%. The knee position review still applies above 10% of neutral pelvic width. The hip review card describes alignment relative to the ankle midpoint. The summary also shows neutral hip alignment and signed hip excursion from neutral.
+
+Assess displays neutral-relative traces in a percentage-point chart view. Side squat depth review uses range above 8 pp and reports both range and population standard deviation. Configuration and rules use `8.2`. History reads 8.1 records and withholds differences when the saved knee definitions differ. [Methodology](METHODOLOGY.md) describes the neutral reference and missing-sample checks.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 244 passed and 0 failed across 19 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. Nine exact counts and 21 matched repetitions across nine cases. |
+| `git diff --check` | Exit 0. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Server ready. Stopped with Ctrl+C after browser checks, exit 1. |
+| `node --check (Join-Path $env:TEMP 'kinema-8b2-browser.cjs')` | Exit 0. |
+| `node (Join-Path $env:TEMP 'kinema-8b2-browser.cjs')` | Final exit 0. Desktop and mobile checks passed. |
+
+The first targeted run passed 107 tests and failed one chart assertion because jsdom did not render the axis ticks. The first full run passed 241 tests and failed one static-clip assertion that assumed all summaries needed a rep. After updating those assertions, the default worker pool timed out while the browser was running. The two-worker run completed the full suite.
+
+Chromium 159 tested the production build at 1440 × 960 and 375 × 812 with generated video and synthetic front-squat landmarks. Both viewports processed 494 samples, switched between percent and percentage-point axes, toggled the raw traces, and exported `kinema.pose.v1`. History read 8.1 and 8.2 records together, showed the percentage-point trends, withheld the incompatible knee difference, and displayed the compatible hip-offset difference. Both layouts fit their viewports. The final run recorded zero console or hydration warnings, console errors, CSP violations, third-party requests, HTTP errors, or uncanceled request failures. Earlier browser runs timed out on fixture sampling or test selectors. Real-clip inference and threshold calibration remain unverified for this milestone.

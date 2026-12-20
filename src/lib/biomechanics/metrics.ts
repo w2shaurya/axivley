@@ -2,7 +2,7 @@ import { peakIndex } from "./cycles";
 import { quantile, smoothSignal } from "./signal";
 import type { Context, Rep, RepValue, Sample, Series, SummaryMetric } from "./types";
 
-/** Frame-aligned raw and filtered image-plane % or ° on the clip ms grid, retaining the metric sign. */
+/** Frame-aligned raw and filtered image-plane %, pp or ° on the clip ms grid, retaining the metric sign. */
 export function series(ctx: Context, id: string, label: string, units: Series["units"], raw: Sample[]): Series {
   return {
     id, label, units, raw, timestampsMs: ctx.timestampsMs, reducedConfidenceMs: [],
@@ -21,7 +21,7 @@ export function summarize(reps: Rep[], repValues: RepValue[], id: string, label:
   return { ...meta, status, value };
 }
 
-/** Per-rep extrema of filtered image measurements in % or °, with original sign and clip time in ms. */
+/** Per-rep extrema of filtered image measurements in %, pp or °, with original sign and clip time in ms. */
 export function peaks(trace: Series, reps: Rep[], convention: string, absolute = false): SummaryMetric {
   let start = 0, end = 0;
   const values = reps.map(({ repIndex, startMs, endMs }) => {

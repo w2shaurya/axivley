@@ -2,7 +2,9 @@
 import { expect, test } from "vitest";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { defaultConfig } from "../config";
-import { centers, fixture, obscure, run } from "./fixtures";
+import { squat } from "../squat";
+import type { Context, PixelFrame } from "../types";
+import { centers, fixture, frontSquatOffsets, motion, obscure, run } from "./fixtures";
 
 test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-left, mirrored=%s", mirror => {
   const result = run(fixture("squat", "front", { mirror, shift: 12 }));
@@ -19,9 +21,11 @@ test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-lef
     expect(rep.durationMs).toBe(rep.endMs - rep.startMs);
     expect(rep.peakValue).toBeCloseTo(30, 9);
   });
-  expect(result.series.map(s => s.id)).toEqual(["hipDrop", "leftKneeOffset", "rightKneeOffset", "hipDisplacement"]);
-  expect(result.summaryMetrics.map(m => m.id)).toEqual(["leftKneeOffset", "rightKneeOffset", "hipDisplacement"]);
-  result.summaryMetrics.forEach((metric, i) => {
+  expect(result.series.map(s => s.id)).toEqual(["hipDrop", "leftKneeOffset", "rightKneeOffset", "hipDisplacement",
+    "leftKneeInwardChange", "rightKneeInwardChange", "hipLateralExcursion"]);
+  expect(result.summaryMetrics.map(m => m.id)).toEqual(["leftKneeOffset", "rightKneeOffset", "hipDisplacement",
+    "leftKneeInwardChange", "rightKneeInwardChange", "hipNeutralAlignment", "hipLateralExcursion"]);
+  result.summaryMetrics.slice(0, 3).forEach((metric, i) => {
     expect(metric.value).toBeCloseTo([0, 15, 10][i], 9);
     metric.repValues.forEach(v => expect(v.value).toBeCloseTo([0, 15, 10][i], 9));
   });
@@ -33,7 +37,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.1");
+  expect(result.configVersion).toBe("8.2");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);
@@ -46,17 +50,147 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   expect(result.highlights.every(h => hipDrop.smoothed[h.frameIndex]! >= 12)).toBe(true);
 });
 
-test("an unresolved knee gap withholds only the affected loaded peak", () => {
+test("an unresolved knee gap withholds both affected peaks only within the eligible squat phase", () => {
   const clip = wideStanceSquat(15);
   obscure(clip, [25], 56, 65);
   obscure(clip, [26], 81, 90);
   const result = run(clip);
-  const [left, right] = result.summaryMetrics;
+  const [left, right, , leftChange, rightChange] = result.summaryMetrics;
   expect(left.repValues[0].value).toBeNull();
   expect(right.repValues[0].value).toBeCloseTo(15);
+  expect(leftChange.repValues[0]).toMatchObject({ value: null, timestampMs: null });
+  expect(leftChange.status).toBe("partial");
+  expect(rightChange.repValues[0].value).toBeCloseTo(-12.5);
   const firstRep = result.reps[0];
   expect(result.highlights.some(h => h.seriesId === left.id && h.timestampMs <= firstRep.endMs)).toBe(false);
   expect(result.highlights.some(h => h.seriesId === right.id && h.timestampMs <= firstRep.endMs)).toBe(true);
+});
+
+test.each([false, true])("constant knee and hip positions have zero excursion with mirrored image %s", mirror => {
+  const result = run(frontSquatOffsets({ mirror, knee: () => 15, hip: () => 12 }));
+  const { series, summaryMetrics } = result;
+  for (const id of ["leftKneeOffset", "rightKneeOffset"]) {
+    expect(summaryMetrics.find(metric => metric.id === id)?.value).toBeCloseTo(15, 9);
+  }
+  for (const id of ["leftKneeInwardChange", "rightKneeInwardChange", "hipLateralExcursion"]) {
+    const trace = series.find(trace => trace.id === id)!;
+    expect(trace.units).toBe("pp");
+    expect(trace.raw.every(value => value === 0)).toBe(true);
+    expect(trace.smoothed.every(value => value === 0)).toBe(true);
+    expect(summaryMetrics.find(metric => metric.id === id)?.value).toBe(0);
+  }
+  expect(summaryMetrics.find(metric => metric.id === "hipDisplacement")?.value).toBeCloseTo(12, 9);
+  const alignment = summaryMetrics.find(metric => metric.id === "hipNeutralAlignment")!;
+  expect(alignment).toMatchObject({ status: "available", units: "%" });
+  expect(alignment.value).toBeCloseTo(12, 9);
+  expect(alignment.repValues.every(({ value, timestampMs }) => value === alignment.value && timestampMs === null)).toBe(true);
+});
+
+test.each([10, 10.01])("applies the strict positional highlight threshold to %s%% knee offset", position => {
+  const { summaryMetrics, highlights } = run(frontSquatOffsets({ knee: () => position }));
+  expect(summaryMetrics.find(metric => metric.id === "leftKneeOffset")?.value).toBeCloseTo(position, 9);
+  expect(highlights.length > 0).toBe(position > 10);
+});
+
+test.each([false, true])("knee change keeps both signs after the hip midpoint crosses an ankle, mirrored=%s", mirror => {
+  const result = run(frontSquatOffsets({ mirror, hip: i => 80 * motion(i), knee: (i, side) => {
+    const change = 13 * Math.min(1, 20 * motion(i));
+    return side === "left" ? -5 + change : 5 - change;
+  } }));
+  for (const [side, sign] of [["left", 1], ["right", -1]] as const) {
+    const offset = result.series.find(trace => trace.id === `${side}KneeOffset`)!;
+    const change = result.series.find(trace => trace.id === `${side}KneeInwardChange`)!;
+    const summary = result.summaryMetrics.find(metric => metric.id === change.id)!;
+    expect(offset.raw[0]).toBeCloseTo(-5 * sign, 9);
+    expect(offset.raw[60]).toBeCloseTo(8 * sign, 9);
+    expect(change.raw[0]).toBe(0);
+    expect(change.raw[60]).toBeCloseTo(13 * sign, 9);
+    expect(change.smoothed[60]).toBeCloseTo(13 * sign, 9);
+    expect(summary.value).toBeCloseTo(13 * sign, 9);
+    for (const peak of summary.repValues) expect(peak.value).toBeCloseTo(13 * sign, 9);
+  }
+  expect(result.highlights).toEqual([]);
+});
+
+test("the knee change uses the observed neutral median and aggregates only available complete rep peaks", () => {
+  const clip = frontSquatOffsets({ knee: i => {
+    if (i < 15) return i - 12; // Median neutral offset is -5%.
+    const amplitude = i < 105 ? 6 : i < 195 ? 10 : 25;
+    return -5 + amplitude * motion(i);
+  } });
+  clip.frames.splice(241);
+  clip.clip.sampledFrameCount = clip.frames.length;
+  const result = run(clip);
+  const change = result.series.find(trace => trace.id === "leftKneeInwardChange")!;
+  const metric = result.summaryMetrics.find(metric => metric.id === change.id)!;
+  expect(change.raw[0]).toBeCloseTo(-7, 9);
+  expect(change.raw[14]).toBeCloseTo(7, 9);
+  expect(change.smoothed[7]).toBeCloseTo(0, 9);
+  expect(result.reps.map(rep => rep.status)).toEqual(["complete", "complete", "partial"]);
+  expect(metric.value).toBeCloseTo(8, 9);
+  metric.repValues.forEach(({ value }, i) => expect(value).toBeCloseTo([6, 10, 25][i], 9));
+});
+
+test.each([0, 1])("a knee with %i reliable neutral samples retains absolute offset only", count => {
+  const clip = frontSquatOffsets({ knee: () => 15 });
+  obscure(clip, [25], count, 15);
+  const result = run(clip);
+  expect(result.summaryMetrics.find(metric => metric.id === "leftKneeOffset")?.value).toBeCloseTo(15, 9);
+  const change = result.series.find(trace => trace.id === "leftKneeInwardChange")!;
+  expect(change.raw.every(value => value === null) && change.smoothed.every(value => value === null)).toBe(true);
+  expect(result.summaryMetrics.find(metric => metric.id === change.id)).toMatchObject({ status: "unavailable", value: null });
+  expect(result.summaryMetrics.find(metric => metric.id === "rightKneeInwardChange")?.value).toBe(0);
+});
+
+test.each([0, 1e-7, Infinity])("an invalid neutral pelvic width (%s px) withholds front measures", width => {
+  const frame = Array.from({ length: 33 }, (_, i) =>
+    i === 23 ? { x: width, y: 50 } : { x: 0, y: i === 24 ? 50 : 100 }) satisfies PixelFrame;
+  const ctx: Context = { frames: [frame, frame], timestampsMs: [0, 33], frameIndices: [0, 1], fps: 30,
+    config: defaultConfig, facing: "unknown" };
+  expect(squat(ctx, "bilateral", "measure")).toEqual({ error: "invalid_baseline" });
+});
+
+test.each([false, true])("hip excursion keeps anatomical sign and uses the moving ankle midpoint, mirrored=%s", mirror => {
+  const alignment = 12;
+  const clip = frontSquatOffsets({ mirror, hip: i => alignment + (i < 105 ? 8 : i < 195 ? -14 : 0) * motion(i),
+    ankle: i => i >= 195 ? 5 * motion(i) : 0 });
+  const result = run(clip);
+  const change = result.series.find(trace => trace.id === "hipLateralExcursion")!;
+  const offset = result.series.find(trace => trace.id === "hipDisplacement")!;
+  const metric = result.summaryMetrics.find(metric => metric.id === change.id)!;
+  expect(metric.value).toBeCloseTo(-5, 9);
+  expect(result.summaryMetrics.find(metric => metric.id === offset.id)?.repValues[0].value).toBeCloseTo(20, 9);
+  centers.forEach((frame, i) => {
+    expect(offset.raw[frame]).toBeCloseTo([20, -2, 7][i], 9);
+    expect(change.raw[frame]).toBeCloseTo([8, -14, -5][i], 9);
+    expect(change.smoothed[frame]).toBeCloseTo([8, -14, -5][i], 9);
+    expect(metric.repValues[i].value).toBeCloseTo([8, -14, -5][i], 9);
+    expect(metric.repValues[i].timestampMs).toBe(frame * 1000 / 30);
+  });
+});
+
+test("withholds hip alignment and excursion when only one neutral ankle midpoint is observed", () => {
+  const clip = frontSquatOffsets({ hip: () => 12 });
+  obscure(clip, [27], 1, 15);
+  const { summaryMetrics } = run(clip);
+  expect(summaryMetrics.find(metric => metric.id === "hipDisplacement")?.value).toBeCloseTo(12, 9);
+  for (const id of ["hipNeutralAlignment", "hipLateralExcursion"]) {
+    const metric = summaryMetrics.find(metric => metric.id === id)!;
+    expect(metric).toMatchObject({ status: "unavailable", value: null });
+    expect(metric.repValues.every(({ value, timestampMs }) => value === null && timestampMs === null)).toBe(true);
+  }
+});
+
+test("an unresolved ankle gap within a rep withholds hip offset and excursion peaks", () => {
+  const clip = frontSquatOffsets({ hip: i => 12 + 8 * motion(i) });
+  obscure(clip, [27], 56, 65);
+  const { summaryMetrics } = run(clip);
+  for (const [id, value] of [["hipDisplacement", 20], ["hipLateralExcursion", 8]] as const) {
+    const metric = summaryMetrics.find(metric => metric.id === id)!;
+    expect(metric.status).toBe("partial");
+    expect(metric.repValues[0]).toMatchObject({ value: null, timestampMs: null });
+    expect(metric.value).toBeCloseTo(value, 9);
+  }
 });
 
 test("lateral knee and anatomical-right displacement stay negative with configurable highlights", () => {

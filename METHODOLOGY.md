@@ -1,6 +1,6 @@
 # Kinema movement measurements
 
-Configuration `8.1` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
+Configuration `8.2` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
 
 ## Coordinates and landmarks
 
@@ -73,14 +73,21 @@ For an uncertain view, squat counting can still use bilateral midpoints when the
 
 ### Front view
 
-Let W be the median neutral distance between hips. Let `s = sign(median(leftHipX − rightHipX))` over the same frames. This reference preserves anatomical direction when the image is mirrored. An indeterminate horizontal reference prevents measurement.
+Let `W` be the median neutral distance between the hips in image pixels. Let `s = sign(median(leftHipX − rightHipX))` over the same frames. This fixes anatomical direction for the clip, including mirrored footage and frames where the hip midpoint passes an ankle. A missing, nonfinite or subminimum width or horizontal separation prevents front-view measurement. The minimum length is 0.000001 px.
 
 | Measurement | Formula and interpretation |
 |---|---|
-| Knee offset per leg | `100 × (kneeX − ankleX) × sign(hipMidX − ankleX)/W`. Positive is medial, negative lateral. If hip midpoint and ankle share X, inward direction is undefined. |
-| Hip displacement | `100 × (hipMidX − ankleMidX) × s/W`. Positive is anatomical left, negative right. |
+| Knee offset (`leftKneeOffset`, `rightKneeOffset`) | `K = 100 × (kneeX − ankleX) × m/W`, in `%`. Use `m = −s` for the left knee and `m = s` for the right knee. Positive is medial and negative is lateral. Each observed sample requires both hips and that leg’s knee and ankle. |
+| Knee change from neutral (`leftKneeInwardChange`, `rightKneeInwardChange`) | `ΔK = K − median(K_neutral)`, in percentage points (`pp`). Positive means more medial than neutral. |
+| Hip offset from ankles (`hipDisplacement`) | `D = 100 × (hipMidX − ankleMidX) × s/W`, in `%`. The hip and ankle midpoints come from the same frame, so moving the feet can change the reading. Positive is anatomical left and negative is right. |
+| Neutral hip alignment (`hipNeutralAlignment`) | `median(D_neutral)`, in `%`. The same clip-wide value accompanies each rep. |
+| Hip excursion from neutral (`hipLateralExcursion`) | `ΔD = D − median(D_neutral)`, in `pp`. Positive is toward anatomical left from neutral. |
 
-For each knee, report the maximum signed filtered offset within the rep where filtered hip drop is at least 12% of standing hip-to-ankle span. This cutoff uses the same value as squat entry and excludes the standing transitions in a wider stance. Hip drop describes movement phase. It does not measure force. An empty window or an unresolved knee gap within it leaves the knee peak unavailable. Keep the full raw and filtered knee traces for chart review. Highlight filtered offsets strictly above 10% of W in reliable complete-rep windows. Hip displacement still uses the full rep and retains the sign of the largest absolute excursion. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
+Use at least two directly observed, finite samples of the corresponding raw offset on the selected neutral frames. Take a separate median for each knee and for the hip alignment. Subtract the median before interpolation and filtering, so both traces use the same neutral reference. Too few reliable neutral samples leaves the corresponding change unavailable. The absolute offset can still be measured where the required landmarks are reliable.
+
+The eligible squat phase is the part of each rep where filtered hip drop is at least 12% of the standing hip-to-ankle span. Within that phase, take the largest signed filtered value for each knee offset and change. A missing phase or unresolved gap within it withholds that leg’s peak. Keep the full raw and filtered traces, including standing transitions. The hip-drop cutoff defines a movement phase. The separate review threshold highlights medial knee positions strictly above 10% of `W` in reliable complete reps.
+
+Take the largest-magnitude filtered hip offset and excursion over the full rep, keeping the sign of each. A gap anywhere in the rep after interpolation withholds the corresponding peak. Summarize available complete-rep knee peaks and hip extrema with the median. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
 
 ### Side view
 
@@ -100,6 +107,6 @@ In side view, the task is sagittal-plane elevation of the selected arm. Report t
 
 A valid static clip has zero completed reps. An ineligible count is `null`. Day 2 cautions, reduced wrist confidence, incomplete measurements and partial reps can produce a `partial` analysis. Failed view or primary quality checks produce `unable_to_assess`. Read `countEligible` separately.
 
-A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
+A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, neutral hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
 
 Camera tilt, perspective, out-of-plane movement, clothing and occlusion can change the apparent ratios and angles. Visibility is a proxy for the nearer side. The lowest observed excursion may differ from neutral if the recording never reaches standing or arms-down posture. Smoothing can attenuate brief peaks or overshoot near abrupt changes. Synthetic tests check arithmetic and event handling. Real-clip count and timing accuracy are pending manual annotation. These measurements describe visible motion and provide no diagnosis, injury prediction or overall health score.
