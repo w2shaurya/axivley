@@ -37,7 +37,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.2");
+  expect(result.configVersion).toBe("8.3");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);

@@ -184,3 +184,27 @@ Assess displays neutral-relative traces in a percentage-point chart view. Side s
 The first targeted run passed 107 tests and failed one chart assertion because jsdom did not render the axis ticks. The first full run passed 241 tests and failed one static-clip assertion that assumed all summaries needed a rep. After updating those assertions, the default worker pool timed out while the browser was running. The two-worker run completed the full suite.
 
 Chromium 159 tested the production build at 1440 × 960 and 375 × 812 with generated video and synthetic front-squat landmarks. Both viewports processed 494 samples, switched between percent and percentage-point axes, toggled the raw traces, and exported `kinema.pose.v1`. History read 8.1 and 8.2 records together, showed the percentage-point trends, withheld the incompatible knee difference, and displayed the compatible hip-offset difference. Both layouts fit their viewports. The final run recorded zero console or hydration warnings, console errors, CSP violations, third-party requests, HTTP errors, or uncanceled request failures. Earlier browser runs timed out on fixture sampling or test selectors. Real-clip inference and threshold calibration remain unverified for this milestone.
+
+## Milestone 8B.3
+
+Arm raises now keep the selected plane when the torso view conflicts with the request. The workbench asks the user to confirm the task or retake the clip, and capture-only saves keep the selected protocol. Squats can still use a confirmed opposite view. Arm measurements report projected elevation from image vertical and projected upper-arm angle from the same-side torso.
+
+Review cards show eligible and affected rep counts and identify the sample behind each extreme. The side-squat trunk jump follows the peak forward angle. The side-arm trunk review reads the change at the peak near-arm elevation, and the summary reports whole-rep trunk change separately. Extraction records repeated decoder-clock readings in memory. Configuration and assessment rules use `8.3`. History reads 8.1 and 8.2 records alongside new sessions, and the pose and History export schemas both stay at `v1`.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0, with zero warnings in the final run. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 264 passed and 0 failed across 20 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. Eleven view and protocol matches, nine exact scored counts, 21 matched reps, and two arm-view conflicts with count and measurements withheld. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Server ready. Stopped with Ctrl+C after the browser checks, exit 1. |
+| `node --check (Join-Path $env:TEMP 'kinema-8b3-browser.cjs')` | Exit 0. |
+| `node (Join-Path $env:TEMP 'kinema-8b3-browser.cjs')` | Final exit 0. Both production viewports passed. |
+| `git diff --check` | Exit 0. |
+
+The first full test run passed 263 tests and failed one UI assertion that queried the summary label outside its region. The first typecheck found a nullable value in the depth regression, and lint flagged two unused mock parameters. The final runs passed after those checks were corrected.
+
+Chromium 159.0.8154.108 tested 1440 × 960 and 375 × 812 with generated MP4 video and synthetic landmarks. Each viewport processed 461 samples per recording across four reviews. Both displayed the `1 of 5` and `5 of 5` recurrence counts, jumped to the squat trunk peak at 2,100 ms and the side-arm reach at 2,000 ms, and showed the arm-view mismatch guidance. History retained the requested front arm protocol for the capture-only save and read 8.1 and 8.2 records after reload. It withheld the 8.1 knee difference and displayed compatible hip and 8.2 knee differences. The timestamped pose download stayed at `kinema.pose.v1`.
+
+The first browser run reached the History check in both viewports and timed out resolving the protocol picker. The final run passed with a selector scoped to Saved sessions. Both layouts fit their viewports. Each made 134 same-origin requests with zero third-party requests, CSP violations, hydration warnings, console warnings or errors, HTTP errors, or uncanceled request failures. Live MediaPipe inference on real recordings and threshold calibration remain unverified for this milestone.

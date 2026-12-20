@@ -1,6 +1,6 @@
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
 import { analyzePoseExtraction } from "@/lib/biomechanics/analyze";
-import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
+import { protocols } from "@/lib/pose/protocols";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { BenchmarkCase } from "./manifest";
 import { parsePoseExport } from "./readPose";
@@ -19,7 +19,7 @@ export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
   const analysis = analyzePoseExtraction(requested, quality);
   const assessment = assessMovementAnalysis(analysis, quality);
   const { viewCheck, measuredSide, facingDirection, completeRepCount } = analysis;
-  const effectiveProtocol = viewCheck.effectiveView ? protocolKeyFor(movement, viewCheck.effectiveView) : null;
+  const { effectiveProtocol } = viewCheck;
   const expectedCount = entry.completeRepCount ?? null;
   const countError = expectedCount === null || completeRepCount === null ? null : completeRepCount - expectedCount;
   return {

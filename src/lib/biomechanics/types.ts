@@ -1,5 +1,6 @@
 import type { PoseProtocol } from "@/lib/pose/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
+import type { ProtocolKey } from "@/lib/pose/protocols";
 import type { BiomechanicsConfig } from "./config";
 
 export type Side = "left" | "right";
@@ -10,14 +11,19 @@ export type Point = { x: number; y: number };
 export type PixelFrame = readonly (Point | null)[];
 export type Sample = number | null;
 type View = PoseProtocol["requestedView"];
+export type ViewUncertainty = "low_torso_coverage" | "oblique" | "inconsistent" | "front_back_ambiguous";
 export type ViewCheck = Pick<PoseProtocol, "requestedView"> & {
   shoulderRatio: Sample;
   hipRatio: Sample;
   torsoCoverage: number;
   viewAgreement: number;
 } & (
-  | { status: "matched" | "adapted"; detectedView: View; effectiveView: View }
-  | { status: "uncertain"; detectedView: "uncertain"; effectiveView: null }
+  | { status: "matched" | "adapted"; detectedView: View; effectiveView: View;
+      effectiveProtocol: ProtocolKey; metricEligibility: "protocol" }
+  | { status: "conflict"; detectedView: View; effectiveView: null;
+      effectiveProtocol: null; metricEligibility: "capture_only" }
+  | { status: "uncertain"; detectedView: "uncertain"; reason: ViewUncertainty; effectiveView: null;
+      effectiveProtocol: null; metricEligibility: "count_only" | "capture_only" }
 );
 
 export type Rep = {
@@ -54,7 +60,7 @@ export type SummaryMetric = {
 
 export type Highlight = { seriesId: string; frameIndex: number; timestampMs: number; value: number };
 export type AnalysisReason = PoseQualitySummary["reasons"][number] | "invalid_input" |
-  "uncertain_view" | "no_measured_side" | "unknown_facing" |
+  "uncertain_view" | "arm_view_conflict" | "no_measured_side" | "unknown_facing" |
   "insufficient_trace" | "invalid_baseline" | "low_wrist_visibility" |
   "incomplete_measurement" | "partial_rep";
 
@@ -64,6 +70,7 @@ export type MovementAnalysisResult = PoseProtocol & {
   reasons: AnalysisReason[];
   limitations: string[];
   viewCheck: ViewCheck;
+  intendedArmPlane: "frontal" | "sagittal" | null;
   viewAdaptationNotice: string | null;
   measuredSide: MeasuredSide;
   facingDirection: Facing;

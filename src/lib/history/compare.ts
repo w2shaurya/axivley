@@ -28,6 +28,9 @@ function compatibilityCaveats(sessions: readonly SavedSessionRecord[]) {
     ...varied("measuredSide", "Measured side"),
     ...varied("configVersion", "Measurement configuration version"),
     ...varied("rulesVersion", "Assessment rules version"),
+    ...(sessions.some(({ protocol, configVersion }) => protocol.movement === "arm-raise" &&
+      (configVersion === "8.1" || configVersion === "8.2")) ?
+      ["Earlier arm-raise sessions may use a view Kinema selected automatically. Check the intended movement before comparing."] : []),
     ...(sessions.some(({ analysisStatus }) => analysisStatus === "partial") ? ["Some sessions have a partial movement analysis."] : []),
     ...(sessions.some(({ assessmentStatus }) => assessmentStatus === "limited") ? ["Some sessions have a limited assessment."] : []),
     ...(sessions.some(({ assessmentStatus }) => assessmentStatus === "capture_guidance_only") ?

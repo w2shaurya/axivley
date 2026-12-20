@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("saved history", () => {
-  it("reads 8.1 alongside 8.2 and compares only matching measurement definitions", async () => {
+  it("reads 8.1 and 8.2 alongside 8.3 and compares only matching measurement definitions", async () => {
     const before = savedSession("before", {
       configVersion: "8.1", rulesVersion: "8.1", measuredSide: "none", facingDirection: "unknown",
       summaryMetrics: [
@@ -36,7 +36,7 @@ describe("saved history", () => {
     const assessment = assessMovementAnalysis(analysis, quality);
     const after = buildSavedSessionRecord({ id: "after", savedAtIso: "2026-12-19T12:00:00.000Z",
       note: "", clip: extraction.clip, quality, analysis, assessment });
-    expect(after).toMatchObject({ configVersion: "8.2", rulesVersion: "8.2", schemaVersion: "kinema.history.v1" });
+    expect(after).toMatchObject({ configVersion: "8.3", rulesVersion: "8.3", schemaVersion: "kinema.history.v1" });
     expect(await saveSessionRecord(after)).toEqual({ status: "ok" });
     const { sessions } = loadSavedSessions();
     expect(sessions).toEqual([before, after]);
@@ -47,7 +47,7 @@ describe("saved history", () => {
     expect(metric("hipDisplacement")?.delta).toBeCloseTo(2, 9);
     expect(metric("hipNeutralAlignment")).toMatchObject({ baseline: null, delta: null });
     expect(metric("hipLateralExcursion")).toMatchObject({ baseline: null, comparison: { units: "pp", value: 0 }, delta: null });
-    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.2.*rules version differs.*definitions differ/i);
+    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.3.*rules version differs.*definitions differ/i);
     expect(comparison.observationChanges.some(({ id }) => id === "front_squat_lateral_hip_shift")).toBe(false);
 
     const { groups } = buildLongitudinalSeries(sessions, "squat-front");
@@ -59,6 +59,42 @@ describe("saved history", () => {
     expect(percent.series.filter(({ label }) => label === "Left knee offset")).toHaveLength(2);
     expect(Object.values(change.rows[0].values)).toEqual([null, null, null]);
     expect(Object.values(change.rows[1].values)).toEqual([0, 0, 0]);
+
+    const previous = { ...after, id: "previous", configVersion: "8.2", rulesVersion: "8.2", savedAtIso: before.savedAtIso };
+    expect(await saveSessionRecord(previous)).toEqual({ status: "ok" });
+    const mixed = loadSavedSessions().sessions;
+    expect(mixed).toEqual([before, after, previous]);
+    expect(compareTwoSessions(mixed[2], mixed[1])).toMatchObject({ status: "compared", metrics: expect.arrayContaining([
+      expect.objectContaining({ id: "leftKneeOffset", definitionChanged: false, delta: 0 }),
+    ]) });
+    expect(JSON.stringify(after.observations)).not.toMatch(/"(?:recurrence|sample|jumpTarget)"/);
+  });
+
+  it("retains the requested protocol for a capture-only arm raise and compares compatible arm metrics", async () => {
+    const extraction = fixture("arm-raise", "side");
+    const quality = evaluatePoseQuality(extraction);
+    const save = (id: string) => {
+      const analysis = analyzePoseExtraction(extraction, quality);
+      return buildSavedSessionRecord({ id, savedAtIso: "2026-12-20T12:00:00.000Z", note: "",
+        clip: extraction.clip, quality, analysis, assessment: assessMovementAnalysis(analysis, quality) });
+    };
+    const matched = save("matched");
+    const legacy = { ...matched, id: "legacy", configVersion: "8.2", rulesVersion: "8.2", savedAtIso: "2026-12-19T12:00:00.000Z",
+      summaryMetrics: matched.summaryMetrics.filter(({ id }) => !id.endsWith("ArmTorsoRelativeAngle")) };
+    extraction.clip.requestedView = "front";
+    const blocked = save("blocked");
+    for (const record of [legacy, matched, blocked]) expect(await saveSessionRecord(record)).toEqual({ status: "ok" });
+    const { sessions } = loadSavedSessions();
+    expect(sessions[2]).toMatchObject({ protocol: { movement: "arm-raise", requestedView: "front" },
+      assessmentStatus: "capture_guidance_only", completeRepCount: null, summaryMetrics: [], observations: [] });
+    expect(compareTwoSessions(sessions[0], sessions[1])).toMatchObject({ status: "compared",
+      caveats: expect.arrayContaining([expect.stringContaining("selected automatically")]), metrics: expect.arrayContaining([
+        expect.objectContaining({ id: "rightArmElevation", definitionChanged: false, delta: 0 }),
+        expect.objectContaining({ id: "rightArmTorsoRelativeAngle", baseline: null, delta: null }),
+      ]) });
+    const [degrees] = buildLongitudinalSeries(sessions, "raise-side").groups;
+    const torso = degrees.series.find(({ label }) => label === "Right upper-arm angle from torso")!;
+    expect(degrees.rows.map(({ values }) => values[torso.key])).toEqual([null, expect.any(Number)]);
   });
 
   it("adds records, treats a repeated ID as one save, deletes by ID, and only clears the history key", async () => {

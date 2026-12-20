@@ -56,6 +56,14 @@ async function saveReports(stem, report, markdown) {
   }
 }
 
+function differsFromFixture(clip) {
+  if (clip.expectedViewStatus === "conflict" && (clip.assessmentStatus !== "capture_guidance_only" ||
+    clip.countEligible || clip.reps.length || clip.summaryMetrics.length || clip.reviewObservations.length ||
+    Object.keys(clip.highlightCounts.bySeries).length)) return true;
+  return clip.completeRepCount !== clip.expectedCount || Object.values(clip.matches).includes(false) ||
+    clip.timing?.unmatchedExpected || clip.timing?.unmatchedPredicted;
+}
+
 async function main() {
   let values;
   try {
@@ -82,8 +90,7 @@ async function main() {
     const markdown = formatBenchmarkMarkdown(report);
     process.stdout.write(markdown);
     if (values.report) await saveReports(values.report, report, markdown);
-    if (values.synthetic && report.clips.some(clip => clip.countError !== 0 ||
-      Object.values(clip.matches).includes(false) || clip.timing?.unmatchedExpected || clip.timing?.unmatchedPredicted)) {
+    if (values.synthetic && report.clips.some(differsFromFixture)) {
       throw new Error("The synthetic run differed from one or more fixture expectations.");
     }
   } finally {

@@ -20,10 +20,29 @@ export type SuppressedCategoryId = keyof typeof ruleLabels;
 export type AssessmentRuleId = Exclude<SuppressedCategoryId,
   "front_view_knee_flexion" | "side_view_bilateral_symmetry" | "side_view_far_arm_comparison">;
 
+export type RepEvidence = Readonly<{
+  repIndex: number;
+  timestampMs: number;
+  pairedPeakTimesMs?: Readonly<{ left: number; right: number }>;
+}>;
+
+export type RepRecurrence = Readonly<{
+  scope: "overall" | "left" | "right" | "paired";
+  unit: AssessmentEvidence["unit"];
+  completedReps: number;
+  sideEligibleReps?: Readonly<{ left: number; right: number }>;
+}> & (
+  | Readonly<{ status: "available"; eligibleReps: number; affectedReps: number | null;
+      medianValue: number; extremeValue: number; evidence: RepEvidence }>
+  | Readonly<{ status: "unavailable"; eligibleReps: 0; affectedReps: null;
+      medianValue: null; extremeValue: null; evidence: null }>
+);
+
 export type SuppressedCategory = Readonly<{
   id: SuppressedCategoryId;
   reason: "capture" | "view" | "no_complete_rep" | "too_few_reps" | "missing_metric" | "unknown_facing" | "wrist_visibility";
   detail: string;
+  recurrence?: readonly RepRecurrence[];
 }>;
 
 export type AssessmentEvidence = Readonly<{
@@ -31,6 +50,7 @@ export type AssessmentEvidence = Readonly<{
   observedValue: number;
   unit: "°" | "%" | "pp" | "ms";
   ruleDescription: string;
+  sample?: RepEvidence;
 }>;
 
 export type AssessmentJumpTarget = Readonly<{ timestampMs: number; label: string; repIndex?: number }>;
@@ -44,6 +64,7 @@ export type AssessmentObservation = Readonly<{
   evidence: readonly AssessmentEvidence[];
   cue: string;
   jumpTarget?: AssessmentJumpTarget;
+  recurrence?: readonly RepRecurrence[];
 }>;
 
 type AssessmentSummary = Readonly<{

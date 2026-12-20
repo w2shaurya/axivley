@@ -21,6 +21,14 @@ test("accepts blank references and one clip under two different view requests", 
   expect(() => parseAnnotationManifest(manifest(ready, { ...adapted, posePath: "other.json" }))).toThrow("Conflicting pose paths");
 });
 
+test("accepts an arm conflict with no effective protocol and keeps legacy arm expectations readable", () => {
+  const entry = { ...ready, requestedProtocol: "raise-front", expectedEffectiveProtocol: null, expectedViewStatus: "conflict" };
+  const legacy = { ...entry, requestedProtocol: "raise-side", expectedEffectiveProtocol: "raise-front", expectedViewStatus: "adapted" };
+  expect(parseAnnotationManifest(manifest(entry, legacy))).toEqual(manifest(entry, legacy));
+  expect(() => parseAnnotationManifest(manifest({ ...entry, expectedEffectiveProtocol: "raise-side" }))).toThrow("Invalid annotation case 1");
+  expect(() => parseAnnotationManifest(manifest({ ...entry, requestedProtocol: "squat-front" }))).toThrow("Invalid annotation case 1");
+});
+
 test.each([
   { posePath: "../pose.json" }, { posePath: "C:/pose.json" }, { posePath: "/pose.json" }, { posePath: "sub\\..\\pose.json" },
   { tags: ["unknown"] }, { expectedViewStatus: "adapted" }, { expectedEffectiveProtocol: "raise-front" },
@@ -84,10 +92,10 @@ test("aggregates eligible count errors and reports unavailable predictions and u
 test("runs the synthetic benchmark deterministically through the export, view gate, and loaded knee rules", () => {
   const report = runSyntheticBenchmark();
   expect(report).toEqual(runSyntheticBenchmark());
-  expect(report.aggregate).toMatchObject({ caseCount: 9, matches: { view: { matching: 9, annotated: 9 },
+  expect(report.aggregate).toMatchObject({ caseCount: 11, matches: { view: { matching: 11, annotated: 11 },
     measuredSide: { matching: 3, annotated: 3 }, facingDirection: { matching: 3, annotated: 3 } },
   count: { matching: 9, annotated: 9, mae: 0 }, timing: { matched: 21, unmatchedExpected: 0, unmatchedPredicted: 0 },
-  assessmentStatuses: { assessed: 7, capture_guidance_only: 1, limited: 1 }, totalHighlights: 234 });
+  assessmentStatuses: { assessed: 7, capture_guidance_only: 3, limited: 1 }, totalHighlights: 234 });
   const [wide, loaded, side, adapted] = report.clips;
   expect(wide.highlightCounts.total).toBe(0);
   expect(wide.reviewObservations).toEqual([]);
@@ -95,5 +103,11 @@ test("runs the synthetic benchmark deterministically through the export, view ga
   expect(loaded.reviewObservations).toMatchObject([{ id: "front_squat_knee_medial_offset" }]);
   expect(adapted).toMatchObject({ effectiveProtocol: "squat-side", viewCheck: { status: "adapted" },
     summaryMetrics: side.summaryMetrics, reviewObservations: side.reviewObservations });
+  const blocked = report.clips.filter(clip => clip.expectedViewStatus === "conflict");
+  expect(blocked.map(clip => clip.requestedProtocol)).toEqual(["raise-side", "raise-front"]);
+  for (const clip of blocked) expect(clip).toMatchObject({
+    viewCheck: { status: "conflict" }, effectiveProtocol: null, completeRepCount: null, countEligible: false,
+    assessmentStatus: "capture_guidance_only", reps: [], summaryMetrics: [], reviewObservations: [],
+  });
   expect(JSON.stringify(report)).not.toMatch(/"(?:posePath|fileName|landmarks|worldLandmarks)"/u);
 });

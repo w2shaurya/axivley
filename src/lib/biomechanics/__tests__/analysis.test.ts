@@ -111,13 +111,38 @@ test("uncertain view due to hidden far hip keeps only reliable near-side timing"
   expect(result.reasons).toContain("uncertain_view");
 });
 
-test.each(["front", "side"] as const)("an opposite request uses confirmed %s arm-raise angles", view => {
+test.each(["front", "side"] as const)("the same %s arm-raise clip is measured only for the matching request", view => {
   const clip = fixture("arm-raise", view);
   const direct = run(clip);
   clip.clip.requestedView = view === "front" ? "side" : "front";
   const result = run(clip);
-  expect(result).toMatchObject({ assessmentStatus: "assessed", viewCheck: { status: "adapted", effectiveView: view },
-    countEligible: true, completeRepCount: 3, series: direct.series, summaryMetrics: direct.summaryMetrics });
+  expect(direct).toMatchObject({ countEligible: true, completeRepCount: 3, viewCheck: { status: "matched" } });
+  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", intendedArmPlane: view === "front" ? "sagittal" : "frontal",
+    viewCheck: { status: "conflict", detectedView: view, effectiveProtocol: null, metricEligibility: "capture_only" },
+    countEligible: false, completeRepCount: null, series: [], summaryMetrics: [], reps: [], highlights: [] });
+});
+
+test.each(["reversed order", "no nose", "conflicting ear order"] as const)("withholds a broad view with %s", cue => {
+  const clip = fixture("arm-raise", "front", { mirror: cue === "reversed order" });
+  if (cue === "no nose") obscure(clip, [0]);
+  if (cue === "conflicting ear order") for (const { landmarks } of clip.frames) {
+    [landmarks[7], landmarks[8]] = [landmarks[8], landmarks[7]];
+  }
+  expect(run(clip)).toMatchObject({ viewCheck: { status: "uncertain", reason: "front_back_ambiguous" }, countEligible: false });
+});
+
+test.each([74, 75])("front arm confirmation uses %d%% joint and nose agreement with the ears hidden", agreeing => {
+  const clip = fixture("arm-raise", "front", { count: 100 });
+  obscure(clip, [7, 8]);
+  obscure(clip, [0], agreeing);
+  expect(run(clip).viewCheck.status).toBe(agreeing === 75 ? "matched" : "uncertain");
+});
+
+test("withholds an arm raise with less than 50 percent torso coverage even with a visible arm", () => {
+  const clip = fixture("arm-raise", "side");
+  obscure(clip, [23], 0, 175);
+  expect(run(clip)).toMatchObject({ viewCheck: { status: "uncertain", reason: "low_torso_coverage" },
+    countEligible: false, series: [] });
 });
 
 test("inconclusive near side and conflicting facing clues are separate failures", () => {

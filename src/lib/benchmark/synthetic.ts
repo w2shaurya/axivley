@@ -28,6 +28,7 @@ function referenceReps(leadingFrames: number, trailingFrames: number) {
 export function syntheticBenchmarkCases() {
   const squatReps = referenceReps(25, 26);
   const wide = wideStanceSquat(-15), loaded = wideStanceSquat(15), side = fixture("squat", "side");
+  const frontRaise = fixture("arm-raise", "front"), sideRaise = fixture("arm-raise", "side");
   const oblique = fixture("squat", "front");
   for (const frame of oblique.frames) {
     if (!frame.detected) continue;
@@ -50,11 +51,15 @@ export function syntheticBenchmarkCases() {
       expectedViewStatus: "uncertain", completeRepCount: 3, reps: squatReps, tags: ["uncertain_view"] }],
     [fixture("squat", "front", { motion: () => 0 }), { clipId: "SYN_STATIC", requestedProtocol: "squat-front",
       expectedEffectiveProtocol: "squat-front", expectedViewStatus: "matched", completeRepCount: 0, reps: [], tags: ["static"] }],
-    [fixture("arm-raise", "front"), { clipId: "SYN_FRONT_RAISE", requestedProtocol: "raise-front",
+    [frontRaise, { clipId: "SYN_FRONT_RAISE", requestedProtocol: "raise-front",
       expectedEffectiveProtocol: "raise-front", expectedViewStatus: "matched", completeRepCount: 3, tags: ["clean"] }],
-    [fixture("arm-raise", "side"), { clipId: "SYN_SIDE_RAISE", requestedProtocol: "raise-side",
+    [sideRaise, { clipId: "SYN_SIDE_RAISE", requestedProtocol: "raise-side",
       expectedEffectiveProtocol: "raise-side", expectedViewStatus: "matched", completeRepCount: 3,
       reps: referenceReps(27, 28), tags: ["clean"], ...sideRefs }],
+    [frontRaise, { clipId: "SYN_FRONT_RAISE", requestedProtocol: "raise-side", expectedEffectiveProtocol: null,
+      expectedViewStatus: "conflict", completeRepCount: null, tags: ["opposite_view"] }],
+    [sideRaise, { clipId: "SYN_SIDE_RAISE", requestedProtocol: "raise-front", expectedEffectiveProtocol: null,
+      expectedViewStatus: "conflict", completeRepCount: null, tags: ["opposite_view"] }],
   ] satisfies [ReturnType<typeof fixture>, Omit<BenchmarkCase, "posePath">][];
 
   return items.map(([input, entry]) => ({

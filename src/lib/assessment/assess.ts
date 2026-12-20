@@ -42,8 +42,18 @@ function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualit
   const isSide = (viewCheck.effectiveView ?? requestedView) === "side";
   const angle = isSide ? "from the side, with your near shoulder and hip in profile" : "straight on, with both shoulders and hips facing the camera";
   const tips: string[] = [];
-  if (viewCheck.status === "uncertain") {
-    tips.push(`Set the camera ${angle} and avoid a diagonal angle.`);
+  if (viewCheck.status === "conflict") {
+    const detectedTask = viewCheck.detectedView === "side" ? "a forward raise" : "a raise out to the sides";
+    tips.push(`You selected the ${requestedView} view for an arm raise. This clip shows the torso from the ${viewCheck.detectedView}.`);
+    tips.push(`If you recorded ${detectedTask}, select the ${viewCheck.detectedView} arm-raise protocol and run the review again. Otherwise, retake the selected task from the ${requestedView}.`);
+  } else if (viewCheck.status === "uncertain") {
+    if (viewCheck.reason === "front_back_ambiguous") {
+      tips.push("Facing is unclear. For a front raise, face the camera, keep your face visible and turn off mirroring. For a side raise, retake with your shoulder and hip in profile.");
+    } else if (viewCheck.reason === "low_torso_coverage") {
+      tips.push(`Keep both shoulders and hips in frame. Set the camera ${angle}.`);
+    } else {
+      tips.push(`Set the camera ${angle} and avoid a diagonal angle.`);
+    }
   }
   if (quality.qualityStatus !== "usable") {
     tips.push(...quality.reasons.map(reason => trackingTips[reason]));
@@ -76,8 +86,11 @@ function captureOnly(analysis: MovementAnalysisResult, rulesVersion: AssessmentR
   const timingAvailable = analysis.movement === "squat" && analysis.countEligible && analysis.viewCheck.status === "uncertain";
   const [first = "Keep your whole body in frame and record in brighter, even light.", ...rest] = tips;
   return {
-    rulesVersion, status: "capture_guidance_only", headline: "This clip needs a clearer recording",
-    summary: timingAvailable
+    rulesVersion, status: "capture_guidance_only",
+    headline: analysis.viewCheck.status === "conflict" ? "Check the selected arm raise" : "This clip needs a clearer recording",
+    summary: analysis.viewCheck.status === "conflict"
+      ? "The selected arm raise needs a different camera view."
+      : timingAvailable
       ? "You can still review rep timing. Record straight on or from the side for movement observations."
       : "The view or tracking in this clip leaves too little information for movement observations.",
     scopeDisclaimer, observations: [], captureGuidance: [first, ...rest],
@@ -97,7 +110,7 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
   const { rulesVersion, minimumCompleteReps } = config;
   const captureGuidance = assessabilityTips(analysis, quality);
   if (analysis.assessmentStatus === "unable_to_assess" || quality.qualityStatus === "unusable" ||
-    analysis.viewCheck.status === "uncertain" || !analysis.countEligible) {
+    analysis.viewCheck.metricEligibility !== "protocol" || !analysis.countEligible) {
     return captureOnly(analysis, rulesVersion, captureGuidance);
   }
   const reps = analysis.reps.filter(rep => rep.status === "complete");

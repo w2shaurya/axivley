@@ -1,8 +1,9 @@
 import type { PoseFrame, PoseProtocol } from "@/lib/pose/types";
+import { protocolKeyFor } from "@/lib/pose/protocols";
 import type { BiomechanicsConfig } from "./config";
 import { joints, midpoint } from "./geometry";
 import { quantile } from "./signal";
-import type { Facing, MeasuredSide, PixelFrame, Point, Side, ViewCheck } from "./types";
+import type { Facing, MeasuredSide, PixelFrame, Point, Side, ViewCheck, ViewUncertainty } from "./types";
 
 function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -15,7 +16,10 @@ function torsoRatios(frame: PixelFrame, minLength: number) {
   if (!a || !b || !c || !d || !shoulders || !hips) return null;
   const height = distance(shoulders, hips);
   if (height < minLength) return null;
-  return { shoulder: distance(a, b) / height, hip: distance(c, d) / height };
+  const nose = frame[0], leftEar = frame[l.ear], rightEar = frame[r.ear];
+  const frontFacing = a.x > b.x && c.x > d.x && !!nose && nose.x >= b.x && nose.x <= a.x &&
+    (!leftEar || !rightEar || leftEar.x > rightEar.x);
+  return { shoulder: distance(a, b) / height, hip: distance(c, d) / height, frontFacing };
 }
 
 function classify(shoulder: number, hip: number, config: BiomechanicsConfig) {
@@ -24,8 +28,9 @@ function classify(shoulder: number, hip: number, config: BiomechanicsConfig) {
   return "uncertain";
 }
 
-/** Compare unsigned torso widths in image pixels and report coverage and agreement as unitless fractions. */
-export function checkView(frames: PixelFrame[], requestedView: PoseProtocol["requestedView"],
+/** Check torso proportions in image pixels and facing from anatomical order along +x (image right).
+ * Coverage and agreement are unitless fractions. Only squats can use an opposite view automatically. */
+export function checkView(frames: PixelFrame[], { movement, requestedView }: PoseProtocol,
   config: BiomechanicsConfig): ViewCheck {
   const ratios = frames.map(f => torsoRatios(f, config.minLengthPx)).filter(r => r !== null);
   const shoulderRatio = quantile(ratios.map(r => r.shoulder));
@@ -36,11 +41,24 @@ export function checkView(frames: PixelFrame[], requestedView: PoseProtocol["req
   const viewAgreement = candidate === "uncertain" ? 0
     : ratios.filter(({ shoulder, hip }) => classify(shoulder, hip, config) === candidate).length / ratios.length;
   const details = { requestedView, shoulderRatio, hipRatio, torsoCoverage, viewAgreement };
-  if (candidate === "uncertain" || torsoCoverage < config.minTorsoCoverage || viewAgreement < config.minViewAgreement) {
-    return { ...details, status: "uncertain", detectedView: "uncertain", effectiveView: null };
+  const blocked = { effectiveView: null, effectiveProtocol: null } as const;
+  const uncertain = (reason: ViewUncertainty): ViewCheck => ({
+    ...details, ...blocked, status: "uncertain", detectedView: "uncertain", reason,
+    metricEligibility: movement === "squat" ? "count_only" : "capture_only",
+  });
+  if (torsoCoverage < config.minTorsoCoverage) return uncertain("low_torso_coverage");
+  if (candidate === "uncertain") return uncertain("oblique");
+  if (viewAgreement < config.minViewAgreement) return uncertain("inconsistent");
+  if (movement === "arm-raise" && candidate === "front") {
+    const frontAgreement = ratios.filter(ratio => ratio.frontFacing && classify(ratio.shoulder, ratio.hip, config) === "front").length / ratios.length;
+    if (frontAgreement < config.minViewAgreement) return uncertain("front_back_ambiguous");
+  }
+  if (movement === "arm-raise" && candidate !== requestedView) {
+    return { ...details, ...blocked, status: "conflict", detectedView: candidate, metricEligibility: "capture_only" };
   }
   return {
     ...details, status: candidate === requestedView ? "matched" : "adapted", detectedView: candidate, effectiveView: candidate,
+    effectiveProtocol: protocolKeyFor(movement, candidate), metricEligibility: "protocol",
   };
 }
 

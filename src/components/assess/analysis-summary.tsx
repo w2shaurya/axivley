@@ -15,23 +15,31 @@ const conventions: Record<string, string> = {
   hipNeutralAlignment: "% of neutral pelvic width · + left of ankle midpoint",
   hipLateralExcursion: "From neutral alignment · + toward your left",
   kneeFlexion: "0° with a straight leg · + flexion",
-  trunkInclination: "0° upright · + forward",
+  trunkInclination: "Largest magnitude per rep, with its sign · + forward",
   hipDrop: "% of standing hip-to-ankle span · + downward",
   depthRange: "Across complete reps · percentage points",
   depthSD: "Population standard deviation across complete reps",
-  leftArmElevation: "0° at your side · 180° overhead",
-  rightArmElevation: "0° at your side · 180° overhead",
+  leftArmElevation: "From image vertical · 0° down · 90° horizontal · 180° up",
+  rightArmElevation: "From image vertical · 0° down · 90° horizontal · 180° up",
+  leftArmTorsoRelativeAngle: "From shoulder to hip · 0° down along torso · 180° overhead",
+  rightArmTorsoRelativeAngle: "From shoulder to hip · 0° down along torso · 180° overhead",
   peakDifference: "Left peak minus right peak",
   peakTimingOffset: "+ left arm peaked later",
-  trunkChange: "0° at neutral · + forward",
+  trunkChange: "Largest magnitude per rep, with its sign · + forward from neutral",
+};
+
+const viewLabels = { matched: "View matches", uncertain: "View uncertain", conflict: "View differs from request" };
+const summaryLabels: Record<string, string> = {
+  trunkInclination: "Median of each rep’s largest trunk angle",
+  trunkChange: "Median of each rep’s largest trunk change",
 };
 
 export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult }) {
   const status = assessmentStatus[analysis.assessmentStatus];
   const partialCount = analysis.reps.filter((rep) => rep.status === "partial").length;
-  const { effectiveView, status: viewStatus } = analysis.viewCheck;
-  const { label } = protocols[protocolKeyFor(analysis.movement, effectiveView ?? analysis.requestedView)];
-  const chips = viewStatus === "adapted" ? [] : [viewStatus === "uncertain" ? "View uncertain" : "View matches"];
+  const { effectiveView, effectiveProtocol, status: viewStatus } = analysis.viewCheck;
+  const { label } = protocols[effectiveProtocol ?? protocolKeyFor(analysis.movement, analysis.requestedView)];
+  const chips: string[] = viewStatus === "adapted" ? [] : [viewLabels[viewStatus]];
   if (effectiveView === "side") {
     chips.push(analysis.measuredSide === "none" ? "Measured side unavailable" : `Measured side ${analysis.measuredSide}`);
     if (analysis.measuredSide !== "none") {
@@ -71,7 +79,7 @@ export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult
         <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line min-[410px]:grid-cols-2">
           {analysis.summaryMetrics.map((metric) => (
             <div key={metric.id} className="min-w-0 bg-canvas p-3">
-              <dt className="text-sm text-muted">{metric.label}</dt>
+              <dt className="text-sm text-muted">{summaryLabels[metric.id] ?? metric.label}</dt>
               <dd className="mt-1 font-mono text-lg tabular-nums">
                 {formatMeasurement(metric.value, metric.units)}
                 {metric.status === "partial" ? <span className="ml-2 font-sans text-xs text-caution">Partial</span> : null}
@@ -80,6 +88,9 @@ export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult
             </div>
           ))}
         </dl>
+      ) : null}
+      {analysis.intendedArmPlane && analysis.series.length > 0 ? (
+        <p className="text-xs text-muted">Both angles describe the upper arm in the 2D image. They combine motion at the shoulder joint with motion of the shoulder blade. Trunk position and movement toward or away from the camera can affect the readings.</p>
       ) : null}
     </section>
   );

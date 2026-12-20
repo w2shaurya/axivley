@@ -84,14 +84,16 @@ export async function readClipMetadata(video: HTMLVideoElement, name: string, si
   return { fileName: videoBasename(name), durationS: duration, widthPx: videoWidth, heightPx: videoHeight };
 }
 
-export function seekVideoFrame(video: HTMLVideoElement, targetS: number, signal: AbortSignal) {
+export async function seekVideoFrame(video: HTMLVideoElement, targetS: number, signal: AbortSignal) {
   const atTarget = () => Math.abs(video.currentTime - targetS) <= seekToleranceS;
   const seekNeeded = !atTarget();
-  return waitForVideo(
+  await waitForVideo(
     video,
     () => !video.seeking && video.readyState >= 2,
     signal,
     "The video took too long to decode a frame.",
     seekNeeded ? () => { video.currentTime = targetS; } : undefined,
   );
+  const observedTimeS = video.currentTime;
+  return Number.isFinite(observedTimeS) ? observedTimeS : null;
 }

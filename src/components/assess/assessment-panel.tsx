@@ -1,4 +1,4 @@
-import { ruleLabels, type AssessmentEvidence, type AssessmentObservation, type MovementAssessmentResult } from "@/lib/assessment/types";
+import { ruleLabels, type AssessmentEvidence, type AssessmentObservation, type MovementAssessmentResult, type RepRecurrence } from "@/lib/assessment/types";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass } from "./workbench-styles";
 
@@ -11,13 +11,14 @@ const statusStyles = {
 const disclosureClass = "cursor-pointer rounded-control py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent";
 
 function EvidenceChip({ evidence }: { evidence: AssessmentEvidence }) {
-  const { metricLabel, observedValue, unit, ruleDescription } = evidence;
+  const { metricLabel, observedValue, unit, ruleDescription, sample } = evidence;
   const rounded = Number(observedValue.toFixed(unit === "ms" ? 0 : 1));
   return (
     <div className="min-w-0 rounded-control border border-line bg-canvas px-3 py-2">
       <dt className="text-xs text-muted">{metricLabel}</dt>
       <dd className="mt-1 font-mono text-sm tabular-nums">{formatMeasurement(observedValue, unit)}</dd>
       <dd className="mt-1 text-xs text-muted">{ruleDescription}</dd>
+      {sample ? <dd className="mt-1 text-xs text-muted">Rep {sample.repIndex} at {formatTime(sample.timestampMs)}</dd> : null}
       {rounded !== observedValue ? (
         <dd>
           <details>
@@ -30,8 +31,41 @@ function EvidenceChip({ evidence }: { evidence: AssessmentEvidence }) {
   );
 }
 
+const recurrenceLabels = { overall: null, left: "Left", right: "Right", paired: "Both arms" };
+
+function RecurrenceRow({ row }: { row: RepRecurrence }) {
+  const { scope, unit, sideEligibleReps, eligibleReps, completedReps } = row;
+  const label = recurrenceLabels[scope];
+  const count = row.status === "unavailable" ? "Measurement unavailable"
+    : row.affectedReps === null ? `${eligibleReps} of ${completedReps} complete reps measured`
+      : `${row.affectedReps} of ${eligibleReps} eligible ${eligibleReps === 1 ? "rep" : "reps"}`;
+  const pairs = row.evidence?.pairedPeakTimesMs;
+  return (
+    <li className="grid gap-1 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {label ? <span className="font-medium">{label}</span> : null}
+        <span className="rounded-control border border-line bg-canvas px-2 py-1 font-medium text-ink">{count}</span>
+        {row.affectedReps !== null && eligibleReps < completedReps ? <span>{completedReps} complete reps</span> : null}
+      </div>
+      {sideEligibleReps ? <p>Reps eligible by arm · Left {sideEligibleReps.left} of {completedReps} · Right {sideEligibleReps.right} of {completedReps}</p> : null}
+      {row.status === "available" ? (
+        <p>Median {formatMeasurement(row.medianValue, unit)} · Extreme {formatMeasurement(row.extremeValue, unit)} · Rep {row.evidence.repIndex} at {formatTime(row.evidence.timestampMs)}</p>
+      ) : null}
+      {pairs ? <p>Peak times · Left {formatTime(pairs.left)} · Right {formatTime(pairs.right)}</p> : null}
+    </li>
+  );
+}
+
+function Recurrence({ rows }: { rows: readonly RepRecurrence[] }) {
+  return (
+    <ul aria-label="Repetition evidence" className="grid gap-2">
+      {rows.map(row => <RecurrenceRow key={row.scope} row={row} />)}
+    </ul>
+  );
+}
+
 function ObservationCard({ observation, onJump }: { observation: AssessmentObservation; onJump: (timestampMs: number) => void }) {
-  const { title, severity, detail, evidence, cue, jumpTarget } = observation;
+  const { title, severity, detail, evidence, cue, jumpTarget, recurrence } = observation;
   return (
     <li className="grid min-w-0 gap-3 rounded-control border border-line p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -41,6 +75,7 @@ function ObservationCard({ observation, onJump }: { observation: AssessmentObser
         </span>
       </div>
       <p className="text-sm text-muted">{detail}</p>
+      {recurrence?.length ? <Recurrence rows={recurrence} /> : null}
       <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
         {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} />)}
       </dl>
@@ -91,10 +126,13 @@ export function AssessmentPanel({ assessment, onJump }: {
         <details className="border-t border-line pt-2">
           <summary className={disclosureClass}>Not evaluated in this view</summary>
           <dl className="mt-2 grid gap-2 text-sm">
-            {assessment.suppressedCategories.map(({ id, detail }) => (
+            {assessment.suppressedCategories.map(({ id, detail, recurrence }) => (
               <div key={id}>
                 <dt className="font-medium">{ruleLabels[id]}</dt>
-                <dd className="text-muted">{detail}</dd>
+                <dd className="grid gap-2 text-muted">
+                  <p>{detail}</p>
+                  {recurrence?.length ? <Recurrence rows={recurrence} /> : null}
+                </dd>
               </div>
             ))}
           </dl>

@@ -1,10 +1,11 @@
 import { detectCycles, neutralIndices } from "./cycles";
-import { joints, trunkAngle, verticalAngle } from "./geometry";
+import { angleABC, joints, trunkAngle, verticalAngle } from "./geometry";
 import { peaks, series, summarize } from "./metrics";
 import { coverage, quantile } from "./signal";
 import type { Context, Measures, Pipeline, Rep, Series, Side, SummaryMetric, TrackingSource } from "./types";
 
 const elevationConvention = "Peak projected elevation from image down. Arm at side is 0° and overhead is 180°.";
+const torsoConvention = "Peak projected upper-arm angle from the same-side shoulder-to-hip line. Down along the torso is 0° and overhead along the torso is 180°.";
 
 function elevation(ctx: Context, side: Side) {
   const j = joints[side], reduced: number[] = [];
@@ -15,10 +16,20 @@ function elevation(ctx: Context, side: Side) {
     if (angle !== null && !f[j.wrist]) reduced.push(ctx.timestampsMs[i]);
     return angle;
   });
-  const label = side === "left" ? "Left arm elevation" : "Right arm elevation";
+  const label = side === "left" ? "Left arm elevation from vertical" : "Right arm elevation from vertical";
   const trace = series(ctx, side + "ArmElevation", label, "°", raw);
   trace.reducedConfidenceMs = reduced;
   return trace;
+}
+
+function torsoRelative(ctx: Context, side: Side) {
+  const j = joints[side];
+  const raw = ctx.frames.map(frame => {
+    const shoulder = frame[j.shoulder], elbow = frame[j.elbow], hip = frame[j.hip];
+    return shoulder && elbow && hip ? angleABC(elbow, shoulder, hip, ctx.config.minLengthPx) : null;
+  });
+  const label = side === "left" ? "Left upper-arm angle from torso" : "Right upper-arm angle from torso";
+  return series(ctx, `${side}ArmTorsoRelativeAngle`, label, "°", raw);
 }
 
 function difference(reps: Rep[], left: SummaryMetric, right: SummaryMetric, field: "value" | "timestampMs") {
@@ -48,12 +59,23 @@ function sideArm(ctx: Context, side: Side, arm: Series, reps: Rep[], neutral: nu
     reps, series: [arm, change], highlights: [],
     summaryMetrics: [
       peaks(arm, reps, elevationConvention),
-      peaks(change, reps, "Largest change from neutral inclination. Forward is positive.", true),
+      { ...peaks(change, reps, "Largest change from neutral inclination. Forward is positive.", true),
+        label: "Largest trunk change from neutral" },
     ],
   };
 }
 
-/** Arm elevation in image-plane degrees above downward vertical, trunk change forward positive, events in ms. */
+function withTorsoAngles(result: Measures, ctx: Context, sides: readonly Side[]): Measures {
+  for (const side of sides) {
+    const trace = torsoRelative(ctx, side);
+    result.series.push(trace);
+    result.summaryMetrics.push(peaks(trace, result.reps, torsoConvention));
+  }
+  return result;
+}
+
+/** Projected arm angles in unsigned degrees from image down and the shoulder-to-hip line.
+ * Trunk change is forward positive and event times are clip ms. */
 export function armRaise(ctx: Context, source: TrackingSource): Pipeline {
   const { config, timestampsMs } = ctx;
   const first = elevation(ctx, source === "bilateral" ? "left" : source);
@@ -66,11 +88,11 @@ export function armRaise(ctx: Context, source: TrackingSource): Pipeline {
   const neutral = neutralIndices(raw, timestampsMs, config.armDeg.returnBand, config);
   const baseline = quantile(neutral.map(i => raw[i]));
   if (baseline === null) return { error: "invalid_baseline" };
-  const trace = second ? series(ctx, "meanElevation", "Mean arm elevation", "°", raw) : first;
+  const trace = second ? series(ctx, "meanElevation", "Mean arm elevation from vertical", "°", raw) : first;
   const reps = detectCycles(trace.smoothed, timestampsMs, baseline, config.armDeg, config);
-  if (source !== "bilateral") return sideArm(ctx, source, first, reps, neutral);
+  if (source !== "bilateral") return withTorsoAngles(sideArm(ctx, source, first, reps, neutral), ctx, [source]);
   if (!second) return { error: "insufficient_trace" };
   const result = frontArms(first, second, reps);
   result.series.push(trace);
-  return result;
+  return withTorsoAngles(result, ctx, ["left", "right"]);
 }

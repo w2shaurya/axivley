@@ -6,7 +6,8 @@ test.each([false, true])("bilateral peaks 162° and 150° recover +12° and +200
   const result = run(fixture("arm-raise", "front", { landscape }));
   expect(result).toMatchObject({ completeRepCount: 3, assessmentStatus: "assessed", trackingSource: "bilateral" });
   const [left, right, delta, offset] = result.summaryMetrics;
-  expect(result.series.map(s => s.id)).toEqual(["leftArmElevation", "rightArmElevation", "meanElevation"]);
+  expect(result.series.map(s => s.id)).toEqual(["leftArmElevation", "rightArmElevation", "meanElevation",
+    "leftArmTorsoRelativeAngle", "rightArmTorsoRelativeAngle"]);
   expect(delta.id).toBe("peakDifference");
   expect(offset).toMatchObject({ id: "peakTimingOffset", units: "ms", value: 200 });
   expect(delta.value).toBeCloseTo(12, 9);
@@ -26,7 +27,12 @@ test("swapping anatomical arm traces reverses both deltas", () => {
   for (const f of clip.frames) {
     if (!f.detected) continue;
     const p = f.landmarks;
-    for (const j of [11, 13, 15]) [p[j], p[j + 1]] = [p[j + 1], p[j]];
+    for (const j of [13, 15]) {
+      const horizontal = p[11].x - p[12].x, vertical = p[11].y - p[12].y;
+      const [left, right] = [p[j], p[j + 1]];
+      p[j] = { ...right, x: right.x + horizontal, y: right.y + vertical };
+      p[j + 1] = { ...left, x: left.x - horizontal, y: left.y - vertical };
+    }
   }
   const result = run(clip);
   expect(result.summaryMetrics[2].value).toBeCloseTo(-12, 9);
@@ -38,14 +44,57 @@ test.each(["left", "right"] as const)("selects visible %s arm, +20° and −15°
   obscure(clip, near === "left" ? [14, 16] : [13, 15]);
   const result = run(clip);
   expect(result).toMatchObject({ measuredSide: near, facingDirection: near, completeRepCount: 3 });
-  expect(result.series.map(s => s.id)).toEqual([near + "ArmElevation", "trunkChange"]);
-  expect(result.summaryMetrics.map(m => m.id)).toEqual([near + "ArmElevation", "trunkChange"]);
+  expect(result.series.map(s => s.id)).toEqual([near + "ArmElevation", "trunkChange", near + "ArmTorsoRelativeAngle"]);
+  expect(result.summaryMetrics.map(m => m.id)).toEqual([near + "ArmElevation", "trunkChange", near + "ArmTorsoRelativeAngle"]);
   const [arm, trunk] = result.summaryMetrics;
   expect(arm.value).toBeCloseTo(near === "left" ? 162 : 150, 9);
   expect(trunk.repValues[0].value).toBeCloseTo(20, 9);
   expect(trunk.repValues[1].value).toBeCloseTo(-15, 9);
   expect(trunk.value).toBeCloseTo(-15, 9);
   expect(result.series[1].raw[0]).toBeCloseTo(0, 10);
+});
+
+test("rigid image-plane rotation changes elevation from vertical and preserves the torso angle", () => {
+  const clip = fixture("arm-raise", "side", { lean: () => 0 });
+  const before = run(clip);
+  const { widthPx, heightPx } = clip.clip;
+  const radians = Math.PI / 9;
+  for (const { landmarks } of clip.frames) for (const point of landmarks) {
+    const x = (point.x - 0.5) * widthPx, y = (point.y - 0.3) * heightPx;
+    point.x = 0.5 + (x * Math.cos(radians) - y * Math.sin(radians)) / widthPx;
+    point.y = 0.3 + (x * Math.sin(radians) + y * Math.cos(radians)) / heightPx;
+  }
+  const after = run(clip);
+  expect(after.series[0].raw[60]).toBeCloseTo(before.series[0].raw[60]! + 20, 8);
+  const torso = after.series.find(({ id }) => id === "rightArmTorsoRelativeAngle")!;
+  const original = before.series.find(({ id }) => id === torso.id)!;
+  torso.raw.forEach((value, index) => expect(value).toBeCloseTo(original.raw[index]!, 5));
+});
+
+test("short hip gaps interpolate and longer gaps withhold only the affected torso-relative peaks", () => {
+  const clip = fixture("arm-raise", "front");
+  obscure(clip, [23], 60, 62);
+  obscure(clip, [23], 145, 155);
+  const result = run(clip);
+  const torso = result.series.find(({ id }) => id === "leftArmTorsoRelativeAngle")!;
+  expect(torso.raw[60]).toBeNull();
+  expect(torso.smoothed[60]).not.toBeNull();
+  expect(torso.smoothed[150]).toBeNull();
+  expect(result.summaryMetrics.find(({ id }) => id === torso.id)?.repValues.map(({ value }) => value === null))
+    .toEqual([false, true, false]);
+  expect(result.summaryMetrics[0].status).toBe("available");
+  expect(result.completeRepCount).toBe(3);
+});
+
+test("guards zero and near-zero arm and torso vectors independently", () => {
+  const clip = fixture("arm-raise", "side");
+  const hip = clip.frames[60].landmarks, arm = clip.frames[61].landmarks;
+  hip[24] = { ...hip[12], x: hip[12].x + 1e-10 };
+  arm[14] = { ...arm[12] };
+  const result = run(clip);
+  expect(result.series[0].raw[60]).not.toBeNull();
+  expect(result.series[0].raw[61]).toBeNull();
+  expect(result.series.find(({ id }) => id === "rightArmTorsoRelativeAngle")?.raw.slice(60, 62)).toEqual([null, null]);
 });
 
 test("flags precisely the samples missing wrist confidence without removing elbow-based angles", () => {

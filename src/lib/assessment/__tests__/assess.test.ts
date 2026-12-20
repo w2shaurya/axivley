@@ -42,16 +42,25 @@ function peakValues(analysis: MovementAnalysisResult, id: string, values: number
 }
 
 describe("capture gates", () => {
-  it.each(["squat", "arm-raise"] as const)("uses side rules for an adapted %s", movement => {
-    const clip = fixture(movement, "side");
+  it("uses side rules for an adapted squat", () => {
+    const clip = fixture("squat", "side");
     const direct = evaluate(clip);
     clip.clip.requestedView = "front";
     const result = evaluate(clip);
-    expect(result).toMatchObject({ rulesVersion: "8.2", status: direct.status, observations: direct.observations,
+    expect(result).toMatchObject({ rulesVersion: "8.3", status: direct.status, observations: direct.observations,
       suppressedCategories: direct.suppressedCategories });
     expect(result.captureGuidance).toContainEqual(expect.stringContaining(
       "You selected the front view. This clip shows a clear side view. Measurements use",
     ));
+  });
+
+  it.each(["front", "side"] as const)("asks for task confirmation or a retake when a %s arm raise was requested under the opposite view", detected => {
+    const clip = fixture("arm-raise", detected);
+    clip.clip.requestedView = detected === "front" ? "side" : "front";
+    const result = evaluate(clip);
+    expect(result).toMatchObject({ status: "capture_guidance_only", headline: "Check the selected arm raise", observations: [] });
+    expect(result.captureGuidance.join(" ")).toContain(`torso from the ${detected}`);
+    expect(result.captureGuidance.join(" ")).toContain(`select the ${detected} arm-raise protocol`);
   });
 
   it("withholds technique for an uncertain view and suggests a square camera angle", () => {
@@ -153,10 +162,37 @@ describe("squat rules", () => {
     const knee = observation(evaluate(clip, analysis), "front_squat_knee_medial_offset");
     expect(knee?.detail).toContain("Both knees");
     expect(knee?.jumpTarget).toMatchObject({ timestampMs: 2000, label: "Rep 1 left knee offset" });
+    expect(knee?.recurrence?.[0]).toMatchObject({ affectedReps: 1, extremeValue: 10.01 });
     peakValues(analysis, "leftKneeOffset", [NaN]);
     const missing = evaluate(clip, analysis);
     expect(missing.suppressedCategories).toContainEqual(expect.objectContaining({ id: "front_squat_knee_medial_offset", reason: "missing_metric" }));
     expect(observation(missing, "front_squat_knee_medial_offset")?.evidence).toHaveLength(1);
+  });
+
+  it.each([1, 5])("distinguishes %d of 5 crossings of the same unrounded knee threshold", affected => {
+    const clip = fixture("squat", "front", { count: 460, motion: i => motion(i % 90) });
+    const analysis = run(clip);
+    peakValues(analysis, "rightKneeOffset", Array.from({ length: 5 }, (_, index) => index < affected ? 10.01 : 10));
+    const knee = observation(evaluate(clip, analysis), "front_squat_knee_medial_offset");
+    expect(knee?.recurrence?.find(row => row.scope === "right")).toMatchObject({ affectedReps: affected,
+      eligibleReps: 5, completedReps: 5, extremeValue: 10.01, medianValue: affected === 5 ? 10.01 : 10,
+      evidence: { repIndex: 1, timestampMs: 2000 } });
+  });
+
+  it("keeps separate knee denominators when interruptions remove evidence from complete reps", () => {
+    const clip = fixture("squat", "front", { count: 460, motion: i => motion(i % 90) });
+    obscure(clip, [25]);
+    obscure(clip, [26], 140, 160);
+    const result = evaluate(clip);
+    expect(observation(result, "front_squat_knee_medial_offset")?.recurrence).toMatchObject([
+      { scope: "left", status: "unavailable", affectedReps: null, eligibleReps: 0, completedReps: 5 },
+      { scope: "right", status: "available", affectedReps: 4, eligibleReps: 4, completedReps: 5 },
+    ]);
+    obscure(clip, [26]);
+    const blocked = evaluate(clip);
+    expect(observation(blocked, "front_squat_knee_medial_offset")).toBeUndefined();
+    expect(blocked.suppressedCategories.find(({ id }) => id === "front_squat_knee_medial_offset")?.recurrence)
+      .toMatchObject([{ eligibleReps: 0, affectedReps: null }, { eligibleReps: 0, affectedReps: null }]);
   });
 
   it("reviews constant medial knee position even with zero change and leaves 13 pp of inward change descriptive", () => {
@@ -214,7 +250,9 @@ describe("squat rules", () => {
     const trunk = observation(evaluate(clip, analysis), "side_squat_forward_trunk_inclination");
     expect(trunk?.evidence[0].observedValue).toBe(median);
     expect(trunk?.severity).toBe(median > 45 ? "review" : "neutral");
-    expect(trunk?.jumpTarget?.timestampMs).toBe(median > 45 ? 5000 : undefined);
+    expect(trunk?.jumpTarget?.timestampMs).toBe(median > 45 ? 5100 : undefined);
+    expect(trunk?.evidence[1]).toMatchObject({ observedValue: median + 2, sample: { repIndex: 2, timestampMs: 5100 } });
+    expect(trunk?.recurrence?.[0]).toMatchObject({ affectedReps: median > 45 ? 3 : 1, eligibleReps: 3 });
   });
 
   it.each([
@@ -241,6 +279,9 @@ describe("squat rules", () => {
     expect(depth).toMatchObject({ severity, evidence: [
       { observedValue: range, unit: "pp", ruleDescription: "Review above 8 pp." },
       { observedValue: sd, unit: "pp", ruleDescription: "Population standard deviation across reliable complete reps." },
+      { metricLabel: "Shallowest rep", sample: { repIndex: 1, timestampMs: 2000 } },
+      { metricLabel: "Deepest rep", observedValue: 50 + range,
+        sample: expect.objectContaining({ timestampMs: expect.any(Number) }) },
     ] });
   });
 
@@ -269,6 +310,10 @@ describe("arm-raise rules", () => {
     expect(result.status).toBe("limited");
     expect(observation(result, "front_arm_raise_bilateral_elevation")?.detail).toContain("Wrist visibility was reduced");
     expect(observation(result, "front_arm_raise_peak_elevation_difference")?.jumpTarget?.timestampMs).toBe(5200);
+    expect(observation(result, "front_arm_raise_peak_elevation_difference")?.recurrence?.[0]).toMatchObject({
+      completedReps: 3, eligibleReps: 2, affectedReps: 2, sideEligibleReps: { left: 2, right: 3 },
+      evidence: { pairedPeakTimesMs: { left: 5200, right: 5000 } },
+    });
     obscure(clip, [15]);
     const all = evaluate(clip);
     expect(all.observations.map(item => item.id)).toEqual(["front_arm_raise_bilateral_elevation"]);
@@ -276,6 +321,8 @@ describe("arm-raise rules", () => {
       ["front_arm_raise_peak_elevation_difference", "wrist_visibility"], ["front_arm_raise_peak_timing_offset", "wrist_visibility"],
     ]);
     expect(all.captureGuidance.join(" ")).toContain("wrists in frame");
+    expect(all.suppressedCategories[0].recurrence?.[0]).toMatchObject({ eligibleReps: 0, affectedReps: null,
+      sideEligibleReps: { left: 0, right: 3 } });
   });
 
   it.each([[10, 150, false], [10.01, 151, true]] as const)("compares height %s and timing %s", (height, time, review) => {
@@ -309,7 +356,8 @@ describe("arm-raise rules", () => {
     expect(result.suppressedCategories.map(entry => entry.id)).toEqual(["side_view_far_arm_comparison"]);
     if (Math.abs(delta) <= 15) expect(trunk).toBeUndefined();
     else expect(trunk).toMatchObject({ title: delta < 0 ? "Backward lean at peak reach" : "Forward shift at peak reach",
-      jumpTarget: { timestampMs: 2000, repIndex: 1 }, evidence: [{ observedValue: delta }] });
+      jumpTarget: { timestampMs: 2000, repIndex: 1 }, evidence: [{ observedValue: delta }],
+      recurrence: [{ extremeValue: delta, evidence: { timestampMs: 2000, repIndex: 1 } }] });
   });
 });
 
@@ -321,7 +369,7 @@ it("keeps input stable and uses versioned custom rules independent of the Day 3 
   const config = { ...defaultAssessmentRules, medialKneeOffsetPct: 20 };
   const result = evaluate(clip, analysis, config);
   expect(result).toEqual(evaluate(clip, analysis, config));
-  expect(result.rulesVersion).toBe("8.2");
+  expect(result.rulesVersion).toBe("8.3");
   expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
   expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")).toMatchObject({ severity: "review" });
   expect(analysis).toEqual(previous);
@@ -334,7 +382,7 @@ it("keeps every protocol’s generated observations, cues, headlines and scope n
     const mismatched = { ...strong, clip: { ...strong.clip, requestedView: view === "front" ? "side" as const : "front" as const } };
     expect(evaluate(strong).observations.length).toBeGreaterThan(0);
     expect(evaluate(neutral).status).toBe("limited");
-    expect(evaluate(mismatched).observations).toEqual(evaluate(strong).observations);
+    expect(evaluate(mismatched).observations).toEqual(movement === "squat" ? evaluate(strong).observations : []);
   }
 });
 

@@ -51,14 +51,13 @@ export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, a
 }): SavedSessionRecord {
   const { fileName, durationS, widthPx, heightPx, sampleFps } = clip;
   const { movement, viewCheck } = analysis;
-  const requestedView = viewCheck.effectiveView ?? analysis.requestedView;
-  const { label } = protocols[protocolKeyFor(movement, requestedView)];
+  const protocol = protocols[viewCheck.effectiveProtocol ?? protocolKeyFor(movement, analysis.requestedView)];
   const normalizedNote = note.trim().slice(0, historyNoteMaxLength).trimEnd();
   return {
     schemaVersion: historySchemaVersion, id, savedAtIso,
     ...(normalizedNote ? { note: normalizedNote } : {}),
     clipMeta: { fileName: videoBasename(fileName.replace(/^[a-z]:/i, "")), durationS, widthPx, heightPx, sampleFps },
-    protocol: { movement, requestedView, label },
+    protocol: { movement, requestedView: protocol.requestedView, label: protocol.label },
     configVersion: analysis.configVersion,
     rulesVersion: assessment.rulesVersion,
     qualityStatus: quality.qualityStatus,

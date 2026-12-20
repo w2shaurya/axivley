@@ -60,6 +60,7 @@ function Diagnostics({ result, quality, protocolLabel }: Extract<Session, { stat
     ["Inference", `${Math.round(model.inferenceMs)} ms`],
     ["Inference rate", `${model.effectiveFps.toFixed(1)} FPS`],
   ];
+  if (result.timing) metrics.push(["Repeated media-clock samples", String(result.timing.repeatedMediaTimeCount)]);
   return (
     <section aria-labelledby="diagnostics-title" className="min-w-0 rounded-panel border border-line bg-panel p-5">
       <h2 id="diagnostics-title" className="font-semibold">Tracking quality</h2>

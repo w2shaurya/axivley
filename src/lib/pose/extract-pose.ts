@@ -97,12 +97,16 @@ async function runExtraction({
     const model = await startLandmarker(signal);
     landmarker = model.landmarker;
     const frames: PoseFrame[] = [];
+    const observedMediaTimesS: (number | null)[] = [];
+    let repeatedMediaTimeCount = 0;
     let inferenceMs = 0;
 
     for (let index = 0; index < schedule.count; index++) {
       const { timeS, timestampMs } = schedule.at(index);
-      await seekVideoFrame(video, timeS, signal);
+      const observedTimeS = await seekVideoFrame(video, timeS, signal);
       signal.throwIfAborted();
+      if (observedTimeS !== null && observedTimeS === observedMediaTimesS.at(-1)) repeatedMediaTimeCount++;
+      observedMediaTimesS.push(observedTimeS);
       const before = performance.now();
       const result = landmarker.detectForVideo(video, timestampMs);
       inferenceMs += performance.now() - before;
@@ -123,6 +127,7 @@ async function runExtraction({
         effectiveFps: inferenceMs > 0 ? frames.length * 1000 / inferenceMs : 0,
       },
       frames,
+      timing: { observedMediaTimesS, repeatedMediaTimeCount },
     };
   } finally {
     try {

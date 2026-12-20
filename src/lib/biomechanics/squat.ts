@@ -182,7 +182,8 @@ function sideSquat(ctx: Context, drop: Series, reps: Rep[], side: Side): Measure
     reps, highlights: [], series: [drop, knee, trunk],
     summaryMetrics: [
       peaks(knee, reps, "Peak projected flexion in degrees. A straight leg is 0°."),
-      peaks(trunk, reps, "Largest inclination from image vertical. Forward is positive.", true),
+      { ...peaks(trunk, reps, "Largest inclination from image vertical. Forward is positive.", true),
+        label: "Largest trunk angle" },
       depth, depthSpread(depth, reps, "range"), depthSpread(depth, reps, "sd"),
     ],
   };

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { fixture, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
@@ -74,7 +74,8 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
   const first = renderReview(arm);
   expect(screen.getByText("Partial", { selector: "[role=status]" })).toBeTruthy();
   expect(screen.getByText(/Wrist visibility was low/)).toBeTruthy();
-  expect(screen.getAllByText("Left arm elevation").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Left arm elevation from vertical").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Left upper-arm angle from torso").length).toBeGreaterThan(0);
   expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
   expect(assessmentPanel().getByText(scopeDisclaimer)).toBeTruthy();
   expect(assessmentPanel().getByText("156.0°")).toBeTruthy();
@@ -91,6 +92,38 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
   expect(screen.queryByText("Peak timing offset")).toBeNull();
   expect(screen.queryByText("Left knee offset")).toBeNull();
+});
+
+it.each([1, 5])("renders the review badge for %d of 5 eligible reps", affected => {
+  const clip = fixture("squat", "front", { count: 460, motion: i => motion(i % 90) });
+  if (affected === 1) for (const { frameIndex, landmarks } of clip.frames) {
+    if (frameIndex > 100) landmarks[26].x = landmarks[28].x;
+  }
+  renderReview(clip);
+  const card = assessmentPanel().getByRole("heading", { name: "Medial knee offset" }).closest("li")!;
+  expect(within(card).getByText(`${affected} of 5 eligible reps`)).toBeTruthy();
+});
+
+it("jumps to the peak forward trunk sample when it follows the squat bottom", () => {
+  const clip = fixture("squat", "side", { lean: index => 55 * motion(index - 3) });
+  const { onJump } = renderReview(clip);
+  expect(within(screen.getByRole("region", { name: "Movement analysis" }))
+    .getByText("Median of each rep’s largest trunk angle")).toBeTruthy();
+  expect(assessmentPanel().getByText("Median of the most forward trunk angles")).toBeTruthy();
+  expect(assessmentPanel().getByText("Peak forward trunk angle")).toBeTruthy();
+  fireEvent.click(assessmentPanel().getByRole("button", { name: /Rep 1 peak forward trunk angle/ }));
+  expect(onJump.mock.calls).toEqual([[2100]]);
+});
+
+it("shows requested arm protocol and mismatch guidance while withholding metrics", () => {
+  const clip = fixture("arm-raise", "side");
+  clip.clip.requestedView = "front";
+  renderReview(clip);
+  expect(screen.getByText("Requested Arm Raise — Front")).toBeTruthy();
+  expect(screen.getByText("View differs from request")).toBeTruthy();
+  expect(assessmentPanel().getByText(/select the side arm-raise protocol/)).toBeTruthy();
+  expect(assessmentPanel().queryByRole("list", { name: "Movement observations" })).toBeNull();
+  expect(screen.queryByText("Right upper-arm angle from torso")).toBeNull();
 });
 
 it("distinguishes static recordings from partial-only clips", () => {
@@ -126,7 +159,7 @@ it.each(["squat", "arm-raise"] as const)("respects uncertain view gating for %s"
   expect(screen.getByText("View uncertain")).toBeTruthy();
   expect(screen.queryByText("Projected knee flexion")).toBeNull();
   expect(screen.queryByText("Left knee offset")).toBeNull();
-  expect(screen.queryByText("Left arm elevation")).toBeNull();
+  expect(screen.queryByText("Left arm elevation from vertical")).toBeNull();
   expect(screen.queryByRole("region", { name: "Movement over time" })).toBeNull();
   if (movement === "squat") {
     expect(screen.getByText("3 complete reps")).toBeTruthy();

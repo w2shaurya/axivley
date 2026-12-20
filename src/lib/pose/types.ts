@@ -30,6 +30,10 @@ export type PoseExtractionResult = {
     effectiveFps: number;
   };
   frames: PoseFrame[];
+  timing?: {
+    observedMediaTimesS: (number | null)[];
+    repeatedMediaTimeCount: number;
+  };
 };
 
 export const coreLandmarks = [11, 12, 15, 16, 23, 24, 25, 26, 27, 28] as const;

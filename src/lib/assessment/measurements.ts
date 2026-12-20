@@ -1,7 +1,9 @@
 import type { MovementAnalysisResult, Rep, Series, SummaryMetric } from "@/lib/biomechanics/types";
-import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, SuppressedCategory } from "./types";
+import { quantile } from "@/lib/biomechanics/signal";
+import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, RepEvidence, RepRecurrence, SuppressedCategory } from "./types";
 
-export type RepMeasurement = { rep: Rep; value: number; timestampMs: number };
+export type RepMeasurement = { rep: Rep; value: number; timestampMs: number;
+  pairedPeakTimesMs?: RepEvidence["pairedPeakTimesMs"] };
 export type AssessmentInput = { analysis: MovementAnalysisResult; reps: readonly Rep[] };
 
 export type RuleOutcome =
@@ -16,8 +18,8 @@ export function observed(observation: AssessmentObservation, suppression?: Suppr
 }
 
 export function withheld(id: AssessmentRuleId, reason: SuppressedCategory["reason"] = "missing_metric",
-  detail = "There was no reliable measurement across a complete rep."): RuleOutcome {
-  return { outcome: "suppressed", suppression: { id, reason, detail } };
+  detail = "There was no reliable measurement across a complete rep.", recurrence?: readonly RepRecurrence[]): RuleOutcome {
+  return { outcome: "suppressed", suppression: { id, reason, detail, ...(recurrence && { recurrence }) } };
 }
 
 export function metric(analysis: MovementAnalysisResult, id: string, units: SummaryMetric["units"]) {
@@ -55,6 +57,29 @@ export function strongest<T extends RepMeasurement>(points: readonly T[], magnit
 
 export function jump({ rep, timestampMs }: RepMeasurement, event: string): AssessmentJumpTarget {
   return { timestampMs, label: `Rep ${rep.repIndex} ${event}`, repIndex: rep.repIndex };
+}
+
+export function evidenceSample({ rep, timestampMs, pairedPeakTimesMs }: RepMeasurement): RepEvidence {
+  return { repIndex: rep.repIndex, timestampMs, ...(pairedPeakTimesMs && { pairedPeakTimesMs }) };
+}
+
+type RecurrenceOptions = Pick<RepRecurrence, "scope" | "unit" | "sideEligibleReps"> & {
+  threshold?: number;
+  magnitude?: (value: number) => number;
+};
+
+export function recurrence({ reps }: AssessmentInput, points: readonly RepMeasurement[], {
+  scope, unit, sideEligibleReps, threshold, magnitude = value => value,
+}: RecurrenceOptions): RepRecurrence {
+  const common = { scope, unit, completedReps: reps.length, ...(sideEligibleReps && { sideEligibleReps }) };
+  const peak = strongest(points, magnitude), median = quantile(points.map(point => point.value));
+  if (!peak || median === null) {
+    return { ...common, status: "unavailable", eligibleReps: 0, affectedReps: null,
+      medianValue: null, extremeValue: null, evidence: null };
+  }
+  return { ...common, status: "available", eligibleReps: points.length,
+    affectedReps: threshold === undefined ? null : points.filter(point => magnitude(point.value) > threshold).length,
+    medianValue: median, extremeValue: peak.value, evidence: evidenceSample(peak) };
 }
 
 export function samplesInRep(trace: Series | undefined, rep: Rep, source: "raw" | "smoothed") {

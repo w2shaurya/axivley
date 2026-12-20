@@ -21,8 +21,8 @@ test("zero and nearly identical seek targets use already-decoded data", async ()
   const video = document.createElement("video");
   Object.defineProperty(video, "readyState", { value: 2 });
   const set = vi.spyOn(video, "currentTime", "set");
-  await seekVideoFrame(video, 0, new AbortController().signal);
-  await seekVideoFrame(video, 0.0000003, new AbortController().signal);
+  await expect(seekVideoFrame(video, 0, new AbortController().signal)).resolves.toBe(0);
+  await expect(seekVideoFrame(video, 0.0000003, new AbortController().signal)).resolves.toBe(0);
   expect(set).not.toHaveBeenCalled();
 });
 
@@ -43,7 +43,7 @@ test("a changed time waits for seeked and decoded data", async () => {
   readyState = 2;
   video.dispatchEvent(new Event("loadeddata"));
   await pending;
-  expect(complete).toHaveBeenCalledOnce();
+  expect(complete).toHaveBeenCalledExactlyOnceWith(0.5);
   expect(video.currentTime).toBe(0.5);
 });
 

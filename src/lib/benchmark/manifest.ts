@@ -56,6 +56,7 @@ function validView(entry: Record<string, unknown>) {
   const { requestedProtocol: request, expectedEffectiveProtocol: effective, expectedViewStatus: status } = entry;
   if (!oneOf(request, protocolKeys)) return false;
   if (status === "uncertain") return effective === null;
+  if (status === "conflict") return protocols[request].movement === "arm-raise" && effective === null;
   if (!oneOf(effective, protocolKeys) || protocols[request].movement !== protocols[effective].movement) return false;
   return status === (request === effective ? "matched" : "adapted");
 }

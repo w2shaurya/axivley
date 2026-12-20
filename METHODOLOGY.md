@@ -1,10 +1,10 @@
 # Kinema movement measurements
 
-Configuration `8.2` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
+Configuration `8.3` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
 
 ## Coordinates and landmarks
 
-`analyzePoseExtraction(extraction, quality, config?)` reads Day 2 pose samples and their quality summary. It uses the requested sampling rate and increasing integer clip timestamps in milliseconds. A sample time can refer to the same source frame as the preceding sample.
+`analyzePoseExtraction(extraction, quality, config?)` reads pose samples and their quality summary. It uses the requested sampling rate and increasing integer clip timestamps in milliseconds. A sample time can refer to the same source frame as the preceding sample. Extraction records the decoder’s observed media time separately. Equal consecutive readings mark repeated clock values. The decoder can also show the same source frame at different clock values.
 
 For every point, `X = x × widthPx` and `Y = y × heightPx`. The origin is the top left. Positive X points right and positive Y points down. This conversion gives both axes the same pixel scale in portrait and landscape recordings. The engine ignores image Z and world coordinates.
 
@@ -33,7 +33,9 @@ For each frame with both shoulders and hips visible, divide shoulder width and h
 | Front | ≥ 0.55 | ≥ 0.35 |
 | Side | ≤ 0.35 | ≤ 0.25 |
 
-To confirm a view, at least 75% of usable torso samples must meet both ratio thresholds for the median candidate view. This filters out inconsistent framing even when the two medians suggest a view. An oblique recording, low coverage, or insufficient agreement yields `uncertain` and leaves the effective view unset. A confirmed view that differs from the request yields `adapted`. The engine uses that view for measurements and retains the selected movement and requested view.
+At least 75% of usable torso samples must meet both ratio thresholds for the median candidate view. A front arm raise also requires at least 75% of usable torso samples to meet all of these conditions together. Both width ratios qualify as front, the left shoulder and hip lie to image right of their right counterparts, and a visible nose lies horizontally between the shoulders. When both ears are visible, the left ear must also lie to image right of the right ear. This check treats reversed or insufficient facing evidence as ambiguous. A broad view filmed from behind can resemble mirrored front footage.
+
+The arm protocol records the intended plane, frontal for a raise out to the sides and sagittal for a forward raise. Camera orientation comes from the torso checks. A confirmed opposite view yields `adapted` for a squat and `conflict` for an arm raise. The squat uses the detected protocol. The arm raise retains the request and withholds counting and measurements. An oblique view, low torso coverage, insufficient agreement or ambiguous arm facing yields `uncertain` and leaves the effective protocol unset.
 
 For a confirmed side view, average visibility across the shoulder, elbow, wrist, hip, knee and ankle of each anatomical side over detected frames. Use the higher-scoring side for the whole recording. A tie or a winning mean below 0.5 leaves `measuredSide` at `none`. The engine makes no side-to-side comparisons in side view.
 
@@ -92,20 +94,24 @@ Take the largest-magnitude filtered hip offset and excursion over the full rep, 
 ### Side view
 
 - Projected knee flexion is `180° − angleABC(hip, knee, ankle)`. A straight leg measures 0°. Report peak flexion per rep.
-- For trunk inclination, `Δ = shoulder − hip`. With `d = +1` facing image right and `d = −1` facing image left, use `d × atan2(Δx, −Δy) × 180/π`. Upright is 0°. Forward is positive and backward negative. Retain the largest absolute inclination per rep with its sign.
+- For trunk inclination, `Δ = shoulder − hip`. With `d = +1` facing image right and `d = −1` facing image left, use `d × atan2(Δx, −Δy) × 180/π`. Upright is 0°. Forward is positive and backward negative. The clip summary takes the median of the signed largest-magnitude angle from each complete rep. The review rule uses each rep’s maximum signed angle and marks the actual sample with the greatest forward inclination.
 - Depth is peak hip drop per rep. For at least two complete depths D, report `max(D) − min(D)` and population standard deviation `sqrt(Σ(D − mean(D))² / n)` in percentage points. Both summaries retain the underlying per-rep depths.
 
 ## Arm raises
 
-For each measured upper arm, let `v = elbow − shoulder`. Elevation is `atan2(|vx|, vy) × 180/π` relative to downward vertical. An arm at the side measures 0°, horizontal 90° and overhead 180°. Low wrist visibility keeps that angle and records the affected timestamps in `reducedConfidenceMs`.
+For each measured upper arm, let `v = elbow − shoulder`. Elevation (`leftArmElevation`, `rightArmElevation`) is `atan2(|vx|, vy) × 180/π` relative to downward image vertical. An arm pointing down measures 0°, horizontal 90° and overhead 180°. Low wrist visibility keeps that angle and records the affected timestamps in `reducedConfidenceMs`.
+
+The torso-relative angles (`leftArmTorsoRelativeAngle`, `rightArmTorsoRelativeAngle`) use the guarded angle between `elbow − shoulder` and `hip − shoulder` on the same anatomical side. An arm pointing down along that torso line measures 0°. Pointing in the opposite direction measures 180°. A rigid rotation in the image plane preserves the angle between the two vectors. A hidden or low-visibility hip, or a vector below the minimum length, leaves a gap in the raw trace. Elevation from vertical can still use a visible shoulder and elbow. Apply the same interpolation and filtering as other traces. A gap that remains within a rep withholds its torso-relative peak.
 
 In front view, the task is bilateral elevation in the frontal plane. Within each rep find each arm's filtered peak independently. Report left peak minus right peak in degrees and left peak time minus right peak time in milliseconds. A positive time offset means the left arm peaked later.
 
-In side view, the task is sagittal-plane elevation of the selected arm. Report that arm's peak elevation and the largest signed departure of trunk inclination from its neutral median. Use the same forward-positive convention as the side squat. No far-arm differences are available. An uncertain view blocks arm counting and measurement.
+In side view, the task is sagittal-plane elevation of the selected arm. Report the selected arm’s elevation and torso-relative peak. The trunk summary uses the largest-magnitude departure from neutral over each rep and keeps its sign. The review uses the trunk change at the peak near-arm elevation sample. Both use the same forward-positive convention as the side squat. The side protocol measures the near arm only.
+
+Both upper-arm readings describe image-plane motion. Shoulder blade motion, torso motion and movement toward or away from the camera can affect them. Isolating glenohumeral motion would require measuring the upper arm relative to the shoulder blade.
 
 ## Interpreting results
 
-A valid static clip has zero completed reps. An ineligible count is `null`. Day 2 cautions, reduced wrist confidence, incomplete measurements and partial reps can produce a `partial` analysis. Failed view or primary quality checks produce `unable_to_assess`. Read `countEligible` separately.
+A valid static clip has zero completed reps. An ineligible count is `null`. Tracking cautions, reduced wrist confidence, incomplete measurements and partial reps can produce a `partial` analysis. Failed view or primary quality checks produce `unable_to_assess`. Read `countEligible` separately from the view gate and individual measurement statuses.
 
 A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, neutral hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
 

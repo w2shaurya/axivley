@@ -73,6 +73,14 @@ Keep hip position relative to the ankle midpoint and show neutral hip alignment 
 
 Use only the depth range for review. For the same finite set of depths, population standard deviation is at most half the range, so the old 4 pp standard deviation trigger was already covered by the range above 8 pp. Keep both descriptive statistics and the two-rep gate. Measurement configuration and assessment rules both use `8.2`.
 
+## Milestone 8B.3 arm raises and review evidence
+
+Keep camera orientation separate from the intended arm plane. Preserve automatic front and side adaptation for squats. An opposite or ambiguous arm view needs task confirmation or a retake. A broad torso can appear similar in footage filmed from behind or with mirroring enabled. Front arm confirmation uses anatomical torso order and a visible nose, with ear order checked when both ears are visible.
+
+Keep elevation from image vertical as the primary arm-raise signal. Add the angle between the upper arm and same-side torso in the projected image. These definitions allow a measurement from vertical when the hip is obscured and show how trunk position can affect the readings.
+
+Compute recurrence from each rule’s eligible complete reps and keep the sample time that supports the review. The side-squat trunk jump uses the forward-angle peak. The side-arm trunk jump uses the near-arm peak sample where trunk change was read. Keep recurrence and jump evidence in the live workbench so `kinema.history.v1` stays readable across versions. Keep decoder-clock observations in memory and use the requested sample grid for inference and `kinema.pose.v1`.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.
