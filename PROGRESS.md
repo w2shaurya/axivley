@@ -141,3 +141,24 @@ Chromium 159.0.8154.108 checked all four routes at 1440 × 960 and 375 × 812 wi
 Route tests scan home and shared chrome copy, including accessible labels, and allow the exact educational disclaimer in the footer. The Day 7 walkthrough stopped at the Assess intake controls. It did not run pose extraction on real clips or recheck the saved-session trend and comparison flows.
 
 Day 8 starts with a benchmark harness for real clips. Compare rep counts, event times, and measured values with manual annotations before calibrating thresholds. For front squats, compare standing transitions with movement phases to decide which frames should contribute to medial knee offset review.
+
+## Day 8
+
+Assess uses the confirmed front or side view and keeps the requested view in the selector and pose export. The workbench names the analyzed protocol when the views differ, and History stores the effective protocol under `kinema.history.v1`. An uncertain squat can still show rep timing when tracking supports it.
+
+Front squat knee peaks and review highlights use samples at or above 12% hip drop. That window removed 669 knee-offset highlights and the knee review from `SQ_FRONT_DEV_01`. The synthetic fixture with +15% offset at depth still triggered review. Both the measurement configuration and assessment rules use `8.1`. [Validation](VALIDATION.md) records the baseline, benchmark outputs, and annotation gaps.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `npm.cmd run test` | Exit 0. 222 passed and 0 failed across 19 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. Nine cases, nine exact counts, and 21 matched repetitions. |
+| `npm.cmd run benchmark -- --manifest benchmarks/private/annotations.v1.json --report day8-real-final` | Exit 0. Three cases from two clips. Manual count and timing references are blank. |
+| `npm.cmd run benchmark -- --synthetic --report day8-synthetic-final` | Exit 0. Wrote private JSON and Markdown reports. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Production server ready. Ctrl+C shutdown exited 1. |
+| `node (Join-Path $env:TEMP 'kinema-day8-browser.mjs')` | Exit 1. Headless Chromium opened the private MOV without usable video frames. |
+| `node (Join-Path $env:TEMP 'kinema-day8-fixture-browser.cjs')` | Exit 0. Both production viewport checks passed. |
+
+Chromium 159.0.8154.108 checked `/assess` and `/history` at 1440 × 960 and 375 × 812 using a generated MP4 and synthetic side landmarks. Each viewport processed 494 samples, showed the adaptation notice, kept Squat — Front in the selector and pose export, and saved the session under Squat — Side. History showed the side measurements after reload. Each viewport recorded 50 same-origin requests and zero third-party requests, uncanceled request failures, HTTP errors, CSP violations, hydration warnings, console warnings, or console errors. The fixture check exercised video decoding, measurement, export, and storage. Live inference on the private MOV remains unverified in this browser.

@@ -16,6 +16,10 @@ export type ProtocolKey = keyof typeof protocols;
 export const defaultProtocolKey: ProtocolKey = "squat-front";
 export const protocolKeys = Object.keys(protocols) as readonly ProtocolKey[];
 
+export function protocolKeyFor(movement: PoseProtocol["movement"], view: PoseProtocol["requestedView"]): ProtocolKey {
+  return protocolKeys.find((key) => protocols[key].movement === movement && protocols[key].requestedView === view)!;
+}
+
 export function protocolHref(key: ProtocolKey) {
   const { queryMovement, requestedView } = protocols[key];
   return `/assess?movement=${queryMovement}&view=${requestedView}`;

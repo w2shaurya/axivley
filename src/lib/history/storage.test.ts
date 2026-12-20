@@ -95,7 +95,7 @@ describe("saved history", () => {
       url: "blob:private", blob: new Blob(["private-video"]), frames: result.frames };
     const record = buildSavedSessionRecord({
       id: "privacy", savedAtIso: "2026-12-18T12:00:00.000Z", note: `  ${"x".repeat(250)}  `,
-      clip, protocolLabel: "Squat — Front", quality, analysis, assessment,
+      clip, quality, analysis, assessment,
     });
     expect(record.note).toBe("x".repeat(historyNoteMaxLength));
     expect(record.clipMeta.fileName).toBe("synthetic.mp4");

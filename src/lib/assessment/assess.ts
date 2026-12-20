@@ -26,8 +26,8 @@ const protocolRules = {
   },
 } as const satisfies Record<MovementAnalysisResult["movement"], Record<MovementAnalysisResult["requestedView"], readonly AssessmentRuleId[]>>;
 
-function viewExclusion({ movement, requestedView }: MovementAnalysisResult): SuppressedCategory[] {
-  if (requestedView === "front") return movement === "squat" ? [{
+function viewExclusion({ movement, requestedView, viewCheck }: MovementAnalysisResult): SuppressedCategory[] {
+  if ((viewCheck.effectiveView ?? requestedView) === "front") return movement === "squat" ? [{
     id: "front_view_knee_flexion", reason: "view", detail: "Use a side recording to see how much the knee bends.",
   }] : [];
   return movement === "squat" ? [{
@@ -39,13 +39,11 @@ function viewExclusion({ movement, requestedView }: MovementAnalysisResult): Sup
 
 function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualitySummary) {
   const { reasons, requestedView, viewCheck } = analysis;
-  const isSide = requestedView === "side";
+  const isSide = (viewCheck.effectiveView ?? requestedView) === "side";
   const angle = isSide ? "from the side, with your near shoulder and hip in profile" : "straight on, with both shoulders and hips facing the camera";
   const tips: string[] = [];
-  if (viewCheck.apparentView === "uncertain" || reasons.includes("uncertain_view")) {
+  if (viewCheck.status === "uncertain") {
     tips.push(`Set the camera ${angle} and avoid a diagonal angle.`);
-  } else if (viewCheck.viewMismatch || viewCheck.apparentView !== requestedView || reasons.includes("view_mismatch")) {
-    tips.push(`Turn 90° relative to the camera and record ${angle}.`);
   }
   if (quality.qualityStatus !== "usable") {
     tips.push(...quality.reasons.map(reason => trackingTips[reason]));
@@ -64,22 +62,23 @@ function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualit
     tips.push("Keep your wrists in frame from arms down to the top of the reach.");
   }
   if (reasons.includes("incomplete_measurement") && !tips.length) tips.push("Keep your hands, feet and the joints between them visible throughout the rep.");
+  if (analysis.viewAdaptationNotice) tips.push(analysis.viewAdaptationNotice);
   return [...new Set(tips)];
 }
 
 function withheldProtocol(analysis: MovementAnalysisResult, reason: "capture" | "no_complete_rep", detail: string) {
-  return [...viewExclusion(analysis), ...protocolRules[analysis.movement][analysis.requestedView].map(id => ({ id, reason, detail }))];
+  const view = analysis.viewCheck.effectiveView ?? analysis.requestedView;
+  return [...viewExclusion(analysis), ...protocolRules[analysis.movement][view].map(id => ({ id, reason, detail }))];
 }
 
 function captureOnly(analysis: MovementAnalysisResult, rulesVersion: AssessmentRulesConfig["rulesVersion"],
   tips: string[]): MovementAssessmentResult {
-  const timingAvailable = analysis.movement === "squat" && analysis.countEligible &&
-    (analysis.viewCheck.viewMismatch || analysis.reasons.includes("view_mismatch"));
+  const timingAvailable = analysis.movement === "squat" && analysis.countEligible && analysis.viewCheck.status === "uncertain";
   const [first = "Keep your whole body in frame and record in brighter, even light.", ...rest] = tips;
   return {
     rulesVersion, status: "capture_guidance_only", headline: "This clip needs a clearer recording",
     summary: timingAvailable
-      ? "You can still review rep timing. Movement observations are withheld until the camera view matches."
+      ? "You can still review rep timing. Record straight on or from the side for movement observations."
       : "The view or tracking in this clip leaves too little information for movement observations.",
     scopeDisclaimer, observations: [], captureGuidance: [first, ...rest],
     suppressedCategories: withheldProtocol(analysis, "capture", "The view or tracking did not support this measurement."),
@@ -98,7 +97,7 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
   const { rulesVersion, minimumCompleteReps } = config;
   const captureGuidance = assessabilityTips(analysis, quality);
   if (analysis.assessmentStatus === "unable_to_assess" || quality.qualityStatus === "unusable" ||
-    analysis.viewCheck.viewMismatch || analysis.viewCheck.apparentView !== analysis.requestedView || !analysis.countEligible) {
+    analysis.viewCheck.status === "uncertain" || !analysis.countEligible) {
     return captureOnly(analysis, rulesVersion, captureGuidance);
   }
   const reps = analysis.reps.filter(rep => rep.status === "complete");

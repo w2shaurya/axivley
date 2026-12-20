@@ -34,28 +34,37 @@ test("landmark dropout can block assessment even with full pose detection covera
   expect(result.reasons).toContain("insufficient_trace");
 });
 
-test.each(["front", "side"] as const)("mismatched %s squat exposes bilateral count and timing alone", view => {
+test.each(["front", "side"] as const)("an opposite request analyzes the confirmed %s squat", view => {
   const clip = fixture("squat", view);
-  clip.clip.requestedView = view === "front" ? "side" : "front";
+  const direct = run(clip);
+  const requestedView = view === "front" ? "side" : "front";
+  clip.clip.requestedView = requestedView;
   const result = run(clip);
-  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", viewCheck: { viewMismatch: true },
-    countEligible: true, completeRepCount: 3, series: [], summaryMetrics: [], highlights: [], trackingSource: "bilateral" });
-  expect(result.reasons).toContain("view_mismatch");
-  expect(result.reps.every(r => r.peakValue === null)).toBe(true);
+  expect(result).toMatchObject({ assessmentStatus: "assessed", requestedView,
+    viewCheck: { status: "adapted", detectedView: view, effectiveView: view }, countEligible: true, completeRepCount: 3 });
+  expect(result.limitations).toContainEqual(expect.stringContaining(
+    `You selected the ${requestedView} view. This clip shows a clear ${view} view. Measurements use Squat`,
+  ));
+  expect(result.reasons).toEqual([]);
+  expect([result.trackingSource, result.reps, result.series, result.summaryMetrics, result.highlights])
+    .toEqual([direct.trackingSource, direct.reps, direct.series, direct.summaryMetrics, direct.highlights]);
 });
 
-test("mismatched side squat uses a single visible hip and ankle throughout", () => {
+test("adapted side squat uses a single visible hip and ankle throughout", () => {
   const clip = fixture("squat", "side", { near: "left" });
   clip.clip.requestedView = "front";
   obscure(clip, [26, 28]);
   const result = run(clip);
-  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "unable_to_assess" });
+  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "partial",
+    viewCheck: { status: "adapted", effectiveView: "side" } });
+  expect(result.series.some(trace => trace.id === "kneeFlexion")).toBe(true);
   expect(result.reps.map(r => r.peakOrBottomMs)).toEqual([2000, 5000, 8000]);
 });
 
 test("counting avoids a far hip gap at the bottom even with more than 95% paired coverage", () => {
   const clip = fixture("squat", "side");
   clip.clip.requestedView = "front";
+  obscure(clip, [11]);
   obscure(clip, [23], 55, 65);
   const result = run(clip);
   expect(result).toMatchObject({ trackingSource: "right", completeRepCount: 3, series: [] });
@@ -70,7 +79,15 @@ test("oblique ratios reject a requested front view without declaring a clear mis
     frame.landmarks[12].x = 485 / 1080;
   }
   expect(run(clip)).toMatchObject({ assessmentStatus: "unable_to_assess", reasons: ["uncertain_view"],
-    viewCheck: { apparentView: "uncertain", viewMismatch: false }, countEligible: false });
+    viewCheck: { status: "uncertain", detectedView: "uncertain", effectiveView: null }, countEligible: false });
+});
+
+test.each([[75, "adapted"], [74, "uncertain"]] as const)("%d%% agreeing torso samples give %s", (frontCount, status) => {
+  const front = fixture("squat", "front", { count: 100 });
+  const side = fixture("squat", "side", { count: 100 });
+  side.frames.splice(0, frontCount, ...front.frames.slice(0, frontCount));
+  const analysis = run(side);
+  expect(analysis.viewCheck).toMatchObject({ status, viewAgreement: frontCount / 100 });
 });
 
 test("an unreliable primary hip trace cannot produce repetitions even when the pose is present", () => {
@@ -85,17 +102,18 @@ test("uncertain view due to hidden far hip keeps only reliable near-side timing"
   const clip = fixture("squat", "side");
   obscure(clip, [23, 25, 27]);
   const result = run(clip);
-  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", viewCheck: { apparentView: "uncertain", viewMismatch: false },
+  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", viewCheck: { status: "uncertain", effectiveView: null },
     completeRepCount: 3, trackingSource: "right", summaryMetrics: [], series: [] });
   expect(result.reasons).toContain("uncertain_view");
 });
 
-test.each(["front", "side"] as const)("mismatched %s arm raise exposes no angle or count", view => {
+test.each(["front", "side"] as const)("an opposite request uses confirmed %s arm-raise angles", view => {
   const clip = fixture("arm-raise", view);
+  const direct = run(clip);
   clip.clip.requestedView = view === "front" ? "side" : "front";
   const result = run(clip);
-  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", viewCheck: { viewMismatch: true },
-    countEligible: false, completeRepCount: null, reps: [], series: [], summaryMetrics: [] });
+  expect(result).toMatchObject({ assessmentStatus: "assessed", viewCheck: { status: "adapted", effectiveView: view },
+    countEligible: true, completeRepCount: 3, series: direct.series, summaryMetrics: direct.summaryMetrics });
 });
 
 test("inconclusive near side and conflicting facing clues are separate failures", () => {

@@ -33,7 +33,7 @@ function renderReview(clip: PoseExtractionResult) {
   const onJump = vi.fn();
   const analysis = run(clip);
   const assessment = assessMovementAnalysis(analysis, evaluatePoseQuality(clip));
-  const view = render(<AnalysisReview analysis={analysis} assessment={assessment} protocolLabel="Locked protocol"
+  const view = render(<AnalysisReview analysis={analysis} assessment={assessment}
     durationMs={10100} clock={clock} onJump={onJump} />);
   return { ...view, clock, onJump };
 }
@@ -46,7 +46,7 @@ it("renders front squat measurements and valid zero without presenting side meas
   const { onJump } = renderReview(fixture("squat", "front"));
   const summary = screen.getByRole("region", { name: "Movement analysis" });
   expect(within(summary).getByRole("status").textContent).toBe("Assessed");
-  expect(within(summary).getByText("Locked protocol")).toBeTruthy();
+  expect(within(summary).getByText("Squat — Front")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
   expect(within(summary).getByText("Left knee offset").nextElementSibling?.textContent).toBe("0.0%");
   const panel = assessmentPanel();
@@ -102,18 +102,22 @@ it("distinguishes static recordings from partial-only clips", () => {
   expect(screen.queryByText("No repetitions detected in this clip.")).toBeNull();
 });
 
-it.each(["squat", "arm-raise"] as const)("respects view gating for %s", (movement) => {
-  const clip = fixture(movement, "side");
-  clip.clip.requestedView = "front";
+it.each(["squat", "arm-raise"] as const)("respects uncertain view gating for %s", (movement) => {
+  const clip = fixture(movement, "front");
+  for (const frame of clip.frames) {
+    if (!frame.detected) continue;
+    frame.landmarks[11].x -= 28 / clip.clip.widthPx;
+    frame.landmarks[12].x += 28 / clip.clip.widthPx;
+  }
   renderReview(clip);
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
   expect(summary.getByRole("status").textContent).toBe("Unable to assess");
   const panel = assessmentPanel();
   expect(panel.getByRole("status").textContent).toBe("Capture guidance only");
   expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
-  expect(panel.getByText(/Turn 90°/)).toBeTruthy();
+  expect(panel.getByText(/avoid a diagonal angle/)).toBeTruthy();
   expect(panel.queryByRole("list", { name: "Movement observations" })).toBeNull();
-  expect(screen.getByText("View mismatch · Appears side")).toBeTruthy();
+  expect(screen.getByText("View uncertain")).toBeTruthy();
   expect(screen.queryByText("Projected knee flexion")).toBeNull();
   expect(screen.queryByText("Left knee offset")).toBeNull();
   expect(screen.queryByText("Left arm elevation")).toBeNull();

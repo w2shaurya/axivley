@@ -9,13 +9,16 @@ export type TrackingSource = Side | "bilateral";
 export type Point = { x: number; y: number };
 export type PixelFrame = readonly (Point | null)[];
 export type Sample = number | null;
+type View = PoseProtocol["requestedView"];
 export type ViewCheck = Pick<PoseProtocol, "requestedView"> & {
-  apparentView: PoseProtocol["requestedView"] | "uncertain";
   shoulderRatio: Sample;
   hipRatio: Sample;
   torsoCoverage: number;
-  viewMismatch: boolean;
-};
+  viewAgreement: number;
+} & (
+  | { status: "matched" | "adapted"; detectedView: View; effectiveView: View }
+  | { status: "uncertain"; detectedView: "uncertain"; effectiveView: null }
+);
 
 export type Rep = {
   repIndex: number;
@@ -51,7 +54,7 @@ export type SummaryMetric = {
 
 export type Highlight = { seriesId: string; frameIndex: number; timestampMs: number; value: number };
 export type AnalysisReason = PoseQualitySummary["reasons"][number] | "invalid_input" |
-  "view_mismatch" | "uncertain_view" | "no_measured_side" | "unknown_facing" |
+  "uncertain_view" | "no_measured_side" | "unknown_facing" |
   "insufficient_trace" | "invalid_baseline" | "low_wrist_visibility" |
   "incomplete_measurement" | "partial_rep";
 
@@ -61,6 +64,7 @@ export type MovementAnalysisResult = PoseProtocol & {
   reasons: AnalysisReason[];
   limitations: string[];
   viewCheck: ViewCheck;
+  viewAdaptationNotice: string | null;
   measuredSide: MeasuredSide;
   facingDirection: Facing;
   trackingSource: TrackingSource | "none";

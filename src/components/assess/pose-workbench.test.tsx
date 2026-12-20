@@ -116,12 +116,18 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
     createObjectURL: (file: File) => `blob:${file.name}`,
     revokeObjectURL: vi.fn(),
   }));
-  extractPose.mockResolvedValue(fixture("squat", "front"));
+  const sideClip = fixture("squat", "side");
+  sideClip.clip.requestedView = "front";
+  extractPose.mockResolvedValue(sideClip);
   render(<PoseWorkbench />);
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   selectClip();
   fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
   const button = await screen.findByRole("button", { name: "Save to History" });
+  const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  expect(summary.getByText("Squat — Side")).toBeTruthy();
+  expect(summary.getByText(/This clip shows a clear side view\. Measurements use Squat — Side/)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLSelectElement>("Movement and requested view").value).toBe("squat-front");
   expect(localStorage.getItem(historyStorageKey)).toBeNull();
   fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "raise-side" } });
   fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "  First set  " } });
@@ -131,7 +137,7 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   expect((await screen.findByRole("link", { name: "View history" })).getAttribute("href")).toBe("/history");
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(loadSavedSessions().sessions).toEqual([expect.objectContaining({
-    note: "First set", protocol: { movement: "squat", requestedView: "front", label: "Squat — Front" },
+    note: "First set", protocol: { movement: "squat", requestedView: "side", label: "Squat — Side" },
   })]);
 
   fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "squat-front" } });

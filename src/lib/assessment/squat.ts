@@ -2,7 +2,7 @@ import { quantile } from "@/lib/biomechanics/signal";
 import type { Side } from "@/lib/biomechanics/types";
 import type { AssessmentRulesConfig } from "./config";
 import {
-  finite, inRep, jump, metric, observed, repMeasurements, samplesInRep, strongest, withheld, withinBand,
+  finite, jump, metric, observed, repMeasurements, samplesInRep, strongest, withheld, withinBand,
   type AssessmentInput, type RepMeasurement, type RuleOutcome,
 } from "./measurements";
 
@@ -14,11 +14,7 @@ const depthId = "side_squat_depth_consistency";
 
 function kneePeak(input: AssessmentInput, side: Side) {
   const seriesId = `${side}KneeOffset`;
-  const peaks = repMeasurements(input, seriesId, "%");
-  const highlights = input.analysis.highlights.filter(frame => frame.seriesId === seriesId && finite(frame.value));
-  const eligibleHighlights = peaks.flatMap(({ rep }) => highlights.flatMap(({ timestampMs, value }) =>
-    inRep(timestampMs, rep) ? [{ rep, timestampMs, value }] : []));
-  const peak = strongest([...peaks, ...eligibleHighlights]);
+  const peak = strongest(repMeasurements(input, seriesId, "%"));
   return peak && { ...peak, side };
 }
 
@@ -35,11 +31,11 @@ function medialKnees(input: AssessmentInput, threshold: number): RuleOutcome {
     severity: peak ? "review" : "neutral",
     title: peak ? "Inward knee tracking" : "Knee offset within the review band",
     detail: peak
-      ? `${sides} crossed the inward review threshold. Stance width can affect the reading near standing.`
-      : `Peak inward offset stayed within the review band ${singleSide ? `for the measured ${singleSide} knee` : "on both sides"}.`,
+      ? `${sides} crossed the inward review threshold during the squat.`
+      : `Knee offset stayed within the review band during the squat ${singleSide ? `for the measured ${singleSide} knee` : "on both sides"}.`,
     evidence: peaks.map(({ side, value }) => ({
       metricLabel: `${side === "left" ? "Left" : "Right"} peak medial offset`, observedValue: value, unit: "%",
-      ruleDescription: `Review above ${threshold}% of baseline pelvic width. Positive is inward.`,
+      ruleDescription: `Review above ${threshold}% of baseline pelvic width during the loaded phase. Positive is inward.`,
     })),
     cue: peak ? "Try guiding your knees toward the middle toes as you lower and stand." : "Keep the same stance and pace when comparing another set.",
     jumpTarget: peak ? jump(peak, `${peak.side} knee offset`) : undefined,
@@ -125,7 +121,7 @@ function depthConsistency(input: AssessmentInput, config: AssessmentRulesConfig)
 }
 
 export function assessSquat(input: AssessmentInput, config: AssessmentRulesConfig): RuleOutcome[] {
-  return input.analysis.requestedView === "front"
+  return input.analysis.viewCheck.effectiveView === "front"
     ? [medialKnees(input, config.medialKneeOffsetPct), lateralHip(input, config.lateralHipShiftPct)]
     : [kneeFlexion(input, config), squatTrunk(input, config.forwardSquatLeanDeg), depthConsistency(input, config)];
 }

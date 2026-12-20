@@ -1,5 +1,6 @@
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import { armRaise } from "./armRaise";
 import { defaultConfig, type BiomechanicsConfig } from "./config";
 import { toPixelPoint } from "./geometry";
@@ -10,7 +11,6 @@ import { checkView, inferFacing, selectSide } from "./viewCheck";
 
 const messages = {
   invalid_input: "The recording needs valid dimensions, a sample rate and increasing timestamps.",
-  view_mismatch: "The apparent camera view differs from the requested view.",
   uncertain_view: "The shoulder and hip widths do not establish a clear camera view.",
   no_measured_side: "Visibility does not identify a reliable near side.",
   unknown_facing: "Facing direction is unclear, so signed trunk measurements are unavailable.",
@@ -35,22 +35,26 @@ function prepare({ frames, clip }: PoseExtractionResult, config: BiomechanicsCon
 }
 
 function emptyResult(ctx: Context, { clip }: PoseExtractionResult, quality: PoseQualitySummary): MovementAnalysisResult {
+  const viewCheck = checkView(ctx.frames, clip.requestedView, ctx.config);
+  const viewAdaptationNotice = viewCheck.status === "adapted"
+    ? `You selected the ${clip.requestedView} view. This clip shows a clear ${viewCheck.effectiveView} view.` : null;
   return {
     movement: clip.movement, requestedView: clip.requestedView, configVersion: ctx.config.configVersion,
-    viewCheck: checkView(ctx.frames, clip.requestedView, ctx.config),
+    viewCheck, viewAdaptationNotice,
     measuredSide: "none", facingDirection: "unknown", trackingSource: "none",
-    assessmentStatus: "unable_to_assess", reasons: [...quality.reasons], limitations: [...quality.messages],
+    assessmentStatus: "unable_to_assess", reasons: [...quality.reasons],
+    limitations: [...quality.messages, ...(viewAdaptationNotice ? [viewAdaptationNotice] : [])],
     countEligible: false, completeRepCount: null, reps: [], series: [], summaryMetrics: [], highlights: [],
   };
 }
 
 function sourceFor(ctx: Context, extraction: PoseExtractionResult, result: MovementAnalysisResult): TrackingSource | "none" {
-  const { viewCheck, requestedView, movement } = result;
-  if (viewCheck.viewMismatch || viewCheck.apparentView === "uncertain") {
-    warn(result, viewCheck.viewMismatch ? "view_mismatch" : "uncertain_view");
+  const { viewCheck, movement } = result;
+  if (viewCheck.status === "uncertain") {
+    warn(result, "uncertain_view");
     return movement === "squat" ? countingSource(ctx, extraction.frames) : "none";
   }
-  if (requestedView === "front") return "bilateral";
+  if (viewCheck.effectiveView === "front") return "bilateral";
   const side = selectSide(extraction.frames, ctx.config.minVisibility);
   if (side === "none") {
     warn(result, "no_measured_side");
@@ -70,6 +74,13 @@ function finish(result: MovementAnalysisResult, data: Measures, config: Biomecha
   const missing = data.series.some(s => coverage(s.raw) < config.minTraceCoverage || s.smoothed.includes(null)) ||
     data.summaryMetrics.some(m => m.repValues.some((v, i) => v.value === null && data.reps[i].status === "complete"));
   if (missing) warn(result, "incomplete_measurement");
+  const { viewCheck, viewAdaptationNotice } = result;
+  if (viewCheck.status === "adapted" && viewAdaptationNotice) {
+    const { label } = protocols[protocolKeyFor(result.movement, viewCheck.effectiveView)];
+    const notice = `${viewAdaptationNotice} Measurements use ${label}.`;
+    result.viewAdaptationNotice = notice;
+    result.limitations = result.limitations.map(message => message === viewAdaptationNotice ? notice : message);
+  }
   return {
     ...result, ...data, countEligible: true, completeRepCount: data.reps.filter(r => r.status === "complete").length,
     assessmentStatus: countOnly ? "unable_to_assess" : result.reasons.length ? "partial" : "assessed",
@@ -91,7 +102,7 @@ export function analyzePoseExtraction(extraction: PoseExtractionResult, quality:
   const source = sourceFor(ctx, extraction, result);
   if (source === "none") return result;
   result.trackingSource = source;
-  const countOnly = result.viewCheck.apparentView !== clip.requestedView;
+  const countOnly = result.viewCheck.status === "uncertain";
   const data = clip.movement === "squat" ? squat(ctx, source, countOnly ? "count" : "measure") : armRaise(ctx, source);
   if ("error" in data) {
     warn(result, data.error);

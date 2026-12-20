@@ -246,9 +246,9 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
         </section>
         {session.status === "complete" ? (
           <>
-            <AnalysisReview analysis={session.analysis} assessment={session.assessment} protocolLabel={session.protocolLabel} clock={clock}
+            <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
               durationMs={session.result.clip.durationS * 1000} onJump={jumpToFrame} />
-            <SaveSession key={session.run} clip={session.result.clip} protocolLabel={session.protocolLabel} quality={session.quality}
+            <SaveSession key={session.run} clip={session.result.clip} quality={session.quality}
               analysis={session.analysis} assessment={session.assessment} />
             <Diagnostics {...session} />
           </>

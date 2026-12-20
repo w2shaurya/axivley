@@ -10,7 +10,7 @@ The workbench in `/assess` decodes a local clip, extracts pose samples, and disp
 | `src/lib/assessment` | Deterministic rules over quality checks and movement measures. |
 | `src/lib/anatomy` | Readonly region content and measurement references for educational video review. |
 | `src/lib/history` | Summary serialization, browser storage, and pure session comparisons. |
-| `src/lib/benchmark` | Pose export serialization and browser downloads. |
+| `src/lib/benchmark` | Pose export, browser downloads, offline replay, and benchmark metrics. |
 | `src/components` | Shared UI and presentation. |
 | `src/styles/tokens.css` | Semantic design tokens. |
 
@@ -26,19 +26,19 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 
 ## Movement review
 
-`PoseWorkbench` evaluates tracking quality and calls `analyzePoseExtraction` when the current extraction completes. It passes those two results to the pure `assessMovementAnalysis` rules and stores the assessment with the clip and the protocol selected at extraction start. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
+`PoseWorkbench` evaluates tracking quality and calls `analyzePoseExtraction` when extraction completes. It passes those two results to the pure `assessMovementAnalysis` rules. Biomechanics keeps the requested view and identifies the effective view when torso geometry confirms front or side. The workbench labels the analyzed protocol and shows a notice when the views differ. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
 
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp, keeps missing samples, and groups traces by unit. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
 
-The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) records version `4.1`, the calculation and cue for each rule, and the Day 8 check for front squat standing transitions at repetition boundaries.
+The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) records version `8.1` and describes the loaded-phase knee review.
 
 ## Local session history
 
-After a review completes, Save to History writes one `kinema.history.v1` summary per run to this origin’s `localStorage`. The summary includes the clip basename and dimensions, the selected protocol, result statuses and versions, measurement summaries, rep timings, observations and limitations, and an optional note. Video, object URLs, frame images and landmark samples stay out of the record and the History JSON export. The timestamped pose export remains a separate download.
+After a review completes, Save to History writes one `kinema.history.v1` summary per run to this origin’s `localStorage`. The summary includes the clip basename and dimensions, the effective protocol, result statuses and versions, measurement summaries, rep timings, observations and limitations, and an optional note. A clip with no confirmed view uses the requested protocol for its capture-only record. Video, object URLs, frame images and landmark samples stay out of the record and the History JSON export. The separate timestamped pose export keeps the original extraction request in `kinema.pose.v1`.
 
 History reads local records after hydration. The storage module validates the collection and each record before displaying it. Reads preserve the stored bytes, and an explicit save or deletion can replace a damaged collection with readable records. Write failures leave the previous collection in place. Export History JSON downloads all readable sessions. Each delete control asks for confirmation.
 
-The comparison module groups sessions by movement and requested view. Trends use save time on the horizontal axis and preserve missing readings as gaps. The comparison table shows comparison minus baseline for matching metric definitions. Side and version differences, partial analysis, limited assessment, and capture-only results appear alongside the readings.
+The comparison module groups sessions by the saved movement and view. Trends use save time on the horizontal axis and preserve missing readings as gaps. The comparison table shows comparison minus baseline for matching metric definitions. Side and version differences, partial analysis, limited assessment, and capture-only results appear alongside the readings.
 
 ## Anatomy and movement context
 
@@ -50,6 +50,6 @@ The home protocol matrix, symptom inspector, and Assess selector share the proto
 
 The home page presents the measurements available in each view, recording guidance, and the review workflow. The shared layout provides one main landmark, a keyboard skip target, a pathname-aware navigation bar, and a privacy and scope footer. Each route supplies its own static metadata and uses the shared icon.
 
-## Next milestone
+## Offline benchmark
 
-Day 8 will add a real-clip benchmark harness and compare rep counts, event times, and measurements against manual annotations. Use that comparison to calibrate provisional thresholds and assess whether standing transitions should contribute to front squat medial knee offset review.
+`npm run benchmark` reads a local `annotations.v1` manifest or runs committed synthetic cases. The Node entry point validates pose exports and calls the same quality, biomechanics, and assessment code as the browser. Optional reference counts and events drive the accuracy metrics. The benchmark uses no decoder or model runtime. Reports use anonymized clip IDs, and the private input and report directory is ignored by Git. [Validation](VALIDATION.md) describes the inputs and metrics.

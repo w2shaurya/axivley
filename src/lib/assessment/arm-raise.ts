@@ -107,7 +107,7 @@ function reachTrunk(input: AssessmentInput, armPeaks: RepMeasurement[], threshol
 }
 
 export function assessArmRaise(input: AssessmentInput, config: AssessmentRulesConfig): RuleOutcome[] {
-  if (input.analysis.requestedView === "front") return frontArms(input, config);
+  if (input.analysis.viewCheck.effectiveView === "front") return frontArms(input, config);
   const { measuredSide } = input.analysis;
   if (measuredSide === "none") return [withheld(nearArmId), withheld(changeId)];
   const traceId = `${measuredSide}ArmElevation`;

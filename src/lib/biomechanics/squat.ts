@@ -1,9 +1,9 @@
 import type { PoseFrame } from "@/lib/pose/types";
-import { detectCycles, neutralIndices } from "./cycles";
+import { detectCycles, neutralIndices, peakIndex } from "./cycles";
 import { angleABC, joints, midpoint, trunkAngle } from "./geometry";
-import { peaks, series } from "./metrics";
+import { peaks, series, summarize } from "./metrics";
 import { coverage, interpolateGaps, quantile } from "./signal";
-import type { Context, MeasurementError, Measures, Pipeline, PixelFrame, Rep, Sample, Series, Side, SummaryMetric, TrackingSource } from "./types";
+import type { Context, Highlight, MeasurementError, Measures, Pipeline, PixelFrame, Rep, Sample, Series, Side, SummaryMetric, TrackingSource } from "./types";
 import { selectSide } from "./viewCheck";
 
 function joint(frame: PixelFrame, source: TrackingSource, name: "hip" | "ankle") {
@@ -60,6 +60,33 @@ function kneeOffset(f: PixelFrame, side: Side, width: number) {
   return 100 * (knee.x - ankle.x) * Math.sign(hip.x - ankle.x) / width;
 }
 
+function loadedKnee(ctx: Context, trace: Series, drop: Series, reps: Rep[]) {
+  const { kneeOffsetMinHipDropPct, medialHighlightPct } = ctx.config;
+  const eligible = drop.smoothed.map(value => value !== null && value >= kneeOffsetMinHipDropPct);
+  const loaded = trace.smoothed.map((value, i) => eligible[i] ? value : null);
+  const highlights: Highlight[] = [];
+  let start = 0, end = 0;
+  const values = reps.map(({ repIndex, startMs, endMs, status }) => {
+    while (trace.timestampsMs[start] < startMs) start++;
+    while (trace.timestampsMs[end + 1] <= endMs) end++;
+    for (let i = start; i <= end; i++) {
+      if (eligible[i] && loaded[i] === null) return { repIndex, value: null, timestampMs: null };
+    }
+    const peak = peakIndex(loaded, start, end);
+    if (status === "complete") {
+      for (let i = start; i <= end; i++) {
+        const value = loaded[i];
+        if (value !== null && value > medialHighlightPct) {
+          highlights.push({ seriesId: trace.id, frameIndex: ctx.frameIndices[i], timestampMs: trace.timestampsMs[i], value });
+        }
+      }
+    }
+    return { repIndex, value: loaded[peak] ?? null, timestampMs: trace.timestampsMs[peak] ?? null };
+  });
+  const convention = `Peak offset from ankle at ≥ ${kneeOffsetMinHipDropPct}% hip drop, in % of baseline pelvic width. Medial is positive.`;
+  return { metric: summarize(reps, values, trace.id, trace.label, trace.units, convention), highlights };
+}
+
 function frontSquat(ctx: Context, drop: Series, reps: Rep[], neutral: number[]): Pipeline {
   const width = quantile(neutral.map(i => hipDifference(ctx.frames[i], "width")));
   const diff = quantile(neutral.map(i => hipDifference(ctx.frames[i], "horizontal")));
@@ -72,14 +99,11 @@ function frontSquat(ctx: Context, drop: Series, reps: Rep[], neutral: number[]):
     const hip = joint(f, "bilateral", "hip"), ankle = joint(f, "bilateral", "ankle");
     return hip && ankle ? 100 * (hip.x - ankle.x) * leftSign / width : null;
   }));
-  const highlights = knees.flatMap(trace => trace.smoothed.flatMap((value, i) =>
-    value !== null && value > ctx.config.medialHighlightPct
-      ? [{ seriesId: trace.id, frameIndex: ctx.frameIndices[i], timestampMs: ctx.timestampsMs[i], value }]
-      : []));
+  const loaded = knees.map(trace => loadedKnee(ctx, trace, drop, reps));
   return {
-    reps, highlights, series: [drop, ...knees, shift],
+    reps, highlights: loaded.flatMap(knee => knee.highlights), series: [drop, ...knees, shift],
     summaryMetrics: [
-      ...knees.map(k => peaks(k, reps, "Peak offset from ankle in % of baseline pelvic width. Medial is positive.")),
+      ...loaded.map(knee => knee.metric),
       peaks(shift, reps, "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive.", true),
     ],
   };

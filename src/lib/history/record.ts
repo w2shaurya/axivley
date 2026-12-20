@@ -1,6 +1,6 @@
 import type { AssessmentObservation, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
-import { protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
+import { protocolKeyFor, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { videoBasename, type ClipMetadata } from "@/lib/video/local-video";
@@ -33,30 +33,32 @@ export type SavedSessionRecord = {
 };
 
 export function historyProtocolKey({ movement, requestedView }: PoseProtocol): ProtocolKey {
-  return protocolKeys.find((key) => protocols[key].movement === movement && protocols[key].requestedView === requestedView)!;
+  return protocolKeyFor(movement, requestedView);
 }
 
 export function includesMediaUrl(text: string) {
   return /\b(?:blob:|file:\/\/|data:video\/)/i.test(text);
 }
 
-export function buildSavedSessionRecord({ id, savedAtIso, note, clip, protocolLabel, quality, analysis, assessment }: {
+export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, analysis, assessment }: {
   id: string;
   savedAtIso: string;
   note: string;
   clip: PoseExtractionResult["clip"];
-  protocolLabel: string;
   quality: PoseQualitySummary;
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
 }): SavedSessionRecord {
-  const { fileName, durationS, widthPx, heightPx, sampleFps, movement, requestedView } = clip;
+  const { fileName, durationS, widthPx, heightPx, sampleFps } = clip;
+  const { movement, viewCheck } = analysis;
+  const requestedView = viewCheck.effectiveView ?? analysis.requestedView;
+  const { label } = protocols[protocolKeyFor(movement, requestedView)];
   const normalizedNote = note.trim().slice(0, historyNoteMaxLength).trimEnd();
   return {
     schemaVersion: historySchemaVersion, id, savedAtIso,
     ...(normalizedNote ? { note: normalizedNote } : {}),
     clipMeta: { fileName: videoBasename(fileName.replace(/^[a-z]:/i, "")), durationS, widthPx, heightPx, sampleFps },
-    protocol: { movement, requestedView, label: protocolLabel },
+    protocol: { movement, requestedView, label },
     configVersion: analysis.configVersion,
     rulesVersion: assessment.rulesVersion,
     qualityStatus: quality.qualityStatus,

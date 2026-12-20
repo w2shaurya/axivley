@@ -15,10 +15,9 @@ const AnalysisChart = dynamic(() => import("./analysis-chart").then((module) => 
   loading: () => <p role="status" className="text-sm text-muted">Loading chart…</p>,
 });
 
-export function AnalysisReview({ analysis, assessment, protocolLabel, durationMs, clock, onJump }: {
+export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump }: {
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
-  protocolLabel: string;
   durationMs: number;
   clock: ReplayClock;
   onJump: (timestampMs: number) => void;
@@ -27,7 +26,7 @@ export function AnalysisReview({ analysis, assessment, protocolLabel, durationMs
   const highlights = useMemo(() => groupReviewHighlights(analysis.highlights), [analysis.highlights]);
   return (
     <>
-      <AnalysisSummary analysis={analysis} protocolLabel={protocolLabel} />
+      <AnalysisSummary analysis={analysis} />
       <AssessmentPanel assessment={assessment} onJump={onJump} />
       {groups.length > 0 ? (
         <AnalysisChart groups={groups} reps={analysis.reps} turningPoint={turningPointLabel(analysis.movement)}

@@ -57,6 +57,14 @@ Use the versioned `kinema.history.v1` localStorage key for opt-in summaries. The
 
 Match comparisons on movement, requested view, metric ID, unit, and measurement convention. Report side and version changes alongside the readings. A projected angle or offset can differ because the capture conditions changed, so display numeric differences in their original units and keep observation labels separate.
 
+## Day 8 view adaptation and knee-offset calibration
+
+Use a confirmed front or side view for both biomechanics and assessment. Require agreement on the two torso ratios in at least 75% of usable torso samples as well as the median and coverage checks. The selector remains the source of the movement. An uncertain view can support squat timing when the counting trace is reliable. Save adapted summaries under the analyzed protocol so History groups matching views.
+
+Measure front squat knee-offset peaks at or above 12% filtered hip drop. This matches the existing squat-entry threshold and keeps the standing transition out of knee review. The review threshold stays at 10% of baseline pelvic width. The full knee traces remain available. Configuration and rules both use version `8.1`. The knee summary convention identifies the new measurement window so History can distinguish it from older summaries.
+
+Run benchmarks offline from `kinema.pose.v1` exports. Keep manual references separate from predictions, and use the synthetic suite to check reproducibility without private data. The two development clips support the phase-window check. Count and timing accuracy await manual reference events. [Validation](VALIDATION.md) records the checks and remaining work.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

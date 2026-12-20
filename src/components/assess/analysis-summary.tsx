@@ -1,4 +1,5 @@
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import { formatMeasurement } from "./analysis-view-model";
 
 const assessmentStatus = {
@@ -8,8 +9,6 @@ const assessmentStatus = {
 };
 
 const conventions: Record<string, string> = {
-  leftKneeOffset: "% of pelvic width · + medial",
-  rightKneeOffset: "% of pelvic width · + medial",
   hipDisplacement: "% of pelvic width · + toward your left",
   kneeFlexion: "0° with a straight leg · + flexion",
   trunkInclination: "0° upright · + forward",
@@ -23,23 +22,20 @@ const conventions: Record<string, string> = {
   trunkChange: "0° at neutral · + forward",
 };
 
-export function AnalysisSummary({ analysis, protocolLabel }: {
-  analysis: MovementAnalysisResult;
-  protocolLabel: string;
-}) {
+export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult }) {
   const status = assessmentStatus[analysis.assessmentStatus];
   const partialCount = analysis.reps.filter((rep) => rep.status === "partial").length;
-  const { apparentView, viewMismatch } = analysis.viewCheck;
-  const viewLabel = apparentView === "uncertain" ? "View uncertain"
-    : viewMismatch ? `View mismatch · Appears ${apparentView}` : "View matches";
-  const chips = [viewLabel];
-  if (analysis.requestedView === "side" && apparentView === "side" && !viewMismatch) {
+  const { effectiveView, status: viewStatus } = analysis.viewCheck;
+  const { label } = protocols[protocolKeyFor(analysis.movement, effectiveView ?? analysis.requestedView)];
+  const chips = viewStatus === "adapted" ? [] : [viewStatus === "uncertain" ? "View uncertain" : "View matches"];
+  if (effectiveView === "side") {
     chips.push(analysis.measuredSide === "none" ? "Measured side unavailable" : `Measured side ${analysis.measuredSide}`);
     if (analysis.measuredSide !== "none") {
       chips.push(analysis.facingDirection === "unknown" ? "Facing unclear" : `Facing ${analysis.facingDirection} on screen`);
     }
   }
   chips.push(`Config ${analysis.configVersion}`);
+  const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice));
 
   return (
     <section aria-labelledby="analysis-title" className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
@@ -48,18 +44,23 @@ export function AnalysisSummary({ analysis, protocolLabel }: {
         <p role="status" className={`text-sm font-semibold ${status.tone}`}>{status.label}</p>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <p>{protocolLabel}</p>
+        <p>{effectiveView ? label : `Requested ${label}`}</p>
         <p className="font-mono text-xs tabular-nums">
           {analysis.countEligible ? `${analysis.completeRepCount} complete ${analysis.completeRepCount === 1 ? "rep" : "reps"}` : "Rep count unavailable"}
           {partialCount > 0 ? ` · ${partialCount} partial` : ""}
         </p>
       </div>
+      {analysis.viewAdaptationNotice ? (
+        <p role="status" className="rounded-control border border-line bg-canvas p-3 text-sm text-muted">
+          {analysis.viewAdaptationNotice}
+        </p>
+      ) : null}
       <ul aria-label="Analysis details" className="flex flex-wrap gap-2 text-xs text-muted">
         {chips.map((chip) => <li key={chip} className="rounded-control border border-line bg-canvas px-2 py-1">{chip}</li>)}
       </ul>
-      {analysis.limitations.length > 0 ? (
+      {limitations.size > 0 ? (
         <ul aria-label="Measurement limitations" className="grid gap-1 border-l-2 border-caution pl-3 text-sm text-muted">
-          {Array.from(new Set(analysis.limitations), (message) => <li key={message}>{message}</li>)}
+          {Array.from(limitations, (message) => <li key={message}>{message}</li>)}
         </ul>
       ) : null}
       {analysis.summaryMetrics.length > 0 ? (

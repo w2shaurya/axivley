@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
+import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { defaultConfig } from "../config";
 import { centers, fixture, obscure, run } from "./fixtures";
 
 test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-left, mirrored=%s", mirror => {
   const result = run(fixture("squat", "front", { mirror, shift: 12 }));
   expect(result).toMatchObject({ assessmentStatus: "assessed", completeRepCount: 3, measuredSide: "none",
-    trackingSource: "bilateral", facingDirection: "unknown", viewCheck: { apparentView: "front", viewMismatch: false } });
+    trackingSource: "bilateral", facingDirection: "unknown", viewCheck: { status: "matched", effectiveView: "front" } });
   expect(result.viewCheck.shoulderRatio).toBeCloseTo(160 / 240, 10);
   expect(result.viewCheck.hipRatio).toBeCloseTo(0.5, 10);
   expect(result.reps).toHaveLength(3);
@@ -26,6 +27,36 @@ test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-lef
   });
   expect(result.highlights.some(h => h.frameIndex === 60 && h.timestampMs === 2000)).toBe(true);
   expect(result.highlights.every(h => h.seriesId === "rightKneeOffset" && h.value > 10)).toBe(true);
+});
+
+test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and highlights at depth offset %d", depthOffset => {
+  const clip = wideStanceSquat(depthOffset);
+  const result = run(clip);
+  const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
+  expect(result.configVersion).toBe("8.1");
+  expect(result.series).toEqual(comparison.series);
+  expect(result.reps).toEqual(comparison.reps);
+  const [hipDrop, ...knees] = result.series.slice(0, 3);
+  for (const knee of knees) {
+    expect(knee.raw[0]).toBeCloseTo(27.5);
+    expect(knee.smoothed[60]).toBeCloseTo(depthOffset);
+    expect(result.summaryMetrics.find(metric => metric.id === knee.id)?.value).toBeCloseTo(depthOffset);
+  }
+  expect(result.highlights.length > 0).toBe(depthOffset > 0);
+  expect(result.highlights.every(h => hipDrop.smoothed[h.frameIndex]! >= 12)).toBe(true);
+});
+
+test("an unresolved knee gap withholds only the affected loaded peak", () => {
+  const clip = wideStanceSquat(15);
+  obscure(clip, [25], 56, 65);
+  obscure(clip, [26], 81, 90);
+  const result = run(clip);
+  const [left, right] = result.summaryMetrics;
+  expect(left.repValues[0].value).toBeNull();
+  expect(right.repValues[0].value).toBeCloseTo(15);
+  const firstRep = result.reps[0];
+  expect(result.highlights.some(h => h.seriesId === left.id && h.timestampMs <= firstRep.endMs)).toBe(false);
+  expect(result.highlights.some(h => h.seriesId === right.id && h.timestampMs <= firstRep.endMs)).toBe(true);
 });
 
 test("lateral knee and anatomical-right displacement stay negative with configurable highlights", () => {
