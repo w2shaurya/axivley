@@ -1,0 +1,170 @@
+// @vitest-environment node
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { catalogCases, scaffoldManifest } from "./catalog";
+import { compareParity, replayParityCase } from "./parity";
+import { syntheticBenchmarkCases } from "./synthetic";
+
+const exec = promisify(execFile);
+let temp: string;
+
+beforeEach(async () => { temp = await mkdtemp(join(tmpdir(), "kinema-tooling-test-")); });
+afterEach(async () => { await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+
+function cli(script: string, ...args: string[]) {
+  return exec(process.execPath, [`scripts/${script}.mjs`, ...args], { timeout: 25_000, windowsHide: true });
+}
+
+async function json(path: string, data: unknown) {
+  await writeFile(path, JSON.stringify(data));
+}
+
+test("catalog scaffolds the locked cases with blank blind labels and exact mismatch requests", () => {
+  const { cases } = scaffoldManifest("dev-tuning", false);
+  expect(cases.filter(entry => entry.split === "development")).toHaveLength(8);
+  expect(cases.filter(entry => entry.split === "tuning")).toHaveLength(16);
+  expect(cases.find(entry => entry.clipId === "AR_MISMATCH_DEV_01")).toMatchObject({
+    actualView: "side", requestedProtocol: "raise-front", posePath: "dev/poses/AR_MISMATCH_DEV_01.json",
+    completeRepCount: null, reps: null, expectedViewStatus: null,
+  });
+  expect(cases.find(entry => entry.clipId === "SQ_TUNE_08")).toMatchObject({
+    actualView: "side", requestedProtocol: "squat-front", posePath: "tuning/poses/SQ_TUNE_08.json",
+  });
+  const full = catalogCases("held-out");
+  expect(full).toHaveLength(48);
+  expect(catalogCases("held-out", true)).toEqual(full.slice(0, 24));
+  expect(full.find(entry => entry.clipId === "SQ_HO_19")).toMatchObject({
+    actualView: "front", requestedProtocol: "squat-side", posePath: "poses/SQ_HO_19.json",
+  });
+  expect(full.find(entry => entry.clipId === "AR_HO_20")).toMatchObject({ actualView: "side", requestedProtocol: "raise-front" });
+  expect(() => scaffoldManifest("held-out", true, { schemaVersion: "annotations.v1", cases: full }))
+    .toThrow("outside the selected catalog");
+});
+
+test("init-manifest refuses overwrite and preserves existing annotations without changing their paths", async () => {
+  const out = join(temp, "annotations.json");
+  const entry = { ...catalogCases("dev-tuning")[0], posePath: "existing.json", completeRepCount: 1,
+    reps: [{ startMs: 10, peakOrBottomMs: 20, endMs: 30 }], tags: ["clean"], extra: "keep" };
+  const original = { schemaVersion: "annotations.v1", cases: [entry] };
+  await json(out, original);
+  const args = ["--target", "dev-tuning", "--out", out];
+  await expect(cli("init-manifest", ...args)).rejects.toMatchObject({ code: 1 });
+  expect(JSON.parse(await readFile(out, "utf8"))).toEqual(original);
+  await cli("init-manifest", ...args, "--preserve-existing");
+  const updated = JSON.parse(await readFile(out, "utf8"));
+  expect(updated.cases).toHaveLength(24);
+  expect(updated.cases[0]).toEqual(entry);
+}, 30_000);
+
+async function importFixture() {
+  const from = join(temp, "source");
+  const dest = join(temp, "destination");
+  const order = join(temp, "order.txt");
+  await mkdir(from);
+  await Promise.all([
+    writeFile(join(from, "IMG_10.MOV"), "ten"),
+    writeFile(join(from, "IMG_2.mp4"), "two"),
+    writeFile(order, "SQ_CROP_DEV_01\nAR_TUNE_06\n"),
+  ]);
+  return { from, dest, order, args: ["--batch", "1", "--from", from, "--dest", dest, "--order", order] };
+}
+
+test("importer dry-runs a subset without mutations and applies natural filename order", async () => {
+  const { from, dest, args } = await importFixture();
+  const dry = await cli("import-clips", ...args);
+  expect(dry.stdout).toContain('1 → "IMG_2.mp4" → dev/raw/SQ_CROP_DEV_01.mp4');
+  expect(dry.stdout).toContain('2 → "IMG_10.MOV" → tuning/raw/AR_TUNE_06.MOV');
+  await expect(readdir(dest)).rejects.toMatchObject({ code: "ENOENT" });
+  await cli("import-clips", ...args, "--apply");
+  expect(await readFile(join(dest, "dev", "raw", "SQ_CROP_DEV_01.mp4"), "utf8")).toBe("two");
+  expect(await readFile(join(dest, "tuning", "raw", "AR_TUNE_06.MOV"), "utf8")).toBe("ten");
+  expect(await readFile(join(from, "IMG_10.MOV"), "utf8")).toBe("ten");
+  await expect(cli("import-clips", ...args, "--apply")).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Destination already") });
+}, 30_000);
+
+test("importer rejects a count mismatch, duplicate IDs and tied mtimes without copying", async () => {
+  const { from, dest, order, args } = await importFixture();
+  const timestamp = new Date("2025-01-01T00:00:00Z");
+  await Promise.all(["IMG_10.MOV", "IMG_2.mp4"].map(name => utimes(join(from, name), timestamp, timestamp)));
+  await expect(cli("import-clips", ...args, "--sort", "mtime", "--apply"))
+    .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("times tie") });
+  await writeFile(order, "SQ_CROP_DEV_01\n");
+  await expect(cli("import-clips", ...args, "--apply"))
+    .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("2 source videos for 1 ordered clip IDs") });
+  await writeFile(order, "SQ_CROP_DEV_01\nSQ_CROP_DEV_01\n");
+  await expect(cli("import-clips", ...args, "--apply"))
+    .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("duplicate clip ID") });
+  await writeFile(order, "SQ_HO_01\nSQ_CROP_DEV_01\n");
+  await expect(cli("import-clips", ...args, "--apply"))
+    .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("selected catalog") });
+  await expect(readdir(dest)).rejects.toMatchObject({ code: "ENOENT" });
+}, 30_000);
+
+test("parity compares complete reps, review labels and full-precision evidence", () => {
+  const { entry, pose } = syntheticBenchmarkCases()[1];
+  const replay = replayParityCase(entry, pose);
+  expect(replay.completeRepCount).toBe(3);
+  expect(replay.observations.length).toBeGreaterThan(0);
+  expect(compareParity(structuredClone(replay), replay)).toEqual({ status: "match" });
+  const changed = structuredClone(replay);
+  changed.completeRepCount = 0;
+  changed.observations[0].title = "Different label";
+  changed.reps[0].startMs += 1;
+  expect(compareParity(changed, replay)).toEqual({
+    status: "different", fields: ["completeRepCount", "reps[0].startMs", "observations[0].title"],
+  });
+  expect(compareParity(null, replay)).toEqual({ status: "missing", reason: "browser_snapshot_missing" });
+  expect(compareParity({ ...replay, configVersion: "8.2" }, replay)).toEqual({ status: "missing", reason: "version_mismatch" });
+});
+
+test("standalone parity reports a missing snapshot and an unattempted case", async () => {
+  const { createHash } = await import("node:crypto");
+  const manifest = join(temp, "annotations.json");
+  const browser = join(temp, "browser.json");
+  const out = join(temp, "parity.json");
+  const cases = catalogCases("dev-tuning").slice(0, 2);
+  await json(manifest, { schemaVersion: "annotations.v1", cases });
+  const manifestDigest = createHash("sha256").update(await readFile(manifest)).digest("hex");
+  await json(browser, { formatVersion: 1, manifestDigest,
+    selected: cases.map(entry => `${entry.clipId}/${entry.requestedProtocol}`),
+    attempts: [{ clipId: cases[0].clipId, requestedProtocol: cases[0].requestedProtocol, split: "development", status: "skipped" }] });
+  await expect(cli("parity", "--manifest", manifest, "--browser-log", browser, "--out-report", out))
+    .rejects.toMatchObject({ code: 1 });
+  expect(JSON.parse(await readFile(out, "utf8"))).toMatchObject({
+    attempted: 0, loggedCases: 1, comparable: 0, matching: 0, missing: 2,
+    pairs: [{ reason: "browser_snapshot_missing" }, { reason: "browser_not_attempted" }],
+  });
+}, 30_000);
+
+test("held-out seal covers the manifest, raw catalog, and an MP4 alternate and fails on tampering", async () => {
+  const dir = join(temp, "held-out");
+  const manifest = join(dir, "annotations.json");
+  const lock = join(dir, "seal.sha256");
+  const cases = catalogCases("held-out", true);
+  await Promise.all(["raw", "mp4"].map(name => mkdir(join(dir, name), { recursive: true })));
+  await json(manifest, { schemaVersion: "annotations.v1", cases });
+  await Promise.all(cases.map(entry => writeFile(join(dir, "raw", `${entry.clipId}.MOV`), entry.clipId)));
+  const alternate = join(dir, "mp4", "SQ_HO_01.mp4");
+  await writeFile(alternate, "alternate");
+  await cli("lock-heldout", "--create", "--dir", dir, "--manifest", manifest, "--out", lock);
+  const verify = ["--verify", "--dir", dir, "--file", lock];
+  expect((await cli("lock-heldout", ...verify)).stdout).toContain("Verified 26 held-out checksums");
+  await writeFile(alternate, "changed");
+  await expect(cli("lock-heldout", ...verify)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("checksum mismatch") });
+  await writeFile(alternate, "alternate");
+  await writeFile(join(dir, "raw", "SQ_HO_01.MOV"), "changed");
+  await expect(cli("lock-heldout", ...verify)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("checksum mismatch") });
+}, 30_000);
+
+test.each(["held-out", "held_out"])("batch extraction rejects an unsealed %s manifest before producing a log", async split => {
+  const manifest = join(temp, "annotations.json");
+  const out = join(temp, "attempts.json");
+  await json(manifest, { schemaVersion: "annotations.v1", cases: [{ ...catalogCases("held-out", true)[0], split }] });
+  await expect(cli("batch-extract", "--manifest", manifest, "--video-root", join(temp, "absent"), "--out-log", out))
+    .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Held-out cases require") });
+  await expect(readFile(out)).rejects.toMatchObject({ code: "ENOENT" });
+}, 30_000);

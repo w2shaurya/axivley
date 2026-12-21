@@ -1,157 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { access, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { findBrowser, pageFor as cdpPage, productionOrigin, waitFor, withBrowser } from "./browser-cdp.mjs";
 
 const viewports = [{ width: 375, height: 812, mobile: true }, { width: 1440, height: 960, mobile: false }];
 const note = "KinemaSmokeNote-4A91";
 const printPreviewUrl = "chrome://print/";
 const keys = { Enter: 13, Tab: 9, ArrowDown: 40, ArrowRight: 39, Home: 36, " ": 32 };
-const windowsBrowsers = [
-  process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, "Google/Chrome/Application/chrome.exe"),
-  process.env["PROGRAMFILES(X86)"] && join(process.env["PROGRAMFILES(X86)"], "Microsoft/Edge/Application/msedge.exe"),
-];
-const browserCandidates = {
-  win32: windowsBrowsers,
-  darwin: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"],
-  linux: ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"],
-};
-
-async function findBrowser(override) {
-  if (override) return override;
-  for (const candidate of browserCandidates[process.platform] ?? []) {
-    if (candidate && await access(candidate).then(() => true, () => false)) return candidate;
-  }
-  throw new Error("Pass --browser with an installed Chromium executable.");
-}
-
-async function waitFor(description, check, timeoutMs = 12_000) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const result = await check();
-    if (result) return result;
-    await delay(80);
-  }
-  throw new Error(`Timed out waiting for ${description}.`);
-}
-
-class DevTools {
-  #socket;
-  #nextId = 0;
-  #pending = new Map();
-  #listeners = new Map();
-
-  constructor(socket) {
-    this.#socket = socket;
-    socket.addEventListener("message", event => {
-      const message = JSON.parse(event.data);
-      if (message.id !== undefined) {
-        const complete = this.#pending.get(message.id);
-        if (complete) complete(message);
-      } else {
-        this.#listeners.get(message.sessionId)?.(message.method, message.params);
-      }
-    });
-    socket.addEventListener("close", () => {
-      for (const complete of this.#pending.values()) complete({ error: { message: "Chromium disconnected" } });
-    });
-  }
-
-  send(method, params = {}, sessionId) {
-    const id = ++this.#nextId;
-    return new Promise((resolve, reject) => {
-      if (this.#socket.readyState !== WebSocket.OPEN) return reject(new Error("Chromium disconnected."));
-      const timeout = setTimeout(() => {
-        this.#pending.delete(id);
-        reject(new Error(`${method} timed out.`));
-      }, 12_000);
-      this.#pending.set(id, message => {
-        clearTimeout(timeout);
-        this.#pending.delete(id);
-        if (message.error) reject(new Error(`${method}: ${message.error.message}`));
-        else resolve(message.result);
-      });
-      this.#socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  }
-
-  watch(session, listener) { this.#listeners.set(session, listener); }
-  unwatch(session) { this.#listeners.delete(session); }
-  close() { this.#socket.close(); }
-}
-
-async function connectBrowser(profile, browserProcess) {
-  const port = await waitFor("Chromium DevTools", async () => {
-    if (browserProcess.exitCode !== null) throw new Error(`Chromium exited with code ${browserProcess.exitCode}.`);
-    return readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => null);
-  });
-  const [number, endpoint] = port.trim().split(/\r?\n/u);
-  const socket = new WebSocket(`ws://127.0.0.1:${number}${endpoint}`);
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      socket.close();
-      reject(new Error("Chromium DevTools connection timed out."));
-    }, 5_000);
-    socket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-    socket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("Chromium DevTools connection failed.")); }, { once: true });
-  });
-  return new DevTools(socket);
-}
-
-async function withBrowser(executable, run) {
-  const tempRoot = await realpath(tmpdir());
-  const profile = await mkdtemp(join(tempRoot, "kinema-browser-smoke-"));
-  const browserProcess = spawn(executable, [
-    `--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-    "--disable-background-networking", "--disable-extensions", "--disable-sync", "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
-    "--disable-features=CalculateNativeWinOcclusion", "--lang=en-US", "about:blank",
-  ], { stdio: "ignore", windowsHide: true });
-  const started = once(browserProcess, "spawn");
-  let devtools;
-  try {
-    await started;
-    devtools = await connectBrowser(profile, browserProcess);
-    await run(devtools);
-  } finally {
-    if (devtools) await devtools.send("Browser.close").catch(() => {});
-    devtools?.close();
-    if (browserProcess.pid && browserProcess.exitCode === null && browserProcess.signalCode === null) {
-      const exited = once(browserProcess, "exit");
-      if (!devtools) browserProcess.kill();
-      await Promise.race([exited, delay(2_000)]);
-      if (browserProcess.exitCode === null && browserProcess.signalCode === null) browserProcess.kill();
-      await Promise.race([exited, delay(2_000)]);
-    }
-    const actual = await realpath(profile).catch(error => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (actual) {
-      assert.ok(relative(tempRoot, dirname(actual)) === "" && relative(profile, actual) === "", "Temporary profile resolved elsewhere.");
-      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
-  }
-}
 
 function pageFor(devtools, session) {
-  const send = (method, params) => devtools.send(method, params, session);
-  async function evaluate(fn, ...args) {
-    const expression = `(${fn.toString()})(${args.map(arg => JSON.stringify(arg)).join(",")})`;
-    let result;
-    try {
-      result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    } catch (error) {
-      if (/context.*(?:destroyed|not be found)|navigat/iu.test(error.message)) return undefined;
-      throw error;
-    }
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-    return result.result.value;
-  }
+  const { send, evaluate } = cdpPage(devtools, session);
   async function key(key) {
     const code = key === " " ? "Space" : key;
     const options = { key, code, windowsVirtualKeyCode: keys[key], nativeVirtualKeyCode: keys[key] };
@@ -455,19 +312,13 @@ async function runViewport(devtools, origin, viewport) {
 
 try {
   const { values } = parseArgs({ options: { "base-url": { type: "string", default: "http://127.0.0.1:3000" }, browser: { type: "string" } } });
-  const base = new URL(values["base-url"]);
-  assert.ok(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname) &&
-    !base.username && !base.password && base.href === `${base.origin}/`, "Use a loopback HTTP origin for --base-url.");
-  const probe = await fetch(base, { signal: AbortSignal.timeout(5_000) });
-  const csp = probe.headers.get("content-security-policy");
-  await probe.body?.cancel();
-  assert.ok(probe.ok && csp && !csp.includes("'unsafe-eval'"), "Start the Kinema production server with npm run start before running the smoke check.");
+  const origin = await productionOrigin(values["base-url"]);
   const browser = await findBrowser(values.browser);
   await withBrowser(browser, async devtools => {
     const { product } = await devtools.send("Browser.getVersion");
     console.log(product);
     for (const viewport of viewports) {
-      const result = await runViewport(devtools, base.origin, viewport);
+      const result = await runViewport(devtools, origin, viewport);
       console.log(JSON.stringify(result));
       if (result.failed) process.exitCode = 1;
     }

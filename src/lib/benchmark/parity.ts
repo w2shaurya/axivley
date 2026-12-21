@@ -1,0 +1,54 @@
+import { reviewExtraction } from "@/lib/investigation/review-extraction";
+import { protocols } from "@/lib/pose/protocols";
+import { type BenchmarkCase, isRecord } from "./manifest";
+import { parsePoseExport } from "./readPose";
+
+export function replayParityCase(entry: BenchmarkCase, input: unknown) {
+  const extraction = parsePoseExport(input);
+  const { movement, requestedView } = protocols[entry.requestedProtocol];
+  if (extraction.clip.movement !== movement || extraction.clip.requestedView !== requestedView ||
+    entry.reps?.some(rep => rep.endMs > Math.round(extraction.clip.durationS * 1000))) {
+    throw new Error("Pose export does not match the request or reference interval.");
+  }
+  const { quality, analysis, assessment } = reviewExtraction(extraction);
+  const { qualityStatus, reasons, poseCoverageRatio, cropRiskRatio, maxGapMs } = quality;
+  const { configVersion, viewCheck, countEligible, completeRepCount, reps, summaryMetrics } = analysis;
+  return {
+    configVersion, rulesVersion: assessment.rulesVersion,
+    quality: { qualityStatus, reasons, poseCoverageRatio, cropRiskRatio, maxGapMs },
+    viewCheck, countEligible, completeRepCount, partialRepCount: reps.filter(rep => rep.status === "partial").length,
+    reps, summaryMetrics, assessmentStatus: assessment.status,
+    observations: assessment.observations.map(({ id, title, severity, evidence, recurrence, jumpTarget }) => ({
+      id, title, severity, evidence, recurrence: recurrence ?? [], jumpTarget: jumpTarget ?? null,
+    })),
+  };
+}
+
+export const missingPairReasons = [
+  "browser_not_attempted", "browser_failed", "browser_snapshot_missing", "pose_path_missing",
+  "pose_missing", "pose_unreadable", "pose_changed", "pose_invalid", "version_mismatch",
+] as const;
+export type MissingPairReason = typeof missingPairReasons[number];
+
+function differences(browser: unknown, replay: unknown, path: string): string[] {
+  if (browser === replay) return [];
+  if (Array.isArray(browser) && Array.isArray(replay)) {
+    if (browser.length !== replay.length) return [path];
+    return replay.flatMap((value, index) => differences(browser[index], value, `${path}[${index}]`));
+  }
+  if (isRecord(browser) && isRecord(replay)) {
+    const keys = Object.keys(replay);
+    if (Object.keys(browser).length !== keys.length) return [path];
+    return keys.flatMap(key => differences(browser[key], replay[key], path ? `${path}.${key}` : key));
+  }
+  return [path || "snapshot"];
+}
+
+export function compareParity(browser: unknown, replay: ReturnType<typeof replayParityCase>) {
+  if (!isRecord(browser)) return { status: "missing" as const, reason: "browser_snapshot_missing" as const };
+  if (browser.configVersion !== replay.configVersion || browser.rulesVersion !== replay.rulesVersion) {
+    return { status: "missing" as const, reason: "version_mismatch" as const };
+  }
+  const fields = differences(browser, replay, "");
+  return fields.length ? { status: "different" as const, fields } : { status: "match" as const };
+}

@@ -142,3 +142,27 @@ Report all request cases, one primary case per unique clip, and secondary cross-
 - **Measurements.** Summarize manual 2D digitization error by metric, unit and view, with eligible frames, measured frames, and withheld or unmatched frames. Record systematic direction and absolute error where measurement polarity is defined. Use the timing subset to inspect whether wrong or weakly matched reps are hiding poor event coverage.
 
 Run `npm.cmd run benchmark -- --synthetic` to check deterministic fixtures without private files. It exits nonzero if any fixture assertion fails. A private offline run can write JSON and Markdown with `--report <stem>`. Keep those reports and all raw artifacts out of version control. Synthetic checks establish scorer behavior. The locked browser and replay evaluations measure performance against independent labels. [Threshold rationale](THRESHOLD_RATIONALE.md)
+
+## 6. Local batch tools
+
+Use a Git-ignored directory for footage, annotations, pose exports, seals, and reports. With `benchmarks/private` as the video root, keep the development and tuning manifest at its root and the held-out manifest under `held-out/`. Their pose paths are relative to their respective manifests.
+
+```powershell
+node scripts/init-manifest.mjs --target dev-tuning --out benchmarks/private/annotations.v1.json --preserve-existing
+node scripts/import-clips.mjs --batch 1 --from $kinemaSource --dest benchmarks/private --order $kinemaOrder
+node scripts/batch-extract.mjs --manifest benchmarks/private/annotations.v1.json --video-root benchmarks/private --out-log benchmarks/private/reports/browser.json --parity
+node scripts/parity.mjs --manifest benchmarks/private/annotations.v1.json --browser-log benchmarks/private/reports/browser.json
+```
+
+The filming order file lists one anonymized clip ID per line. It can cover a subset of the selected batch. Check the dry-run mapping before adding `--apply`. Filename order is numeric by default, so `IMG_9.MOV` sorts before `IMG_10.MOV`. Use `--sort mtime` for distinct modification times in filming order. Import copies clips to `dev/raw/`, `tuning/raw/`, or `held-out/raw/`.
+
+Build and start the local production server before extraction. Pass `--base-url` for a different loopback port and `--browser` to select Chrome or Edge. Use `--prefer-mp4` to check the split's `mp4/` directory before its `raw/` directory. Resume with `--skip-existing`, the same log, and the same input flags. A previous pose export without a browser snapshot remains an unpaired case. Secondary requests get their own exports beside the primary export. The reports include failed requests and distinguish missing pairs from measured disagreements.
+
+For held-out, scaffold with `--target held-out` and import with `--batch 2`. Use `--fallback-squat-only` on both commands only when the protocol's fallback applies. Resolve the blind labels before sealing. Keep the build and seal with the commit under evaluation.
+
+```powershell
+node scripts/lock-heldout.mjs --create --dir benchmarks/private/held-out --manifest benchmarks/private/held-out/annotations.v1.json --out benchmarks/private/held-out/inputs.sha256 --require-clean
+node scripts/lock-heldout.mjs --verify --dir benchmarks/private/held-out --file benchmarks/private/held-out/inputs.sha256 --require-clean
+```
+
+Use `--splits held-out --allow-held-out --verify-lock benchmarks/private/held-out/inputs.sha256` with the held-out manifest and a new browser log. Standalone held-out parity also requires `--video-root`, `--allow-held-out`, and `--verify-lock`. Put any held-out MP4 alternates in place before sealing. Replay checks the digest of each browser export against the attempt log.

@@ -308,3 +308,25 @@ The hand-calculated trace placed the left knee peak at 16.792% with the 5% cutof
 Chrome 159.0.8154.108 made 55 same-origin requests in each viewport on the final run. Both widths passed the sample playback, chart and evidence seek, keyboard intake, flagged screening, print rendering, native preview cancellation, intake clear, and History reload checks. Both recorded zero console or hydration errors, uncaught exceptions, CSP violations, failed requests, third-party requests, horizontal overflow, or symptom data leaks. Earlier smoke attempts exposed browser focus and selector issues in the harness. The final run used foreground pages, the sample's canonical URL after launch, and the screening radio's label.
 
 Verification used synthetic inputs. Real exports, report-file creation in the private directory, other Chromium builds, live inference, and threshold calibration were outside this run.
+
+## Offline tooling pass A
+
+The local tools scaffold annotations from the locked catalog, import a selected filming batch, and run production browser extraction. Import previews the copy map by default and accepts a filming order for part of a batch. Browser logs support resume and keep a checksum for each pose export. Parity replays those exports and reports matching, different, and missing pairs. Held-out extraction and replay require explicit opt-in and a verified seal. [Local batch commands](BENCHMARK_PROTOCOL.md#6-local-batch-tools)
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 329 passed and 0 failed across 27 files. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test -- src/lib/benchmark/tooling.test.ts` | Exit 0. 9 passed and 0 failed on the final targeted run. |
+| `npm.cmd run build` | Exit 0. All four app routes and the icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol matched 11/11 cases, counts matched 9/9, and all 21 event pairs matched exactly. |
+| `node scripts/tune.mjs --synthetic` | Exit 0. Reported 12 view and quality rows and 30/30 count and timing matches. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3129` | Production server ready. Ctrl+C shutdown exited 1. |
+| `node scripts/batch-extract-smoke.mjs --base-url http://127.0.0.1:3129` | Final exit 0. 1 browser case completed, 1 comparable pair matched, and 0 pairs were missing. Standalone parity and resume passed. |
+| `npm.cmd run browser:smoke -- --base-url http://127.0.0.1:3129` | Exit 0. 16 check groups passed and 0 failed across two viewports. |
+| `git diff --check` | Exit 0. |
+
+The batch smoke used Chrome 159 and a temporary MP4 generated with WebCodecs. It confirmed real inference, the exact browser snapshot, and the pose download. The first fixture attempts produced no MP4 bytes through MediaRecorder. The first WebCodecs run hit the CDP evaluation timeout while inference was busy. The final smoke used a seekable MP4 and continued polling within the extraction timeout.
+
+The pinned 8.3 app and pipeline, v1 schemas, and dependency lockfile had zero diff. Verification used temporary inputs and synthetic landmarks. Private recordings, MOV decode, held-out performance, and accuracy on human movement remain untested in this pass.
