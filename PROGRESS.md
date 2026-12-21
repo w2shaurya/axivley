@@ -93,7 +93,7 @@ Unit tests check the evidence, frame targets, capture gates, and terminology acr
 | `npm.cmd run typecheck` | Exit 0. |
 | `npm.cmd run test` | Exit 0. 169 passed and 0 failed across 15 files. |
 | `npm.cmd run build` | Exit 0. All four app routes prerendered. |
-| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Production server ready. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Production server ready. Stopped with Ctrl+C after browser checks, exit 1. |
 | `node "$env:TEMP/kinema-day5-check.mjs"` | Exit 0 on the final run. Desktop and mobile passed. |
 
 Chromium 159 checked the production build at 1440 × 960 and 375 × 812. Both viewports passed the view and filter controls, SVG pointer or touch selection, keyboard selection on the map and index, and the clinical callout check. On mobile, the details link moved focus to the inspector. The arm-raise link opened the exact Assess URL with Arm Raise — Side selected. Direct navigation selected Squat — Side, and a repeated view parameter opened Squat — Front.
@@ -227,3 +227,26 @@ The offline scorer reads existing `annotations.v1` cases and accepts optional re
 | `git diff --check` | Exit 0. |
 
 The hand-calculated fixture checked distinct clip and request denominators, a failed count, a missed and an extra rep, and a weak match with IoU `7/15`. The CLI smoke check used invented references and no pose files. Browser end-to-end evaluation, parity on real pose exports, held-out accuracy and threshold calibration remain untested in 8C.
+
+## Milestone 8E.1
+
+Assess now offers a short guided investigation after extraction. It can explain a capture issue, retain reliable timing when a metric is unavailable, or guide a review of knee offset or arm asymmetry. The knee path shows the standing reference and change from standing at the flagged rep, reuses the evidence frame for replay, and offers to compare a compatible local History summary. Front-arm differences stay withheld in the live review until the person confirms the movement plane and visibility. Editing those answers updates the comparison. The calculation and rule versions are both `8.3`.
+
+The symptom exit pauses movement prompts and recording suggestions. An optional region or note stays in memory for the current review. The symptom map link carries no answers. The pose export and History save continue to use the original results.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0, with zero warnings. |
+| `npm.cmd run typecheck` | Final exit 0. The first check found two type errors in the withheld-measurement labels. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test -- src/lib/investigation/session.test.ts src/components/assess/pose-workbench.test.tsx` | First targeted run, 13 passed and 1 failed. The test used a squat fixture that triggers a knee review. A no-review fixture corrected the expectation. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 291 passed and 0 failed across 21 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. 11 request cases from 7 unique clips, 9 exact count matches, and 21 matched reps with 0 ms event error and IoU 1. |
+| `npm.cmd run start -- -H 127.0.0.1 -p 3129` | Production server ready. |
+| `node --check (Join-Path $env:TEMP 'kinema-8e1-browser.mjs')` | Exit 0. |
+| `node (Join-Path $env:TEMP 'kinema-8e1-browser.mjs')` | Final exit 0. Both production viewports passed. |
+| `git diff --check` | Exit 0. |
+
+Chromium 159.0.8154.108 ran the production app at 375 × 812 and 1440 × 960 with a generated WebM. The harness supplied deterministic landmark samples at the inference boundary. Both viewports compared a saved squat, changed the setup answer, paused and sought to the 2,000 ms evidence frame, and used the keyboard to report discomfort. Both hid movement prompts and opened the symptom map without carrying the note or region. The mobile run recorded 35 same-origin HTTP requests and desktop recorded 34. Both recorded zero third-party requests, console or hydration warnings, errors, or horizontal overflow.
+
+The first browser harness compared the document width with the full viewport, including the scrollbar. A second attempt sent Enter before focus had settled. The final check used the document’s client width and waited for focus before keyboard navigation. Live MediaPipe inference on real footage remains untested for 8E.1.

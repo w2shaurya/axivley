@@ -64,7 +64,11 @@ function Recurrence({ rows }: { rows: readonly RepRecurrence[] }) {
   );
 }
 
-function ObservationCard({ observation, onJump }: { observation: AssessmentObservation; onJump: (timestampMs: number) => void }) {
+function ObservationCard({ observation, onJump, movementPaused }: {
+  observation: AssessmentObservation;
+  onJump: (timestampMs: number) => void;
+  movementPaused: boolean;
+}) {
   const { title, severity, detail, evidence, cue, jumpTarget, recurrence } = observation;
   return (
     <li className="grid min-w-0 gap-3 rounded-control border border-line p-3 sm:p-4">
@@ -79,7 +83,7 @@ function ObservationCard({ observation, onJump }: { observation: AssessmentObser
       <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
         {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} />)}
       </dl>
-      <p className="text-sm">{cue}</p>
+      {movementPaused ? null : <p className="text-sm">{cue}</p>}
       {jumpTarget ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button type="button" className={buttonClass} onClick={() => onJump(jumpTarget.timestampMs)}
@@ -93,9 +97,10 @@ function ObservationCard({ observation, onJump }: { observation: AssessmentObser
   );
 }
 
-export function AssessmentPanel({ assessment, onJump }: {
+export function AssessmentPanel({ assessment, onJump, movementPaused = false }: {
   assessment: MovementAssessmentResult;
   onJump: (timestampMs: number) => void;
+  movementPaused?: boolean;
 }) {
   const status = statusStyles[assessment.status];
   return (
@@ -105,11 +110,13 @@ export function AssessmentPanel({ assessment, onJump }: {
           <h2 id="assessment-title" className="text-lg font-semibold">Observations &amp; Cues</h2>
           <p role="status" className={`rounded-control border px-2 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</p>
         </div>
-        <p className="font-medium">{assessment.headline}</p>
-        <p className="text-sm text-muted">{assessment.summary}</p>
+        {movementPaused ? <p className="text-sm text-muted">Movement prompts are paused.</p> : <>
+          <p className="font-medium">{assessment.headline}</p>
+          <p className="text-sm text-muted">{assessment.summary}</p>
+        </>}
         <p className="text-xs text-muted">{assessment.scopeDisclaimer}</p>
       </header>
-      {assessment.captureGuidance.length ? (
+      {!movementPaused && assessment.captureGuidance.length ? (
         <div className="grid gap-1 border-l-2 border-caution bg-canvas px-3 py-2 text-sm">
           <h3 className="font-semibold">For your next recording</h3>
           <ul className="grid list-disc gap-1 pl-4 text-muted">
@@ -119,10 +126,11 @@ export function AssessmentPanel({ assessment, onJump }: {
       ) : null}
       {assessment.observations.length ? (
         <ul aria-label="Movement observations" className="grid gap-2">
-          {assessment.observations.map(observation => <ObservationCard key={observation.id} observation={observation} onJump={onJump} />)}
+          {assessment.observations.map(observation => <ObservationCard key={observation.id} observation={observation}
+            onJump={onJump} movementPaused={movementPaused} />)}
         </ul>
       ) : null}
-      {assessment.suppressedCategories.length ? (
+      {!movementPaused && assessment.suppressedCategories.length ? (
         <details className="border-t border-line pt-2">
           <summary className={disclosureClass}>Not evaluated in this view</summary>
           <dl className="mt-2 grid gap-2 text-sm">

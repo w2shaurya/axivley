@@ -8,6 +8,7 @@ The workbench in `/assess` decodes a local clip, extracts pose samples, and disp
 | `src/lib/pose` | Landmark extraction and pose-specific quality checks. |
 | `src/lib/biomechanics` | Pure TypeScript calculations over numeric inputs. |
 | `src/lib/assessment` | Deterministic rules over quality checks and movement measures. |
+| `src/lib/investigation` | Guided review decisions and evidence selected from a completed analysis. |
 | `src/lib/anatomy` | Readonly region content and measurement references for educational video review. |
 | `src/lib/history` | Summary serialization, browser storage, and pure session comparisons. |
 | `src/lib/benchmark` | Pose export, browser downloads, offline replay, and benchmark metrics. |
@@ -31,6 +32,14 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp and preserves missing samples. The chart uses separate axes for degrees, percentages, and changes from neutral in percentage points. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
 
 The Observations & Cues panel presents the assessment status, recording guidance, measured evidence, and withheld measurements. Its educational 2D scope note is visible in all three statuses. Version `8.3` reports per-rep eligibility, recurrence, and extreme sample times. Observation jumps use the existing millisecond seek control, which pauses the replay and updates the overlay and chart cursor. [Assessment rules](ASSESSMENT_RULES.md) describes the thresholds and evidence.
+
+## Guided investigation
+
+Each completed extraction starts an in-memory investigation keyed to the run. The initializer uses tracking quality, measurements, and review observations to select the first step. A knee-offset review also reads existing validated History records and keeps only compatible comparison values. The reducer checks the run, revision, step, and allowed answer before following a branch. A review has at most two consecutive movement prompts. Editing an earlier answer discards the answers that depended on it.
+
+Evidence buttons use the workbench’s existing seek handler. Pending or unconfirmed arm answers hide left-to-right comparisons in the live investigation, measurement summary, observation cards, and repetition breakdown. The original analysis and assessment still feed the History save and pose export.
+
+The symptom exit pauses the investigation and hides recording suggestions and movement cues in the standard review. Region selection shows existing educational guidance. The optional note stays in React state with the current review, and the link opens `/symptoms` without passing answers. Replacing or clearing the clip discards the investigation, as does restarting extraction.
 
 ## Local session history
 

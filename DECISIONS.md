@@ -89,6 +89,14 @@ Assign one primary request per recording in the analysis totals. Report all requ
 
 Keep `annotations.v1` readable for existing manifests. Record blinded eligibility and quality with optional labels, and represent known missing exports explicitly. Lock recording splits, labels and checksums before opening held-out predictions. Use raw-video browser runs to measure capture and extraction outcomes, and offline replay to measure the deterministic pipeline from landmarks. Pair the two using the same export and request. [Benchmark protocol](BENCHMARK_PROTOCOL.md)
 
+## Milestone 8E.1 guided investigation
+
+Use the current 8.3 outputs to choose a short review for the recording. For knee position, pair the projected offset and the change from standing at the same rep and timestamp. Use their difference to show the standing reference when both readings are available. Recurrence stays per knee. Compare a saved front squat when the measurement definitions match and the person confirms a similar setup.
+
+Before showing a flagged front-arm comparison in Assess, ask the person to confirm the movement plane and visibility. Keep the individual readings available. Editing the answers updates the live display. Save and export continue to use the source results.
+
+End every movement path with a summary or an optional setup action. The symptom exit pauses the investigation immediately. It reuses the reviewed region guidance and keeps optional details in the current review. The symptom map opens without carrying those details.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

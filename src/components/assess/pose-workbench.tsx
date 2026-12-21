@@ -1,17 +1,21 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type DragEvent } from "react";
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import { downloadPose } from "@/lib/benchmark/download-pose";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { loadSavedSessions } from "@/lib/history/storage";
+import { advanceInvestigation, armComparisonNotice, startInvestigation } from "@/lib/investigation/session";
+import type { InvestigationState } from "@/lib/investigation/types";
 import type { ExtractionProgress } from "@/lib/pose/extract-pose";
 import { evaluatePoseQuality, type PoseQualitySummary } from "@/lib/pose/quality";
 import { defaultProtocolKey, protocolFromQuery, protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
 import { AnalysisReview } from "./analysis-review";
-import { createReplayClock } from "./replay-clock";
+import { InvestigationPanel } from "./investigation-panel";
+import { createReplayClock, type ReplayClock } from "./replay-clock";
 import { SaveSession } from "./save-session";
 import { VideoReplay, type ReplayHandle } from "./video-replay";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
@@ -22,7 +26,7 @@ type Session =
   | { status: "ready"; selection: Selection }
   | { status: "extracting"; selection: Selection; progress: ExtractionProgress; started: number }
   | { status: "complete"; run: number; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string;
-    analysis: MovementAnalysisResult; assessment: MovementAssessmentResult }
+    analysis: MovementAnalysisResult; assessment: MovementAssessmentResult; investigation: InvestigationState }
   | { status: "failed"; selection: Selection; message: string };
 
 const percentage = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -94,6 +98,23 @@ export function LinkedPoseWorkbench() {
   return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} />;
 }
 
+function CompletedReview({ session, clock, onJump, onSetup }: {
+  session: Extract<Session, { status: "complete" }>;
+  clock: ReplayClock;
+  onJump: (timestampMs: number) => void;
+  onSetup: (target: "protocol" | "file") => void;
+}) {
+  const [investigation, dispatch] = useReducer(advanceInvestigation, session.investigation);
+  return <>
+    <InvestigationPanel state={investigation} dispatch={dispatch} onJump={onJump} onSetup={onSetup} />
+    <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
+      durationMs={session.result.clip.durationS * 1000} onJump={onJump} comparisonNotice={armComparisonNotice(investigation)}
+      movementPaused={investigation.decision.status === "paused_for_symptoms"} />
+    <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment} />
+    <Diagnostics {...session} />
+  </>;
+}
+
 export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { initialProtocolKey?: ProtocolKey }) {
   const [session, setSession] = useState<Session>({ status: "empty" });
   const [protocolKey, setProtocolKey] = useState(initialProtocolKey);
@@ -103,8 +124,12 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
   const active = useRef<AbortController | null>(null);
   const runCount = useRef(0);
   const replay = useRef<ReplayHandle>(null);
+  const protocolPicker = useRef<HTMLSelectElement>(null);
+  const filePicker = useRef<HTMLInputElement>(null);
   const [clock] = useState(createReplayClock);
   const jumpToFrame = useCallback((timestampMs: number) => replay.current?.seekToMs(timestampMs), []);
+  const focusSetup = useCallback((target: "protocol" | "file") =>
+    (target === "protocol" ? protocolPicker : filePicker).current?.focus(), []);
 
   useEffect(() => () => {
     active.current?.abort();
@@ -171,7 +196,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
         const quality = evaluatePoseQuality(result);
         const analysis = analyzePoseExtraction(result, quality);
         const assessment = assessMovementAnalysis(analysis, quality);
-        setSession({ status: "complete", run, selection, result, quality, protocolLabel, analysis, assessment });
+        const history = assessment.observations.some(({ id, severity }) => id === "front_squat_knee_medial_offset" && severity === "review")
+          ? loadSavedSessions().sessions : [];
+        const investigation = startInvestigation(run, analysis, assessment, quality, history);
+        setSession({ status: "complete", run, selection, result, quality, protocolLabel, analysis, assessment, investigation });
       }
     } catch (error) {
       if (active.current === controller) {
@@ -222,13 +250,13 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
           <h2 id="clip-title" className="font-semibold">Local clip</h2>
           <label className="grid gap-2 text-sm">
             Movement and requested view
-            <select value={protocolKey} disabled={busy} onChange={(event) => setProtocolKey(event.currentTarget.value as ProtocolKey)} className="min-h-10 rounded-control border border-line bg-canvas px-2 focus-visible:outline-2 focus-visible:outline-accent">
+            <select ref={protocolPicker} value={protocolKey} disabled={busy} onChange={(event) => setProtocolKey(event.currentTarget.value as ProtocolKey)} className="min-h-10 rounded-control border border-line bg-canvas px-2 focus-visible:outline-2 focus-visible:outline-accent">
               {protocolKeys.map((key) => <option key={key} value={key}>{protocols[key].label}</option>)}
             </select>
           </label>
           <label className="grid gap-2 text-sm">
             Video file
-            <input type="file" accept={videoAccept} onChange={(event) => {
+            <input ref={filePicker} type="file" accept={videoAccept} onChange={(event) => {
               select(event.currentTarget.files);
               event.currentTarget.value = "";
             }} className="w-full min-w-0 text-sm text-muted focus-visible:outline-2 focus-visible:outline-accent file:mr-2 file:rounded-control file:border file:border-line file:bg-canvas file:px-2 file:py-2 file:text-ink" />
@@ -245,15 +273,8 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
             <button type="button" onClick={clear} disabled={session.status === "empty"} className={buttonClass}>Clear session</button>
           </div>
         </section>
-        {session.status === "complete" ? (
-          <>
-            <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
-              durationMs={session.result.clip.durationS * 1000} onJump={jumpToFrame} />
-            <SaveSession key={session.run} clip={session.result.clip} quality={session.quality}
-              analysis={session.analysis} assessment={session.assessment} />
-            <Diagnostics {...session} />
-          </>
-        ) : null}
+        {session.status === "complete" ? <CompletedReview key={session.run} session={session} clock={clock}
+          onJump={jumpToFrame} onSetup={focusSetup} /> : null}
       </div>
     </div>
   );

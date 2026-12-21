@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { buildPoseExport } from "@/lib/benchmark/exportPose";
+import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
 import { historyStorageKey, loadSavedSessions } from "@/lib/history/storage";
 import { protocolFromQuery } from "@/lib/pose/protocols";
@@ -8,8 +10,11 @@ import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
 import { PoseWorkbench } from "./pose-workbench";
 import type { ReplayHandle } from "./video-replay";
 
-const { extractPose, seekToMs } = vi.hoisted(() => ({ extractPose: vi.fn(), seekToMs: vi.fn() }));
+const { extractPose, seekToMs, downloadPose } = vi.hoisted(() => ({
+  extractPose: vi.fn(), seekToMs: vi.fn(), downloadPose: vi.fn(),
+}));
 vi.mock("@/lib/pose/extract-pose", () => ({ extractPose }));
+vi.mock("@/lib/benchmark/download-pose", () => ({ downloadPose }));
 vi.mock("./analysis-chart", () => ({ AnalysisChart: () => null }));
 vi.mock("./video-replay", () => ({
   VideoReplay: function VideoReplay({ ref }: { ref: Ref<ReplayHandle> }) {
@@ -21,6 +26,7 @@ vi.mock("./video-replay", () => ({
 afterEach(() => {
   extractPose.mockReset();
   seekToMs.mockClear();
+  downloadPose.mockClear();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -30,6 +36,106 @@ function selectClip(name = "first.mp4") {
     target: { files: [new File(["clip"], name, { type: "video/mp4" })] },
   });
 }
+
+function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front" | "raise-front" = "squat-front") {
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: (file: File) => `blob:${file.name}`,
+    revokeObjectURL: vi.fn(),
+  }));
+  extractPose.mockResolvedValue(input);
+  render(<PoseWorkbench initialProtocolKey={protocol} />);
+  selectClip();
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  return screen.findByRole("region", { name: "Guided investigation" });
+}
+
+it("renders knee evidence, seeks to its source frame, branches and clears the investigation on clip replacement", async () => {
+  const investigation = within(await setupInvestigation(wideStanceSquat(15)));
+  expect(investigation.getAllByText(/3 of 3 eligible reps/)).toHaveLength(2);
+  expect(investigation.getAllByText(/no measured inward increase/)).toHaveLength(6);
+  expect(investigation.getAllByText(/Standing reference 27.5%/)).toHaveLength(6);
+  const evidence = investigation.getByRole("button", { name: /^Replay Rep 1, right knee offset/ });
+  fireEvent.click(evidence);
+  const time = /at (\d+\.\d+)\s*s/.exec(evidence.textContent ?? "");
+  expect(time).not.toBeNull();
+  expect(seekToMs).toHaveBeenCalledWith(Number(time?.[1]) * 1000);
+  fireEvent.click(investigation.getByRole("button", { name: "Compare with a similar setup" }));
+  expect(document.activeElement).toBe(investigation.getByRole("heading", { name: "Optional matched re-check" }));
+  fireEvent.click(investigation.getByRole("button", { name: /Change answer/ }));
+  fireEvent.click(investigation.getByRole("button", { name: "My stance or setup changed" }));
+  expect(investigation.getByRole("heading", { name: "Starting setup changed" })).toBeTruthy();
+
+  selectClip("replacement.mp4");
+  expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  const replacement = within(await screen.findByRole("region", { name: "Guided investigation" }));
+  expect(replacement.getByRole("button", { name: "Compare with a similar setup" })).toBeTruthy();
+  expect(replacement.queryByRole("button", { name: /Change answer/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
+});
+
+it("withholds and restores front-arm comparison throughout live review while preserving individual readings", async () => {
+  const panel = within(await setupInvestigation(fixture("arm-raise", "front"), "raise-front"));
+  const standard = () => within(screen.getByRole("region", { name: "Movement analysis" }));
+  expect(standard().getByText("Left arm elevation from vertical")).toBeTruthy();
+  expect(standard().queryByText("Peak elevation difference")).toBeNull();
+  fireEvent.click(panel.getByRole("button", { name: "Yes, out to the sides" }));
+  fireEvent.click(panel.getByRole("button", { name: "Skip" }));
+  expect(screen.getAllByText(/comparison is withheld because visibility was unconfirmed or skipped/)).toHaveLength(2);
+  expect(screen.queryByRole("heading", { name: "Left arm reached higher" })).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Repetition breakdown" })).queryByText("Peak timing offset")).toBeNull();
+  fireEvent.click(panel.getByRole("button", { name: /Change answer · Visibility/ }));
+  fireEvent.click(panel.getByRole("button", { name: "Yes, both stayed visible" }));
+  expect(panel.getByRole("heading", { name: "Compare the recorded arm peaks" })).toBeTruthy();
+  expect(standard().getByText("Peak elevation difference")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Left arm reached higher" })).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: /Replay Rep 1, left arm peak/ }));
+  expect(seekToMs).toHaveBeenCalledWith(2200);
+  fireEvent.click(panel.getByRole("button", { name: /Change answer · Movement plane/ }));
+  expect(standard().queryByText("Peak elevation difference")).toBeNull();
+  expect(panel.queryByRole("button", { name: /Change answer · Visibility/ })).toBeNull();
+});
+
+it("pauses movement, focuses the symptom step, clears optional details and keeps saves, URLs and pose exports clean", async () => {
+  const input = fixture("arm-raise", "front");
+  const panel = within(await setupInvestigation(input, "raise-front"));
+  const exit = panel.getByRole("button", { name: "I felt pain or discomfort" });
+  exit.focus();
+  expect(document.activeElement).toBe(exit);
+  fireEvent.click(exit);
+  expect(document.activeElement).toBe(panel.getByRole("heading", { name: "Movement review paused" }));
+  expect(panel.queryByRole("button", { name: "Yes, out to the sides" })).toBeNull();
+  expect(panel.queryByRole("button", { name: "Choose another recording" })).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Observations & Cues" })).getByText("Movement prompts are paused.")).toBeTruthy();
+  expect(screen.queryByText(/Raise and lower at an even pace/)).toBeNull();
+  const note = panel.getByLabelText<HTMLTextAreaElement>("Discomfort note (optional)");
+  const region = panel.getByLabelText<HTMLSelectElement>("Body region (optional)");
+  const handoff = panel.getByRole("link", { name: "Open symptom map" });
+  fireEvent.change(region, { target: { value: "anterior-knee" } });
+  fireEvent.change(note, { target: { value: "private discomfort fixture" } });
+  expect(panel.getByText(/knee locks/)).toBeTruthy();
+  expect(handoff.getAttribute("href")).toBe("/symptoms");
+  fireEvent.click(screen.getByRole("button", { name: "Export Timestamped JSON" }));
+  const [recorded, quality] = downloadPose.mock.calls[0] as Parameters<typeof buildPoseExport>;
+  expect(recorded).toBe(input);
+  expect(JSON.stringify(buildPoseExport(recorded, quality))).not.toMatch(/private discomfort fixture|anterior-knee/);
+  fireEvent.click(screen.getByRole("button", { name: "Save to History" }));
+  await screen.findByText("Session saved in this browser.");
+  const saved = loadSavedSessions().sessions[0];
+  expect(saved.summaryMetrics.some(({ id }) => id === "peakDifference")).toBe(true);
+  expect(saved.observations.some(({ id }) => id === "front_arm_raise_peak_elevation_difference")).toBe(true);
+  expect(JSON.stringify(saved)).not.toMatch(/private discomfort fixture|anterior-knee/);
+  fireEvent.click(panel.getByRole("button", { name: "Clear details" }));
+  expect(note.value).toBe("");
+  expect(region.value).toBe("");
+  fireEvent.change(note, { target: { value: "skip this" } });
+  fireEvent.click(panel.getByRole("button", { name: "Skip details" }));
+  expect(note.value).toBe("");
+  expect(document.activeElement).toBe(handoff);
+  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  expect(await screen.findByRole("heading", { name: "Did you raise both arms out to the sides?" })).toBeTruthy();
+});
 
 it("uses the locked protocol and discards analysis on restart, cancel, replacement and clear", async () => {
   const revokeObjectURL = vi.fn();
