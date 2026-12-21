@@ -72,3 +72,5 @@ The home page presents the measurements available in each view, recording guidan
 ## Offline benchmark
 
 `npm run benchmark` reads a local `annotations.v1` manifest or runs committed synthetic cases. The Node entry point validates pose exports and calls the same quality, biomechanics, and assessment code as the browser. Optional reference counts and events drive the accuracy metrics. The benchmark uses no decoder or model runtime. Reports use anonymized clip IDs, and the private input and report directory is ignored by Git. [Validation](VALIDATION.md) describes the inputs and metrics.
+
+`scripts/tune.mjs` replays synthetic cases or explicitly labeled development and tuning exports. Its pure benchmark helper varies the minimum hip drop for the eligible squat phase and checks rep times against the 12% baseline. The shipped configuration and rules stay pinned to 8.3. A held-out or untagged case stops validation before any pose export opens. [Validation](VALIDATION.md#8d-prep-tuning-and-browser-checks) records the commands and report units.

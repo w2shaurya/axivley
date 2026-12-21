@@ -49,19 +49,21 @@ Version `4.1` keeps coaching rules separate from projected measurements. Observa
 
 All three assessment states identify the feedback as educational and state the medical scope explicitly. The language test requires the exact wording in the scope field and applies the blocked language checks to the rest of the generated assessment.
 
-Keep the Day 3 front squat medial-offset window across the full rep. During Day 8 calibration compare wide-stance standing transitions at the boundaries with the movement phases to see which frames should drive review. [Assessment rules](ASSESSMENT_RULES.md) records the calculation and threshold.
+Day 4 kept the Day 3 front squat medial-offset window across the full rep. Day 8 superseded this decision after comparing the wide-stance standing transitions with the eligible squat phase. [Day 8 view adaptation and knee-offset calibration](#day-8-view-adaptation-and-knee-offset-calibration)
 
 ## Day 6 local summaries
 
 Use the versioned `kinema.history.v1` localStorage key for opt-in summaries. The workbench writes only when the user clicks Save to History. Keep frame data in the live workbench and its separate pose export. History exports and deletes the saved summaries through the same storage module.
 
-Match comparisons on movement, requested view, metric ID, unit, and measurement convention. Report side and version changes alongside the readings. A projected angle or offset can differ because the capture conditions changed, so display numeric differences in their original units and keep observation labels separate.
+Day 6 matched comparisons on movement, requested view, metric ID, unit, and measurement convention. Day 8 superseded requested-view grouping for adapted summaries, which now use the analyzed protocol. Report side and version changes alongside the readings. A projected angle or offset can differ because the capture conditions changed, so display numeric differences in their original units and keep observation labels separate. [Day 8 view adaptation and knee-offset calibration](#day-8-view-adaptation-and-knee-offset-calibration)
 
 ## Day 8 view adaptation and knee-offset calibration
 
 Use a confirmed front or side view for both biomechanics and assessment. Require agreement on the two torso ratios in at least 75% of usable torso samples as well as the median and coverage checks. The selector remains the source of the movement. An uncertain view can support squat timing when the counting trace is reliable. Save adapted summaries under the analyzed protocol so History groups matching views.
 
-Measure front squat knee-offset peaks at or above 12% filtered hip drop. This matches the existing squat-entry threshold and keeps the standing transition out of knee review. The review threshold stays at 10% of baseline pelvic width. The full knee traces remain available. Configuration and rules both use version `8.1`. The knee summary convention identifies the new measurement window so History can distinguish it from older summaries.
+Day 8 applied confirmed-view adaptation to both squats and arm raises. 8B.3 superseded automatic arm-raise adaptation when the detected view differs from the intended task. [Milestone 8B.3 arm raises and review evidence](#milestone-8b3-arm-raises-and-review-evidence)
+
+Measure front squat knee-offset peaks in the eligible squat phase, at or above 12% filtered hip drop. This matches the existing squat-entry threshold and keeps the standing transition out of knee review. The review threshold stays at 10% of baseline pelvic width. The full knee traces remain available. Configuration and rules both use version `8.1`. The knee summary convention identifies the new measurement window so History can distinguish it from older summaries.
 
 Run benchmarks offline from `kinema.pose.v1` exports. Keep manual references separate from predictions, and use the synthetic suite to check reproducibility without private data. The two development clips support the phase-window check. Count and timing accuracy await manual reference events. [Validation](VALIDATION.md) records the checks and remaining work.
 
@@ -71,7 +73,7 @@ Use the neutral hip order to fix medial knee direction for the whole clip. It st
 
 Keep hip position relative to the ankle midpoint and show neutral hip alignment alongside it. Knee and hip changes use the median of observed neutral offsets and are reported in percentage points. For hip excursion, take each rep’s largest-magnitude change with its sign, then take the median across reliable complete reps. The hip review card describes the alignment at the selected frame. The version 8.1 hip offset retains its History definition.
 
-Use only the depth range for review. For the same finite set of depths, population standard deviation is at most half the range, so the old 4 pp standard deviation trigger was already covered by the range above 8 pp. Keep both descriptive statistics and the two-rep gate. Measurement configuration and assessment rules both use `8.2`.
+8B.2 superseded the `SD > 4 pp` trigger for side-squat depth review. For the same finite set of depths, population standard deviation is at most half the range, so the range trigger above 8 pp already covered it. Keep both descriptive statistics and the two-rep gate. Measurement configuration and assessment rules both use `8.2`.
 
 ## Milestone 8B.3 arm raises and review evidence
 

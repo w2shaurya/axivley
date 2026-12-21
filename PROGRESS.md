@@ -279,3 +279,32 @@ Chromium’s print renderer produced a two-page movement report and a one-page s
 The mobile run recorded 35 same-origin HTTP requests, and desktop recorded 45. Each local run made five same-origin requests for the app chunks, model, and WASM runtime. The two blob media reads per viewport are separate from the HTTP counts. Neither viewport recorded a third-party request, hydration warning, page error, request failure, horizontal overflow, or symptom data in its URL or browser storage. The sample and symptom flows emitted zero console warnings. The pinned MediaPipe runtime emitted one OpenGL warning per viewport during local analysis.
 
 An earlier suite passed 312 tests and failed three assertions in the new sample checks. A run concurrent with the build passed 312 tests and timed out three. The final suite passed with the build idle. The browser harness needed to read the plot cursor separately from the keyboard control for choosing a chart sample. The native dialog probe also needed to wait for the intake to hydrate.
+
+## Milestone 8D-Prep
+
+`node scripts/tune.mjs --synthetic` runs the knee phase sensitivity comparison with generated landmarks. For local analysis, `node scripts/tune.mjs --manifest $kinemaTuningManifest --splits development,tuning --report knee-window` reads an explicitly labeled development and tuning manifest and writes a report pair under `benchmarks/private/reports/`. Set `$kinemaTuningManifest` to the local annotations file. The comparison changes one in-memory cutoff at a time and compares each case with the shipped 12% baseline.
+
+Run `npm.cmd run build` and `npm.cmd run start -- --hostname 127.0.0.1 --port 3000` in one terminal, then run `npm.cmd run browser:smoke` in another. The script uses installed Chromium, with an optional `--browser` executable override. The [validation guide](VALIDATION.md#8d-prep-tuning-and-browser-checks) lists the report units and browser invocation.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0 with zero warnings. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test -- src/lib/benchmark/tune.test.ts` | Exit 0. 5 passed and 0 failed. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 320 passed and 0 failed across 26 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol each matched 11/11 requests. The 9 scored counts matched and all 21 paired reps had exact event timing and IoU 1. |
+| `node scripts/tune.mjs --synthetic` | Exit 0. 12 view and quality rows and 30/30 exact count and timing comparisons across five swept requests and six cutoffs. Four primary recordings contributed to the pooled sweep. |
+| `node scripts/tune.mjs --manifest $kinemaFixtureManifest --splits tuning` | Four generated manifest probes passed. The tuning-only selection exited 0. Both held-out spellings and an untagged case each exited 1. |
+| `node scripts/tune.mjs --manifest unused.json --splits held_out` | Expected exit 1 before opening a manifest. The same refusal applied to `--splits development,held-out` and `--splits held_out --splits development`. |
+| `node --check scripts/tune.mjs` and `node --check scripts/browser-smoke.mjs` | Both exited 0. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3000` | Production server ready. Ctrl+C shutdown exited 1. |
+| `npm.cmd run browser:smoke` | Final exit 0. Eight check groups passed per viewport, with zero failures. |
+| `git diff --check` | Exit 0. |
+| `git diff --exit-code -- src/app src/components src/lib/biomechanics src/lib/assessment src/lib/pose src/lib/history src/lib/benchmark package-lock.json` | Exit 0 for all tracked pipeline, UI, and lockfile files. |
+
+The hand-calculated trace placed the left knee peak at 16.792% with the 5% cutoff and 9.967% at 12%. The right peak stayed at 15.000% at every cutoff. The left knee crossed the positional review band at 5%, 8%, and 10%. Each cutoff kept the same complete rep and event times.
+
+Chrome 159.0.8154.108 made 55 same-origin requests in each viewport on the final run. Both widths passed the sample playback, chart and evidence seek, keyboard intake, flagged screening, print rendering, native preview cancellation, intake clear, and History reload checks. Both recorded zero console or hydration errors, uncaught exceptions, CSP violations, failed requests, third-party requests, horizontal overflow, or symptom data leaks. Earlier smoke attempts exposed browser focus and selector issues in the harness. The final run used foreground pages, the sample's canonical URL after launch, and the screening radio's label.
+
+Verification used synthetic inputs. Real exports, report-file creation in the private directory, other Chromium builds, live inference, and threshold calibration were outside this run.

@@ -62,3 +62,32 @@ Chromium displayed the adaptation notice, preserved Squat — Front in the selec
 In a wide stance, the knees can sit inward of the ankles while standing. The old full-rep peak and chart highlights could pick up those frames. Day 8 keeps the full traces in percent of baseline pelvic width and limits knee review to samples where filtered hip drop is at least 12% of standing hip-to-ankle span. This reuses the squat-entry cutoff. The strict inward review threshold remains above 10% of baseline pelvic width. A 75% torso agreement gate requires the frame-level evidence to support the confirmed view. The direct and adapted runs check that view-specific measurements use the confirmed view. Both version strings changed because the measurement window and assessment behavior changed.
 
 A single camera records a 2D projection. Camera tilt, perspective, movement out of plane, clothing, and occlusion can alter apparent angles and offsets. Landmark visibility estimates which side is usable. Hip drop is a phase reference and does not measure applied load. The real clips support this development check. Held-out validation, manual event agreement, real arm raises, and checks across people, stances, camera placements, and quality conditions remain open.
+
+## 8D-Prep tuning and browser checks
+
+Run the tuning comparison with the included fixtures or pass a local `annotations.v1` manifest containing only `development` and `tuning` cases.
+
+```powershell
+node scripts/tune.mjs --synthetic
+$kinemaTuningManifest = 'benchmarks/private/tuning-annotations.v1.json'
+node scripts/tune.mjs --manifest $kinemaTuningManifest --splits development,tuning --report knee-window
+```
+
+Both splits are selected by default. Each case needs an explicit split. A manifest that contains an untagged or held-out case is rejected before any pose export opens. Without `--report`, stdout contains Markdown followed by a fenced JSON block. With a new report stem, the script writes `.md` and `.json` files under `benchmarks/private/reports/`.
+
+The report checks rep count and exact event timing at 5, 8, 10, 12, 15, and 20% minimum hip drop against 12%. The per-leg numerator counts complete reps with a reliable positional peak. Positional peaks are in percent of neutral pelvic width. `ΔK` is the change from the standing reference, in percentage points at the same peak frame. The per-request table includes view and tracking results. The aggregate pools eligible rep measurements from primary requests, so an additional view request does not duplicate a recording. These comparisons describe sensitivity to the eligible squat phase. The shipped 8.3 settings and strict `>10%` positional rule remain in use.
+
+Build and start the production app in one PowerShell window. Run the smoke check in a second window, then stop the server with Ctrl+C.
+
+```powershell
+npm.cmd run build
+npm.cmd run start -- --hostname 127.0.0.1 --port 3000
+```
+
+```powershell
+npm.cmd run browser:smoke
+```
+
+The smoke check uses an installed Chromium browser and a temporary profile. It opens and cancels native print preview, so run it in a desktop session. To use a different executable or loopback port, pass `npm.cmd run browser:smoke -- --browser <executable> --base-url http://127.0.0.1:3000`.
+
+It exercises the synthetic Assess sample, evidence seek and chart cursor, keyboard symptom intake with an invented note, print layout and note consent, and History after reload at 375 × 812 and 1440 × 960. It checks for horizontal overflow, console and hydration errors, third-party requests, and symptom data in URLs, requests, or browser storage. [Progress](PROGRESS.md#milestone-8d-prep) records the observed results.
