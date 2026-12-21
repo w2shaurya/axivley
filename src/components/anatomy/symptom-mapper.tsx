@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
 import { anatomyRegions, anatomyScope, type AnatomyMovement, type AnatomyRegion, type AnatomyView, type RegionId } from "@/lib/anatomy/regions";
 import { protocolHref, protocols } from "@/lib/pose/protocols";
+import { updateIntake } from "@/lib/symptoms/intake";
+import { SymptomIntake } from "@/components/symptoms/symptom-intake";
 import { BodyMap } from "./body-map";
 
 type MovementFilter = "all" | AnatomyMovement;
@@ -76,18 +78,36 @@ export function SymptomMapper() {
   const [view, setView] = useState<AnatomyView>("front");
   const [filter, setFilter] = useState<MovementFilter>("all");
   const [selectedId, setSelectedId] = useState<RegionId | undefined>("anterior-knee");
+  const [intake, dispatch] = useReducer(updateIntake, { status: "idle" });
+  const intakeHeading = useRef<HTMLHeadingElement>(null);
   const regions = visibleRegions(view, filter);
-  const selected = regions.find(({ id }) => id === selectedId);
+  const selected = anatomyRegions.find(({ id }) => id === selectedId);
+
+  useLayoutEffect(() => {
+    const clearDraft = () => dispatch({ type: "clear" });
+    window.addEventListener("pagehide", clearDraft);
+    return () => {
+      window.removeEventListener("pagehide", clearDraft);
+      clearDraft();
+    };
+  }, []);
 
   function changeScope(nextView: AnatomyView, nextFilter: MovementFilter) {
     const nextRegions = visibleRegions(nextView, nextFilter);
     setView(nextView);
     setFilter(nextFilter);
-    if (!nextRegions.some(({ id }) => id === selectedId)) setSelectedId(nextRegions[0]?.id);
+    if (intake.status === "idle" && !nextRegions.some(({ id }) => id === selectedId)) setSelectedId(nextRegions[0]?.id);
+  }
+
+  function selectRegion(id: RegionId) {
+    setSelectedId(id);
+    if (intake.status === "idle" || intake.region.id === id) return;
+    const region = anatomyRegions.find(region => region.id === id);
+    if (region) dispatch({ type: "start", region });
   }
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+    <div data-private-screen className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
       <section aria-labelledby="choose-region" className="min-w-0 rounded-panel border border-line bg-panel p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-2">
           <h2 id="choose-region" className="font-semibold">Choose a region</h2>
@@ -110,20 +130,26 @@ export function SymptomMapper() {
           </div>
         </fieldset>
         <div className="mt-4 rounded-control border border-line bg-canvas py-2">
-          <BodyMap view={view} regions={regions} selectedId={selectedId} onSelect={setSelectedId} />
+          <BodyMap view={view} regions={regions} selectedId={selectedId} onSelect={selectRegion} />
         </div>
         <div role="group" aria-labelledby="region-index" className="mt-4">
           <h3 id="region-index" className="text-sm font-semibold">Regions by name</h3>
           <ul className="mt-2 grid grid-cols-2 gap-2">
             {regions.map(({ id, name }) => (
               <li key={id} className="min-w-0">
-                <button type="button" className={`${buttonStyle} h-full w-full text-left`} aria-pressed={selectedId === id} onClick={() => setSelectedId(id)}>{name}</button>
+                <button type="button" className={`${buttonStyle} h-full w-full text-left`} aria-pressed={selectedId === id} onClick={() => selectRegion(id)}>{name}</button>
               </li>
             ))}
           </ul>
         </div>
+        <button type="button" className={`mt-3 lg:hidden ${buttonStyle}`} onClick={() => intakeHeading.current?.focus()}>
+          Go to symptom intake
+        </button>
       </section>
-      <RegionInspector region={selected} filter={filter} />
+      <div className="grid min-w-0 gap-5">
+        <SymptomIntake state={intake} region={selected} dispatch={dispatch} heading={intakeHeading} />
+        <RegionInspector region={selected} filter={filter} />
+      </div>
     </div>
   );
 }

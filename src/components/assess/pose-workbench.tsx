@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useReducer, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type DragEvent } from "react";
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import { downloadPose } from "@/lib/benchmark/download-pose";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
@@ -9,24 +9,33 @@ import { loadSavedSessions } from "@/lib/history/storage";
 import { advanceInvestigation, armComparisonNotice, startInvestigation } from "@/lib/investigation/session";
 import type { InvestigationState } from "@/lib/investigation/types";
 import type { ExtractionProgress } from "@/lib/pose/extract-pose";
-import { evaluatePoseQuality, type PoseQualitySummary } from "@/lib/pose/quality";
+import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { defaultProtocolKey, protocolFromQuery, protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { PoseExtractionResult } from "@/lib/pose/types";
+import { hasSampleSelector, syntheticSampleLabel } from "@/lib/sample/source";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
+import { MovementReport } from "@/components/report/movement-report";
+import { PrintControls } from "@/components/report/print-controls";
 import { AnalysisReview } from "./analysis-review";
 import { InvestigationPanel } from "./investigation-panel";
 import { createReplayClock, type ReplayClock } from "./replay-clock";
+import { SampleReplay } from "./sample-replay";
 import { SaveSession } from "./save-session";
 import { VideoReplay, type ReplayHandle } from "./video-replay";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 
 type Selection = { fileName: string; url: string };
+type Complete = { status: "complete"; run: number; result: PoseExtractionResult; quality: PoseQualitySummary;
+  analysis: MovementAnalysisResult; assessment: MovementAssessmentResult; investigation: InvestigationState } & (
+  | { source: "local"; selection: Selection; protocolLabel: string }
+  | { source: "sample" }
+);
 type Session =
   | { status: "empty" }
+  | { status: "loading-sample" }
   | { status: "ready"; selection: Selection }
   | { status: "extracting"; selection: Selection; progress: ExtractionProgress; started: number }
-  | { status: "complete"; run: number; selection: Selection; result: PoseExtractionResult; quality: PoseQualitySummary; protocolLabel: string;
-    analysis: MovementAnalysisResult; assessment: MovementAssessmentResult; investigation: InvestigationState }
+  | Complete
   | { status: "failed"; selection: Selection; message: string };
 
 const percentage = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -52,7 +61,7 @@ function ExtractionStatus({ progress, started }: { progress: ExtractionProgress;
   );
 }
 
-function Diagnostics({ result, quality, protocolLabel }: Extract<Session, { status: "complete" }>) {
+function Diagnostics({ result, quality, protocolLabel }: Extract<Complete, { source: "local" }>) {
   const { clip, model } = result;
   const tone = quality.qualityStatus === "usable" ? "text-accent" : quality.qualityStatus === "caution" ? "text-caution" : "text-stop";
   const metrics = [
@@ -95,27 +104,36 @@ function Diagnostics({ result, quality, protocolLabel }: Extract<Session, { stat
 
 export function LinkedPoseWorkbench() {
   const searchParams = useSearchParams();
-  return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} />;
+  return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} launchSample={hasSampleSelector(searchParams)} />;
 }
 
 function CompletedReview({ session, clock, onJump, onSetup }: {
-  session: Extract<Session, { status: "complete" }>;
+  session: Complete;
   clock: ReplayClock;
   onJump: (timestampMs: number) => void;
   onSetup: (target: "protocol" | "file") => void;
 }) {
   const [investigation, dispatch] = useReducer(advanceInvestigation, session.investigation);
+  const pauseNote = investigation.decision.status === "paused_for_symptoms" ? investigation.decision.note : "";
   return <>
-    <InvestigationPanel state={investigation} dispatch={dispatch} onJump={onJump} onSetup={onSetup} />
+    <InvestigationPanel state={investigation} dispatch={dispatch} onJump={onJump} onSetup={onSetup} source={session.source} />
+    <section aria-label="Printable report" className="rounded-panel border border-line bg-panel p-4 sm:p-5">
+      <PrintControls key={pauseNote} label="Print movement report" noteAvailable={Boolean(pauseNote.trim())}
+        document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
+    </section>
     <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
       durationMs={session.result.clip.durationS * 1000} onJump={onJump} comparisonNotice={armComparisonNotice(investigation)}
-      movementPaused={investigation.decision.status === "paused_for_symptoms"} />
-    <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment} />
-    <Diagnostics {...session} />
+      movementPaused={investigation.decision.status === "paused_for_symptoms"} source={session.source} />
+    {session.source === "local" && <>
+      <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment} />
+      <Diagnostics {...session} />
+    </>}
   </>;
 }
 
-export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { initialProtocolKey?: ProtocolKey }) {
+export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchSample = false }: {
+  initialProtocolKey?: ProtocolKey; launchSample?: boolean;
+}) {
   const [session, setSession] = useState<Session>({ status: "empty" });
   const [protocolKey, setProtocolKey] = useState(initialProtocolKey);
   const [fileError, setFileError] = useState("");
@@ -131,13 +149,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
   const focusSetup = useCallback((target: "protocol" | "file") =>
     (target === "protocol" ? protocolPicker : filePicker).current?.focus(), []);
 
-  useEffect(() => () => {
-    active.current?.abort();
-    active.current = null;
-    if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
-  }, []);
-
-  function clear() {
+  const clear = useCallback(() => {
     active.current?.abort();
     active.current = null;
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
@@ -146,7 +158,48 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
     setFileError("");
     setNotice("");
     setSession({ status: "empty" });
-  }
+  }, [clock]);
+
+  useLayoutEffect(() => {
+    window.addEventListener("pagehide", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+      clear();
+    };
+  }, [clear]);
+
+  const loadSample = useCallback(async () => {
+    clear();
+    const controller = new AbortController();
+    const run = ++runCount.current;
+    active.current = controller;
+    setSession({ status: "loading-sample" });
+    try {
+      const { loadSampleSession } = await import("@/lib/sample/session");
+      if (active.current === controller) {
+        setSession({ status: "complete", source: "sample", run, ...loadSampleSession(run) });
+      }
+    } catch {
+      if (active.current === controller) {
+        setSession({ status: "empty" });
+        setFileError("The sample could not load. Try opening it again.");
+      }
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }, [clear]);
+
+  useEffect(() => {
+    if (!launchSample) return;
+    const frame = requestAnimationFrame(() => {
+      const url = new URL(window.location.href);
+      if (!hasSampleSelector(url.searchParams)) return;
+      url.searchParams.delete("sample");
+      window.history.replaceState(null, "", url);
+      void loadSample();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [launchSample, loadSample]);
 
   function select(files: FileList | null) {
     if (!files?.length) return;
@@ -172,7 +225,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
   }
 
   async function extract() {
-    if (session.status === "empty" || active.current) return;
+    if (!("selection" in session) || active.current) return;
     const { selection } = session;
     const controller = new AbortController();
     const run = ++runCount.current;
@@ -182,9 +235,8 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
     setNotice("");
     setSession({ status: "extracting", selection, started, progress: { completed: 0, total: 0, elapsedMs: 0 } });
     try {
-      const [{ extractPose }, { analyzePoseExtraction }, { assessMovementAnalysis }] = await Promise.all([
-        import("@/lib/pose/extract-pose"), import("@/lib/biomechanics/analyze"),
-        import("@/lib/assessment/assess"),
+      const [{ extractPose }, { reviewExtraction }] = await Promise.all([
+        import("@/lib/pose/extract-pose"), import("@/lib/investigation/review-extraction"),
       ]);
       const result = await extractPose({
         ...selection, signal: controller.signal, protocol: { movement, requestedView },
@@ -193,13 +245,11 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
         },
       });
       if (active.current === controller) {
-        const quality = evaluatePoseQuality(result);
-        const analysis = analyzePoseExtraction(result, quality);
-        const assessment = assessMovementAnalysis(analysis, quality);
+        const { quality, analysis, assessment } = reviewExtraction(result);
         const history = assessment.observations.some(({ id, severity }) => id === "front_squat_knee_medial_offset" && severity === "review")
           ? loadSavedSessions().sessions : [];
         const investigation = startInvestigation(run, analysis, assessment, quality, history);
-        setSession({ status: "complete", run, selection, result, quality, protocolLabel, analysis, assessment, investigation });
+        setSession({ status: "complete", source: "local", run, selection, result, quality, protocolLabel, analysis, assessment, investigation });
       }
     } catch (error) {
       if (active.current === controller) {
@@ -222,10 +272,16 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
   }
 
   const busy = session.status === "extracting";
+  const showingSample = session.status === "complete" && session.source === "sample";
+  const localSelection = "selection" in session ? session.selection : null;
   return (
-    <div className={`grid items-start gap-5 ${session.status === "complete" ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.42fr)]"}`}>
+    <div data-private-screen className={`grid items-start gap-5 ${session.status === "complete" ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.42fr)]"}`}>
       <div className="grid min-w-0 gap-3 lg:sticky lg:top-4">
-        {session.status === "empty" ? (
+        {showingSample ? (
+          <SampleReplay key={session.run} ref={replay} clock={clock} result={session.result} />
+        ) : session.status === "loading-sample" ? (
+          <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the synthetic sample…</p>
+        ) : !localSelection ? (
           <section onDragOver={(event) => event.preventDefault()} onDrop={drop} className="grid min-h-64 place-items-center rounded-panel border border-dashed border-line bg-panel p-6 text-center">
             <div>
               <h2 className="text-xl font-semibold">No video selected</h2>
@@ -234,10 +290,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
           </section>
         ) : (
           <VideoReplay
-            key={session.selection.url}
+            key={localSelection.url}
             ref={replay}
             clock={clock}
-            url={session.selection.url}
+            url={localSelection.url}
             result={session.status === "complete"
               ? { frames: session.result.frames }
               : undefined}
@@ -261,7 +317,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
               event.currentTarget.value = "";
             }} className="w-full min-w-0 text-sm text-muted focus-visible:outline-2 focus-visible:outline-accent file:mr-2 file:rounded-control file:border file:border-line file:bg-canvas file:px-2 file:py-2 file:text-ink" />
           </label>
-          {session.status !== "empty" && <p className="break-all font-mono text-xs text-muted">{session.selection.fileName}</p>}
+          {localSelection && <p className="break-all font-mono text-xs text-muted">{localSelection.fileName}</p>}
           {fileError && <p role="alert" className="text-sm text-stop">{fileError}</p>}
           {session.status === "failed" && <p role="alert" className="text-sm text-stop">{session.message}</p>}
           <div aria-live="polite" className="empty:hidden text-sm text-muted">{notice}</div>
@@ -269,8 +325,13 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey }: { ini
           <div className="flex flex-wrap gap-2">
             {busy
               ? <button type="button" onClick={cancel} className={buttonClass}>Cancel</button>
-              : <button type="button" onClick={extract} disabled={session.status === "empty"} className={primaryButtonClass}>Extract pose</button>}
+              : <button type="button" onClick={extract} disabled={!localSelection} className={primaryButtonClass}>Extract pose</button>}
             <button type="button" onClick={clear} disabled={session.status === "empty"} className={buttonClass}>Clear session</button>
+          </div>
+          <div className="grid justify-items-start gap-2 border-t border-line pt-3">
+            {showingSample
+              ? <p className="text-sm text-muted">{syntheticSampleLabel} · This demo stays out of History.</p>
+              : <button type="button" onClick={loadSample} disabled={session.status === "loading-sample"} className={buttonClass}>Try sample session</button>}
           </div>
         </section>
         {session.status === "complete" ? <CompletedReview key={session.run} session={session} clock={clock}

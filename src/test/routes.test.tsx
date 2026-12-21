@@ -54,6 +54,7 @@ test("Home links directly to the workspaces and every recording protocol", () =>
   const main = within(screen.getByRole("main"));
   const links = [
     ["Assess movement", "/assess"],
+    ["Try sample session", "/assess?sample=front-squat"],
     ["Map symptoms", "/symptoms"],
     ["Review history", "/history"],
     ["Squat — Front", "/assess?movement=squat&view=front"],

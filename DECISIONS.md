@@ -97,6 +97,14 @@ Before showing a flagged front-arm comparison in Assess, ask the person to confi
 
 End every movement path with a summary or an optional setup action. The symptom exit pauses the investigation immediately. It reuses the reviewed region guidance and keeps optional details in the current review. The symptom map opens without carrying those details.
 
+## Milestone 8E.2a intake, reports, and sample
+
+Keep one symptom draft per visit to the map. Skip leaves the field blank. Stop opens the answers entered so far, and Clear intake deletes the draft immediately. Browsing the map keeps the current draft until the person selects a different region. Use the existing region guidance when someone answers Yes to a screening question. The optional note is for the person’s own record.
+
+Build the print document from the current state at the moment the person prints. Use the same arm-comparison filter as the workbench. Default both print actions to leaving notes out, with consent for one print at a time.
+
+Use one generated front squat with three repetitions for the public demo. Run its landmarks through the 8.3 review functions and use their timestamps for replay and print evidence. The demo uses neither personal History nor local video, and its results carry the synthetic sample label. Keep evaluation freeze decisions in 8E.2b.
+
 ## Day 5 movement context
 
 The region catalog pairs each video prompt with an existing assessment protocol and a measurement available in that camera view. The inspector describes projected movement and shows separate guidance on when to seek clinical evaluation. The anatomy selection stays in memory. Assessment links carry the movement and camera view.

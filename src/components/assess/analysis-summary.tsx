@@ -34,7 +34,7 @@ const summaryLabels: Record<string, string> = {
   trunkChange: "Median of each rep’s largest trunk change",
 };
 
-export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult }) {
+export function AnalysisSummary({ analysis, sourceLabel }: { analysis: MovementAnalysisResult; sourceLabel?: string }) {
   const status = assessmentStatus[analysis.assessmentStatus];
   const partialCount = analysis.reps.filter((rep) => rep.status === "partial").length;
   const { effectiveView, effectiveProtocol, status: viewStatus } = analysis.viewCheck;
@@ -68,6 +68,7 @@ export function AnalysisSummary({ analysis }: { analysis: MovementAnalysisResult
         </p>
       ) : null}
       <ul aria-label="Analysis details" className="flex flex-wrap gap-2 text-xs text-muted">
+        {sourceLabel && <li className="rounded-control border border-accent px-2 py-1 font-medium text-accent">{sourceLabel}</li>}
         {chips.map((chip) => <li key={chip} className="rounded-control border border-line bg-canvas px-2 py-1">{chip}</li>)}
       </ul>
       {limitations.size > 0 ? (

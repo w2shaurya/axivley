@@ -1,7 +1,7 @@
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseFrame } from "@/lib/pose/types";
 
-const connections = [
+export const poseConnections = [
   [7, 3], [3, 2], [2, 1], [1, 0], [0, 4], [4, 5], [5, 6], [6, 8], [9, 10],
   [11, 12], [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [17, 19],
   [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [18, 20],
@@ -58,7 +58,7 @@ export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoEle
       context.clip();
       context.lineWidth = 2;
       context.lineCap = "round";
-      for (const [from, to] of connections) {
+      for (const [from, to] of poseConnections) {
         const a = landmarks[from];
         const b = landmarks[to];
         context.strokeStyle = a.low || b.low ? ochre : white;

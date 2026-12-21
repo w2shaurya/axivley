@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProtocolMatrix } from "@/components/home/protocol-matrix";
+import { sampleHref } from "@/lib/sample/source";
 
 export const metadata: Metadata = {
   title: { absolute: "2D movement review | Kinema" },
@@ -36,6 +37,9 @@ export default function Home() {
             Assess movement
           </Link>
           <div className="flex flex-wrap gap-x-5">
+            <Link href={sampleHref} prefetch={false} className="inline-flex min-h-11 items-center rounded-control underline decoration-muted/55 underline-offset-4 hover:decoration-ink">
+              Try sample session
+            </Link>
             <Link href="/symptoms" prefetch={false} className="inline-flex min-h-11 items-center rounded-control underline decoration-muted/55 underline-offset-4 hover:decoration-ink">
               Map symptoms
             </Link>

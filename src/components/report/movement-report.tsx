@@ -1,0 +1,67 @@
+import { movementReport } from "./movement-report-model";
+import { printDate, type PrintRequest } from "./print-controls";
+import { ReportRows } from "./report-rows";
+
+export function MovementReport({ input, request }: { input: Parameters<typeof movementReport>[0]; request: PrintRequest }) {
+  const report = movementReport(input, request);
+  const { investigation } = report;
+  return (
+    <>
+      <header>
+        <h1>Kinema movement report</h1>
+        <p><strong>{report.sourceLabel}</strong></p>
+        <p>Generated {printDate(report.generatedAt)}</p>
+      </header>
+      <section className="report-section">
+        <h2>Recording and tracking</h2>
+        <ReportRows rows={report.session} />
+      </section>
+      <section className="report-section">
+        <h2>Movement measurements</h2>
+        {report.comparisonNotice && <p>{report.comparisonNotice}</p>}
+        {report.metrics.length ? <ReportRows rows={report.metrics.map(({ label, value, status, convention }) => ({
+          label, value: `${value}${status === "partial" ? " · Partial" : ""} · ${convention}`,
+        }))} /> : <p>No movement measurements are available for this view and tracking.</p>}
+        {report.reps.length > 0 && <table>
+          <caption className="text-left font-semibold">Repetition timing</caption>
+          <thead><tr>
+            <th scope="col">Rep</th><th scope="col">Status</th><th scope="col">Start</th>
+            <th scope="col">{report.turningPoint}</th><th scope="col">End</th><th scope="col">Duration</th>
+          </tr></thead>
+          <tbody>{report.reps.map(rep => <tr key={rep.repIndex}>
+            <th scope="row">{rep.repIndex}</th>
+            <td>{rep.status === "complete" ? "Complete" : "Partial"}</td>
+            <td>{rep.start}</td><td>{rep.turn}</td><td>{rep.end}</td><td>{rep.durationMs} ms</td>
+          </tr>)}</tbody>
+        </table>}
+      </section>
+      <section className="report-section">
+        <h2>Review findings</h2>
+        {!report.findings.length && <p>No review findings are shown for the available measurements.</p>}
+        {report.findings.map(finding => <section key={finding.id}>
+          <h3>{finding.title}</h3>
+          <p>{finding.detail}</p>
+          <ReportRows rows={finding.readings} />
+          {finding.recurrence.length > 0 && <ul>{finding.recurrence.map(text => <li key={text}>{text}</li>)}</ul>}
+          {finding.jump && <p>Evidence frame · {finding.jump}</p>}
+        </section>)}
+      </section>
+      <section className="report-section">
+        <h2>Guided investigation</h2>
+        {investigation.path && <p>{investigation.path}</p>}
+        {investigation.answers.length > 0 && <ReportRows rows={investigation.answers} />}
+        <h3>{investigation.title}</h3>
+        <p>{investigation.reason}</p>
+        {investigation.note && <ReportRows rows={[{ label: "Your note", value: investigation.note }]} />}
+      </section>
+      <section className="report-section">
+        <h2>Measurement limits</h2>
+        <ul>{report.limitations.map(text => <li key={text}>{text}</li>)}</ul>
+      </section>
+      {report.captureGuidance.length > 0 && <section className="report-section">
+        <h2>For your next recording</h2>
+        <ul>{report.captureGuidance.map(text => <li key={text}>{text}</li>)}</ul>
+      </section>}
+    </>
+  );
+}

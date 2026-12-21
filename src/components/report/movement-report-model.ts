@@ -1,0 +1,107 @@
+import type { MovementAssessmentResult, RepRecurrence } from "@/lib/assessment/types";
+import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { armComparisonNotice } from "@/lib/investigation/session";
+import { stepOrder, type InvestigationState } from "@/lib/investigation/types";
+import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
+import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
+import { formatMeasurement, formatTime, turningPointLabel } from "../assess/analysis-view-model";
+import { answerLabel, questions, summaries } from "../assess/investigation-copy";
+import { visibleMovementReview } from "../assess/review-visibility";
+import type { PrintRequest } from "./print-controls";
+
+type ReportInput = {
+  source: SessionSource;
+  analysis: MovementAnalysisResult;
+  assessment: MovementAssessmentResult;
+  quality: PoseQualitySummary;
+  investigation: InvestigationState;
+};
+
+const qualityLabels = { usable: "Usable tracking", caution: "Review tracking", unusable: "Unable to assess" };
+const scopeLabels = { left: "Left", right: "Right", paired: "Both arms", overall: "Overall" };
+const investigationPaths = {
+  capture: "Recording setup", timing: "Repetition timing", knee: "Knee position",
+  arm: "Arm peaks", summary: "Movement summary",
+};
+
+const percent = (value: number) => formatMeasurement(value * 100, "%");
+const exactTime = (ms: number) => `${formatTime(ms)} (${ms} ms)`;
+
+function recurrenceRow(rep: RepRecurrence) {
+  const counts = `${rep.eligibleReps} of ${rep.completedReps} complete reps eligible`;
+  const affected = rep.affectedReps === null ? "" : `. ${rep.affectedReps} of ${rep.eligibleReps} eligible reps affected`;
+  const sides = rep.sideEligibleReps
+    ? ` Left arm eligible in ${rep.sideEligibleReps.left} reps. Right arm eligible in ${rep.sideEligibleReps.right} reps.` : "";
+  if (rep.status === "unavailable") return `${scopeLabels[rep.scope]} · ${counts}. Measurement unavailable.${sides}`;
+  const times = rep.evidence.pairedPeakTimesMs;
+  const pair = times ? ` Left peak ${exactTime(times.left)}. Right peak ${exactTime(times.right)}.` : "";
+  const median = formatMeasurement(rep.medianValue, rep.unit);
+  const extreme = formatMeasurement(rep.extremeValue, rep.unit);
+  return `${scopeLabels[rep.scope]} · ${counts}${affected}. Median ${median}. Extreme ${extreme} at rep ${rep.evidence.repIndex}, ${exactTime(rep.evidence.timestampMs)}.${sides}${pair}`;
+}
+
+function summarizeInvestigation(state: InvestigationState, consent: PrintRequest["note"]) {
+  const { decision } = state;
+  if (decision.status === "paused_for_symptoms") return {
+    title: "Movement review paused",
+    reason: decision.reason,
+    answers: [],
+    note: consent === "include" ? decision.note.trim() : "",
+  };
+  const title = decision.status === "active" ? questions[decision.currentStep]
+    : decision.status === "completed" ? summaries[decision.currentStep] : "Investigation stopped";
+  return {
+    title, reason: decision.reason, path: investigationPaths[state.evidence.kind], note: "",
+    answers: stepOrder.flatMap(step => {
+      const answer = state.answers[step];
+      return answer ? [{ label: questions[step], value: answerLabel(step, answer) }] : [];
+    }),
+  };
+}
+
+export function movementReport(input: ReportInput, request: PrintRequest) {
+  const { source, quality, investigation } = input;
+  const comparisonNotice = armComparisonNotice(investigation);
+  const { analysis, assessment } = visibleMovementReview(input.analysis, input.assessment, comparisonNotice);
+  const paused = investigation.decision.status === "paused_for_symptoms";
+  const requested = protocolKeyFor(analysis.movement, analysis.requestedView);
+  const effective = analysis.viewCheck.effectiveProtocol;
+  const partial = analysis.reps.filter(rep => rep.status === "partial").length;
+  return {
+    sourceLabel: source === "sample" ? syntheticSampleLabel : "Local recording",
+    generatedAt: request.generatedAt,
+    session: [
+      { label: "Requested protocol", value: protocols[requested].label },
+      { label: "Effective protocol", value: effective ? protocols[effective].label : "Unable to assess view-specific measurements" },
+      { label: "Tracking", value: qualityLabels[quality.qualityStatus] },
+      { label: "Pose coverage", value: percent(quality.poseCoverageRatio) },
+      { label: "Near frame edge", value: percent(quality.cropRiskRatio) },
+      { label: "Longest tracking gap", value: formatMeasurement(quality.maxGapMs, "ms") },
+      { label: "Complete reps", value: analysis.countEligible ? String(analysis.completeRepCount) : "Unavailable" },
+      { label: "Partial reps", value: analysis.countEligible || partial ? String(partial) : "Unavailable" },
+      { label: "Measurement configuration", value: analysis.configVersion },
+      { label: "Assessment rules", value: assessment.rulesVersion },
+    ],
+    metrics: analysis.summaryMetrics.map(({ label, value, units, status, convention }) => ({
+      label, value: formatMeasurement(value, units), status, convention,
+    })),
+    turningPoint: turningPointLabel(analysis.movement),
+    reps: analysis.reps.map(rep => ({ ...rep, start: exactTime(rep.startMs), turn: exactTime(rep.peakOrBottomMs), end: exactTime(rep.endMs) })),
+    findings: assessment.observations.filter(observation => observation.severity === "review").map(observation => ({
+      id: observation.id, title: observation.title, detail: observation.detail,
+      readings: observation.evidence.map(item => ({
+        label: item.metricLabel,
+        value: [formatMeasurement(item.observedValue, item.unit), item.sample && `Rep ${item.sample.repIndex} at ${exactTime(item.sample.timestampMs)}`,
+          item.ruleDescription].filter(Boolean).join(" · "),
+      })),
+      recurrence: observation.recurrence?.map(recurrenceRow) ?? [],
+      jump: observation.jumpTarget && `${observation.jumpTarget.label} · ${exactTime(observation.jumpTarget.timestampMs)}`,
+    })),
+    comparisonNotice,
+    limitations: [...new Set([assessment.scopeDisclaimer,
+      "Camera angle and what stays in frame affect these measurements.", ...quality.messages, ...analysis.limitations])],
+    captureGuidance: paused ? [] : assessment.captureGuidance,
+    investigation: summarizeInvestigation(investigation, request.note),
+  };
+}

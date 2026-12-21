@@ -2,40 +2,16 @@ import Link from "next/link";
 import { useEffect, useId, useRef, type Dispatch } from "react";
 import { anatomyRegions, anatomyScope } from "@/lib/anatomy/regions";
 import { symptomNoteLimit } from "@/lib/investigation/session";
-import { stepOrder, type ArmEvidence, type Choices, type Evidence, type InvestigationAction,
-  type InvestigationState, type Outcome, type ReplayEvidence, type Step } from "@/lib/investigation/types";
+import { stepOrder, type ArmEvidence, type Evidence, type InvestigationAction,
+  type InvestigationState, type ReplayEvidence } from "@/lib/investigation/types";
+import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
+import { choices, questions, summaries } from "./investigation-copy";
 
 type SetupTarget = "protocol" | "file";
 type PanelProps = { state: InvestigationState; dispatch: Dispatch<InvestigationAction>;
-  onJump: (timestampMs: number) => void; onSetup: (target: SetupTarget) => void };
-
-const questions = {
-  capture_setup: "Check your recording setup",
-  timing_setup: "Keep timing or adjust the setup?",
-  knee_setup: "How would you compare your starting setup?",
-  arm_plane: "Did you raise both arms out to the sides?",
-  arm_visibility: "Did both arms and wrists stay visible?",
-} satisfies Record<Step, string>;
-
-const choices = {
-  capture_setup: { retry: "Retry with updated setup", skip: "Skip" },
-  timing_setup: { adjust: "Adjust the setup", keep_timing: "Finish with timing", skip: "Skip" },
-  knee_setup: { compare: "Compare with a similar setup", changed: "My stance or setup changed",
-    unsure: "I’m unsure", skip: "Skip" },
-  arm_plane: { confirmed: "Yes, out to the sides", unsure: "Different or unsure", skip: "Skip" },
-  arm_visibility: { confirmed: "Yes, both stayed visible", unsure: "Obscured or unsure", skip: "Skip" },
-} satisfies { [K in Step]: Record<Choices[K], string> };
-
-const summaries = {
-  retry_capture: "Setup to try", finish_capture: "Capture summary", adjust_timing: "Timing and setup",
-  finish_timing: "Timing summary", compare_saved: "Compare with your saved squat",
-  matched_recheck: "Optional matched re-check", setup_changed: "Starting setup changed",
-  setup_unsure: "Setup comparison is uncertain", knee_summary: "Knee offset summary",
-  arm_comparison: "Compare the recorded arm peaks", withheld_plane: "Arm comparison withheld",
-  withheld_visibility: "Arm comparison withheld", no_findings: "Review summary", other_findings: "Review summary",
-} satisfies Record<Outcome, string>;
+  onJump: (timestampMs: number) => void; onSetup: (target: SetupTarget) => void; source?: SessionSource };
 
 const fieldClass = "w-full min-w-0 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -172,7 +148,7 @@ function SymptomDetails({ decision, send }: { decision: Symptoms; send: (action:
 
 type LocalAction<T = InvestigationAction> = T extends InvestigationAction ? Omit<T, "runId" | "revision"> : never;
 
-export function InvestigationPanel({ state, dispatch, onJump, onSetup }: PanelProps) {
+export function InvestigationPanel({ state, dispatch, onJump, onSetup, source = "local" }: PanelProps) {
   const headingId = useId();
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const previousRevision = useRef(state.revision);
@@ -194,7 +170,10 @@ export function InvestigationPanel({ state, dispatch, onJump, onSetup }: PanelPr
   return (
     <section aria-labelledby={headingId} className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
       <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-panel py-2">
-        <h2 id={headingId} className="font-semibold">Guided investigation</h2>
+        <div>
+          <h2 id={headingId} className="font-semibold">Guided investigation</h2>
+          {source === "sample" && <p className="text-xs font-medium text-accent">{syntheticSampleLabel}</p>}
+        </div>
         {decision.status !== "paused_for_symptoms" ? <button className={buttonClass} type="button"
           onClick={() => send({ type: "report_symptoms" })}>I felt pain or discomfort</button> : null}
       </header>

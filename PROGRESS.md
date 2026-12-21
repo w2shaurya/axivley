@@ -250,3 +250,32 @@ The symptom exit pauses movement prompts and recording suggestions. An optional 
 Chromium 159.0.8154.108 ran the production app at 375 × 812 and 1440 × 960 with a generated WebM. The harness supplied deterministic landmark samples at the inference boundary. Both viewports compared a saved squat, changed the setup answer, paused and sought to the 2,000 ms evidence frame, and used the keyboard to report discomfort. Both hid movement prompts and opened the symptom map without carrying the note or region. The mobile run recorded 35 same-origin HTTP requests and desktop recorded 34. Both recorded zero third-party requests, console or hydration warnings, errors, or horizontal overflow.
 
 The first browser harness compared the document width with the full viewport, including the scrollbar. A second attempt sent Enter before focus had settled. The final check used the document’s client width and waited for focus before keyboard navigation. Live MediaPipe inference on real footage remains untested for 8E.1.
+
+## Milestone 8E.2a
+
+The symptom map has a one-region intake. Answers stay on the page, and Clear intake removes them immediately. Stop opens the answers entered so far. Both Assess and the symptom intake can open a print report. The reports use the current results, and optional notes require consent for each print.
+
+Home and Assess open a synthetic front squat with three complete reps. The sketch, charts, and evidence buttons share its replay clock. The demo runs through 8.3, including the knee review and guided investigation, and stays out of personal History. Both export formats still use their existing `v1` schemas. The evaluation freeze is scheduled for 8E.2b.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0, with zero warnings. |
+| `npm.cmd run typecheck` | Final exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Final exit 0. 315 passed and 0 failed across 25 files. |
+| `npm.cmd run build` | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. Versions stayed at 8.3. All 11 request cases ran, 9 scored counts matched exactly, and 21 matched reps had zero event error and IoU 1. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3000` | Production server ready. |
+| `node --check (Join-Path $env:TEMP 'kinema-8e2a-browser.mjs')` | Exit 0. |
+| `node (Join-Path $env:TEMP 'kinema-8e2a-browser.mjs')` | Final exit 0. Both production viewports passed. |
+| `node --check (Join-Path $env:TEMP 'kinema-8e2a-native-print.mjs')` | Exit 0. |
+| `node (Join-Path $env:TEMP 'kinema-8e2a-native-print.mjs')` | Final exit 0. Both native previews opened and canceled at both widths. |
+| `git diff --exit-code -- src/lib/biomechanics src/lib/assessment src/lib/pose src/lib/benchmark src/lib/history package.json package-lock.json` | Exit 0. |
+| `git diff --check` | Exit 0. |
+
+Chromium 159.0.8154.108 checked 375 × 812 and 1440 × 960. Both viewports used the keyboard to open the sample from Home and Assess, play and scrub it, select the percentage-point chart, and jump to 2,000 ms. The investigation, chart cursor, and active rep followed the same time. Both symptom runs completed the intake, flagged a knee answer, printed the note only after opting in, and cleared the draft by deleting it or navigating away.
+
+Chromium’s print renderer produced a two-page movement report and a one-page symptom handout at both widths. The print styles hid the live workspace and controls. A separate pass opened and canceled both native previews and verified that the app removed each report afterward. The browser check used generated landmarks for the sample and a generated WebM for the local path. The live MediaPipe model ran on the WebM and returned the no-pose result. Inference quality on recordings of people, playback across other formats, and threshold calibration were outside this check.
+
+The mobile run recorded 35 same-origin HTTP requests, and desktop recorded 45. Each local run made five same-origin requests for the app chunks, model, and WASM runtime. The two blob media reads per viewport are separate from the HTTP counts. Neither viewport recorded a third-party request, hydration warning, page error, request failure, horizontal overflow, or symptom data in its URL or browser storage. The sample and symptom flows emitted zero console warnings. The pinned MediaPipe runtime emitted one OpenGL warning per viewport during local analysis.
+
+An earlier suite passed 312 tests and failed three assertions in the new sample checks. A run concurrent with the build passed 312 tests and timed out three. The final suite passed with the build idle. The browser harness needed to read the plot cursor separately from the keyboard control for choosing a chart sample. The native dialog probe also needed to wait for the intake to hydrate.

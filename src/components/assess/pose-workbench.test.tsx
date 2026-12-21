@@ -28,7 +28,51 @@ afterEach(() => {
   seekToMs.mockClear();
   downloadPose.mockClear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
+});
+
+it("runs the public sample, seeks to evidence, prints, and clears the review when a local clip replaces it", async () => {
+  const readStorage = vi.spyOn(Storage.prototype, "getItem");
+  const print = vi.spyOn(window, "print").mockImplementation(() => {});
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: (file: File) => `blob:${file.name}`,
+    revokeObjectURL: vi.fn(),
+  }));
+  render(<PoseWorkbench />);
+  fireEvent.click(screen.getByRole("button", { name: "Try sample session" }));
+  const sample = within(await screen.findByRole("region", { name: "Squat replay" }));
+  const investigation = within(screen.getByRole("region", { name: "Guided investigation" }));
+  expect(sample.getByText("Synthetic sample demo")).toBeTruthy();
+  expect(investigation.getByText("Synthetic sample demo")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Export Timestamped JSON" })).toBeNull();
+  expect(readStorage).not.toHaveBeenCalled();
+  expect(extractPose).not.toHaveBeenCalled();
+  fireEvent.click(investigation.getByRole("button", { name: /^Replay Rep 1, right knee offset/ }));
+  expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
+  fireEvent.click(investigation.getByRole("button", { name: "My stance or setup changed" }));
+  fireEvent.click(screen.getByRole("button", { name: "Print movement report" }));
+  expect(print).toHaveBeenCalledOnce();
+  const report = within(document.querySelector<HTMLElement>(".print-document")!);
+  expect(report.getByText("Synthetic sample demo")).toBeTruthy();
+  expect(report.getByText("Starting setup changed")).toBeTruthy();
+  selectClip("replacement.mp4");
+  expect(document.querySelector(".print-document")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Print movement report" })).toBeNull();
+  expect(screen.getByLabelText("Video replay")).toBeTruthy();
+});
+
+it("drops a pending sample when it is cleared", async () => {
+  render(<PoseWorkbench />);
+  fireEvent.click(screen.getByRole("button", { name: "Try sample session" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  });
+  expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
 });
 
 function selectClip(name = "first.mp4") {
