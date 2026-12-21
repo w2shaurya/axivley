@@ -1,17 +1,21 @@
 # Kinema
 
-Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. It runs pose extraction and movement analysis in your browser. Videos stay on your device, and Kinema collects no usage data.
+Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.3`. The `8E.2a` release includes guided review, symptom intake, printable reports, and a live synthetic sample.
 
 | Route | What you can do |
 |---|---|
-| `/` | Choose a recording protocol and check your camera setup. |
-| `/assess` | Open a local clip, review pose landmarks and movement traces, jump to reps and cues, and download a `kinema.pose.v1` JSON export. |
-| `/symptoms` | Explore a front and back anatomy map and open video checks by body region. |
+| `/` | Choose a recording protocol, check your camera setup, or open the sample session. |
+| `/assess` | Open a clip or try the synthetic front squat. Review landmarks and traces, jump to evidence, follow a guided investigation, print a movement report, or export local landmarks as `kinema.pose.v1` JSON. |
+| `/symptoms` | Explore the anatomy map, open related video checks, or complete a one-region intake and print the answers. |
 | `/history` | Review, compare, export, and delete saved session summaries. |
 
-The four protocols are Squat — Front, Squat — Side, Arm Raise — Front, and Arm Raise — Side. Each view has its own measurements and limits. Kinema reports when it is unable to assess the requested view or the tracking quality is insufficient. Feedback describes visible motion in the image plane for education. It is not a medical diagnosis.
+The four protocols are Squat — Front, Squat — Side, Arm Raise — Front, and Arm Raise — Side. A single camera projects movement onto a flat image. Perspective, tilt, movement out of plane, and hidden joints can change the apparent angles and offsets. Kinema reports when the view or tracking quality prevents a measurement. The review is educational and excludes medical diagnoses.
 
-Save to History is optional. It keeps the summary, clip basename, and any note you add in this browser’s `localStorage`. The saved summary contains no video, frame images, or landmark samples. The separate pose export includes landmark samples.
+Video decoding, MediaPipe pose extraction, and movement analysis run in the browser. The app serves its runtime and model assets from the same origin, makes zero third-party requests during use, and collects no telemetry.
+
+Symptom intake stays in memory until you clear it or leave the page. Both report types open the browser’s native print dialog. You choose whether to include an optional note each time you print. The sample replays three generated reps with synchronized charts and evidence and stays out of personal History.
+
+Save to History is optional. It keeps the summary, clip basename, and any History note you add in this browser’s `localStorage`. The saved summary contains no video, frame images, or landmark samples. Use History to review, export, or delete saved summaries. The separate pose export includes landmark samples.
 
 ## Run locally
 
@@ -24,6 +28,17 @@ npm run test
 npm run build
 npm run start -- -H 127.0.0.1 -p 3129
 ```
+
+## Offline benchmark
+
+Use the synthetic suite to check the scorer without recordings.
+
+```sh
+npm run benchmark -- --synthetic
+node scripts/tune.mjs --synthetic
+```
+
+For a recorded benchmark, assign clips to the catalog and use the loopback labeler to mark events and digitize keyframes before opening predictions. Finalize the blind references before sealing held-out inputs. Then run browser extraction, compare landmarks with the manual digitization scorer, and check browser-to-replay parity. Keep recordings, labels, exports, and raw reports in Git-ignored storage. [Benchmark protocol](BENCHMARK_PROTOCOL.md) · [Validation](VALIDATION.md)
 
 ## Project references
 

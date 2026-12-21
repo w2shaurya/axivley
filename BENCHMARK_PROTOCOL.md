@@ -166,3 +166,33 @@ node scripts/lock-heldout.mjs --verify --dir benchmarks/private/held-out --file 
 ```
 
 Use `--splits held-out --allow-held-out --verify-lock benchmarks/private/held-out/inputs.sha256` with the held-out manifest and a new browser log. Standalone held-out parity also requires `--video-root`, `--allow-held-out`, and `--verify-lock`. Put any held-out MP4 alternates in place before sealing. Replay checks the digest of each browser export against the attempt log.
+
+## 7. Blind video labeling and manual digitization
+
+Run the labeler before extraction and before sealing held-out inputs. Use a local Chromium browser with decoded frame timestamp support and the checkout’s Node 26 runtime. The server prints its `127.0.0.1` address. It serves the selected videos and reference labels from the manifest. Pose exports, predictions, and attempt logs stay out of the labeler.
+
+```powershell
+$kinemaVideoRoot = 'benchmarks/private'
+$kinemaDevManifest = Join-Path $kinemaVideoRoot 'annotations.v1.json'
+$kinemaHeldManifest = Join-Path $kinemaVideoRoot 'held-out/annotations.v1.json'
+$kinemaDigitize = Join-Path $kinemaVideoRoot 'held-out/reference-digitization.json'
+
+node scripts/blind-labeler.mjs --manifest $kinemaDevManifest --video-root $kinemaVideoRoot --splits development,tuning
+node scripts/blind-labeler.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideoRoot --splits held-out --digitize-out $kinemaDigitize
+```
+
+The default port is 4173. Set a different one with `--port`. Development and tuning are the default splits. Use `--prefer-mp4` for frame-preserving MP4 alternates and verify that their framing and presentation times match the source before using them as reference footage. Use Space to play or pause, the arrow keys to step, and Shift with an arrow for five steps. Stepping uses the manifest’s nominal FPS or a 33.33 ms interval. Saved event times use the decoded frame’s presentation time rounded to clip milliseconds.
+
+Mark start with S, bottom or peak with B, and end with E. P marks an incomplete cycle. U or Backspace undoes the last mark. Enter the count separately and confirm exhaustive timing before saving the event rows. Leave either reference unknown if it cannot be recovered. Use a verified zero and an empty timing table when both zero count and zero complete events are known. Reveal the requested protocol and condition after event labeling. Save the view and tracking references, annotate the clip’s progress, and keep any adjudication notes private. Save clip labels updates the primary case atomically. Private notes, partial marks, and review progress are stored in the case’s `blindLabeler` metadata.
+
+For the preselected digitization clips, capture the neutral, turning, and return frames defined in [Blind reference labeling](#2-blind-reference-labeling). Pick each landmark by anatomical side, zoom as needed, and click the paused frame. Use the unavailable controls to record missing landmarks or keyframes, and record the near side and facing on side views when visible. The `kinema.digitize.v1` file keeps the clip ID, labeled timestamp, original frame dimensions, and top-left image coordinates in normalized units and pixels. Keep the file under the manifest directory. Use the same `--digitize-out` when restarting to resume saved frames and clicks. Finish and save the digitization file before opening predictions and record its checksum in the private run log.
+
+```powershell
+$kinemaSeal = Join-Path $kinemaVideoRoot 'held-out/inputs.sha256'
+$kinemaDigitizeReport = Join-Path $kinemaVideoRoot 'held-out/digitize-score.json'
+node scripts/digitize-score.mjs --digitize $kinemaDigitize --manifest $kinemaHeldManifest --out-report $kinemaDigitizeReport --allow-held-out --verify-lock $kinemaSeal --video-root $kinemaVideoRoot
+```
+
+The scorer verifies the held-out seal before opening any pose export. A fresh `--out-report` path creates a JSON report and a Markdown table with the same stem. Omit it to print both formats to stdout. Alignment uses the nearest timestamp on the exported pose sample grid, with the earlier sample winning a tie. The report marks absolute deltas above 50 ms and gives error summaries for all measured pairs and for pairs within 50 ms. For neutral-dependent geometry, the within-50-ms summary also requires the neutral match to meet that limit.
+
+Landmark errors are straight-line distances in normalized frame coordinates and pixels of the manual frame. The torso percentage uses the manual shoulder-to-hip length from the near side for side views and the bilateral midpoints otherwise. Projected knee flexion, trunk inclination, hip drop, frontal offsets, and arm elevation use the [documented geometry](METHODOLOGY.md) on the selected frames. Hip drop and frontal offsets use each source’s paired neutral frame. These are raw measurements from the three keyframes. Angle differences are in degrees, offsets are in percentage points, and signed error is pose minus manual. Report coverage beside the errors, including keyframes that were pending, withheld, or unmatched.

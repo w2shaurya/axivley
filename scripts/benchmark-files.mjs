@@ -3,7 +3,6 @@ import { createReadStream } from "node:fs";
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
 
 export class CliError extends Error {}
 
@@ -25,6 +24,7 @@ export async function runCli(main, label) {
 }
 
 export async function withBenchmarkModules(run) {
+  const { createServer } = await import("vite");
   const quiet = { info() {}, warn() {}, warnOnce() {}, error() {}, clearScreen() {}, hasWarned: false };
   const server = await createServer({
     configFile: false, resolve: { tsconfigPaths: true }, appType: "custom", customLogger: quiet,

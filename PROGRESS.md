@@ -330,3 +330,42 @@ The local tools scaffold annotations from the locked catalog, import a selected 
 The batch smoke used Chrome 159 and a temporary MP4 generated with WebCodecs. It confirmed real inference, the exact browser snapshot, and the pose download. The first fixture attempts produced no MP4 bytes through MediaRecorder. The first WebCodecs run hit the CDP evaluation timeout while inference was busy. The final smoke used a seekable MP4 and continued polling within the extraction timeout.
 
 The pinned 8.3 app and pipeline, v1 schemas, and dependency lockfile had zero diff. Verification used temporary inputs and synthetic landmarks. Private recordings, MOV decode, held-out performance, and accuracy on human movement remain untested in this pass.
+
+## Offline tooling pass B
+
+The loopback labeler reads catalog and reference metadata and serves the selected raw video. It keeps the requested protocol and condition hidden until the rater reveals them. Clip labels save atomically to the existing manifest, and the private `blindLabeler` case field holds notes, partial marks, and review progress. Manual digitization saves to a separate `kinema.digitize.v1` file. The labeler validates that file before restoring any saved clicks after a restart.
+
+The scorer aligns manual presentation times with the nearest pose sample, reports the time deltas, and calculates landmark and raw geometry errors. The held-out seal check runs before pose-file access. The README describes the 8.3 and 8E.2a app, and the Milestone 9–10 result tables are ready for post-freeze data. [Labeling and scoring commands](BENCHMARK_PROTOCOL.md#7-blind-video-labeling-and-manual-digitization)
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run lint` | Exit 0 with zero warnings. |
+| `npm.cmd run typecheck` | Exit 0. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test -- src/lib/benchmark/digitize.test.ts src/lib/benchmark/blind-labeler.test.ts` | Exit 0. 7 passed and 0 failed across 2 files. |
+| `$env:VITEST_MAX_WORKERS = '2'; npm.cmd run test` | Exit 0. 336 passed and 0 failed across 29 files. |
+| `npm.cmd run build` | Final exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol matched 11/11 requests, counts matched 9/9, and all 21 event pairs had exact timing and IoU 1. |
+| `node scripts/tune.mjs --synthetic` | Exit 0. The report covered 12 view and quality rows and 30/30 count and timing comparisons. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3137` | Production server ready for the browser smoke check. |
+| `node scripts/blind-labeler-smoke.mjs --base-url http://127.0.0.1:3137` | Final exit 0. Both labeler browser flows and all three manifest compatibility checks passed. |
+| `node --check scripts/blind-labeler.mjs`, `node --check scripts/blind-labeler-page.mjs`, and `node --check scripts/digitize-score.mjs` | All exited 0. |
+| `git diff --check` | Exit 0. |
+| `git diff --exit-code -- AGENTS.md ARCHITECTURE.md src/app src/components src/lib/biomechanics src/lib/assessment src/lib/pose src/lib/video src/lib/history src/lib/investigation src/lib/benchmark/manifest.ts src/lib/benchmark/readPose.ts src/lib/benchmark/exportPose.ts package.json package-lock.json` | Exit 0. Pinned files had zero diff. |
+
+The tests checked loopback binding, byte ranges, path containment, stale and invalid saves, restart recovery, and refusal to open declared pose exports in the labeler. A temporary held-out seal covered a 24-clip squat fallback fixture. The scorer reported 3 aligned keyframes of 12 planned, including one 51 ms offset. It refused the same manifest without the seal.
+
+Chromium used a generated MP4 to check play, pause, one- and five-frame steps, rep marks, undo, and the exact presentation timestamps written to the manifest. It captured a keyframe and saved a landmark clicked at 175% zoom in the original 320 × 240 frame’s coordinates. Both flows recorded zero third-party requests, CSP violations, or uncaught page errors.
+
+The smoke script took the development manifest saved by the labeler and ran the three commands below. All exited 0 with empty stderr. Batch extraction completed its case and matched replay, and the reports omitted the synthetic private note.
+
+```powershell
+node scripts/batch-extract.mjs --manifest $fixtureManifest --video-root $fixtureRoot --out-log $fixtureLog --base-url http://127.0.0.1:3137 --parity
+node scripts/benchmark.mjs --manifest $fixtureManifest
+node scripts/tune.mjs --manifest $fixtureManifest
+```
+
+The first build caught test-only TypeScript errors. The first browser check counted Chromium’s embedded control icons as network requests. The harness now checks HTTP and WebSocket requests, and the final run used a running production server.
+
+Verification used temporary fixtures. Real recordings, MOV decoding, variable-rate stepping, and post-freeze accuracy remain untested.
+
+The project-local humanizer review covered all 45 sections across the four updated Markdown files.

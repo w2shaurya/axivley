@@ -91,3 +91,53 @@ npm.cmd run browser:smoke
 The smoke check uses an installed Chromium browser and a temporary profile. It opens and cancels native print preview, so run it in a desktop session. To use a different executable or loopback port, pass `npm.cmd run browser:smoke -- --browser <executable> --base-url http://127.0.0.1:3000`.
 
 It exercises the synthetic Assess sample, evidence seek and chart cursor, keyboard symptom intake with an invented note, print layout and note consent, and History after reload at 375 × 812 and 1440 × 960. It checks for horizontal overflow, console and hydration errors, third-party requests, and symptom data in URLs, requests, or browser storage. [Progress](PROGRESS.md#milestone-8d-prep) records the observed results.
+
+## Milestone 9 — Locked benchmark accuracy
+
+[Pending post-freeze evaluation]
+
+### Overall accuracy and coverage
+
+| Pipeline | Split | Movement | Unit of analysis | Attempted | Completed | Reference eligible | Prediction covered | Metric | Result |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: |
+
+### View-gate confusion matrix
+
+Use one matrix per pipeline and movement. Report labeled request cases and exact agreement beside each matrix.
+
+| Expected view status | Matched | Adapted | Conflict | Uncertain | Unavailable | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Matched | | | | | | |
+| Adapted | | | | | | |
+| Conflict | | | | | | |
+| Uncertain | | | | | | |
+
+### Event timing and overlap
+
+| Pipeline | Movement | Timing cases covered / labeled | Matched reps | Missed refs | Extra predictions | Weak pairs | Mean / median / min IoU |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+
+| Pipeline | Movement | Event | Matched pairs | Mean / median / max absolute error (ms) | Mean / median / max absolute error (sampled frames) |
+| --- | --- | --- | ---: | --- | --- |
+
+## Milestone 10 — Digitization, parity, and failure modes
+
+[Pending post-freeze evaluation]
+
+### Manual digitization error
+
+| Movement | View | Planned clips / keyframes | Captured keyframes | Aligned keyframes | Over 50 ms | Unavailable reason |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+
+| View | Landmark or metric | Alignment subset | Unit | Planned | Manual eligible | Measured | Mean signed | Mean absolute | Median absolute | Max absolute |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+
+### Browser-to-replay parity
+
+| Movement | Selected pairs | Attempted pairs | Comparable pairs | Exact matches | Different pairs | Missing pairs | Fields or reasons |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+
+### Failure modes
+
+| Pipeline | Movement | Condition | Stage | Reason | Affected / attempted | Reference or result still available |
+| --- | --- | --- | --- | --- | ---: | --- |

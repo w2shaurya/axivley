@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { findBrowser, pageFor, productionOrigin, waitFor, withBrowser } from "./browser-cdp.mjs";
+import { isMain } from "./benchmark-files.mjs";
 
 const run = promisify(execFile);
 
@@ -95,7 +96,7 @@ function fixtureMp4({ description, samples, width, height }) {
   return Buffer.concat([ftyp, box("mdat", ...data), movie]);
 }
 
-async function makeFixture(browser, origin, output) {
+export async function makeFixture(browser, origin, output) {
   await withBrowser(browser, async devtools => {
     const { targetId } = await devtools.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await devtools.send("Target.attachToTarget", { targetId, flatten: true });
@@ -184,9 +185,11 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+if (isMain(import.meta.url)) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }
