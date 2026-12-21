@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
+import { isInFrame } from "@/lib/pose/image-support";
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseFrame } from "@/lib/pose/types";
 import { syntheticSampleLabel } from "@/lib/sample/source";
@@ -10,7 +11,7 @@ import type { ReplayHandle } from "./video-replay";
 import { buttonClass } from "./workbench-styles";
 
 function SampleSkeleton({ frame, width, height }: { frame: PoseFrame | undefined; width: number; height: number }) {
-  const points = frame?.detected ? frame.landmarks.map(point => point.visibility >= lowVisibility
+  const points = frame?.detected ? frame.landmarks.map(point => isInFrame(point) && point.visibility >= lowVisibility
     ? { x: point.x * width, y: point.y * height } : null) : [];
   const leftShoulder = points[11], rightShoulder = points[12], leftEar = points[7], rightEar = points[8];
   const head = leftShoulder && rightShoulder && leftEar && rightEar

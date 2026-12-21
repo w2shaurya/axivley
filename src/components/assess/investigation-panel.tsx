@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, type Dispatch } from "react";
 import { anatomyRegions, anatomyScope } from "@/lib/anatomy/regions";
 import { symptomNoteLimit } from "@/lib/investigation/session";
-import { stepOrder, type ArmEvidence, type Evidence, type InvestigationAction,
+import { stepOrder, type ArmComparisonDecision, type ArmEvidence, type Evidence, type InvestigationAction,
   type InvestigationState, type ReplayEvidence } from "@/lib/investigation/types";
 import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
@@ -10,7 +10,7 @@ import { buttonClass, primaryButtonClass } from "./workbench-styles";
 import { choices, questions, summaries } from "./investigation-copy";
 
 type SetupTarget = "protocol" | "file";
-type PanelProps = { state: InvestigationState; dispatch: Dispatch<InvestigationAction>;
+type PanelProps = { state: InvestigationState; comparison: ArmComparisonDecision; dispatch: Dispatch<InvestigationAction>;
   onJump: (timestampMs: number) => void; onSetup: (target: SetupTarget) => void; source?: SessionSource };
 
 const fieldClass = "w-full min-w-0 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
@@ -148,7 +148,7 @@ function SymptomDetails({ decision, send }: { decision: Symptoms; send: (action:
 
 type LocalAction<T = InvestigationAction> = T extends InvestigationAction ? Omit<T, "runId" | "revision"> : never;
 
-export function InvestigationPanel({ state, dispatch, onJump, onSetup, source = "local" }: PanelProps) {
+export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetup, source = "local" }: PanelProps) {
   const headingId = useId();
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const previousRevision = useRef(state.revision);
@@ -189,7 +189,7 @@ export function InvestigationPanel({ state, dispatch, onJump, onSetup, source = 
         {evidence.kind === "knee" ? <KneeReadings evidence={evidence} onJump={onJump} /> : null}
         {evidence.kind === "knee" && evidence.prior && decision.currentStep === "compare_saved"
           ? <SavedKnees prior={evidence.prior} /> : null}
-        {evidence.kind === "arm" && decision.currentStep === "arm_comparison"
+        {evidence.kind === "arm" && comparison.status === "confirmed"
           ? <ArmReadings reps={evidence.reps} onJump={onJump} /> : null}
         <p className="text-xs text-muted">These readings describe movement in a 2D image. Camera angle and what stays in frame affect what can be measured.</p>
         {decision.status === "active" ? <div className="flex flex-wrap gap-2">

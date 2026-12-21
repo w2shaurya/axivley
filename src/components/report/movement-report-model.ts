@@ -1,13 +1,12 @@
 import type { MovementAssessmentResult, RepRecurrence } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
-import { armComparisonNotice } from "@/lib/investigation/session";
+import { armComparisonDecision, visibleMovementReview } from "@/lib/investigation/arm-comparison";
 import { stepOrder, type InvestigationState } from "@/lib/investigation/types";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { formatMeasurement, formatTime, turningPointLabel } from "../assess/analysis-view-model";
 import { answerLabel, questions, summaries } from "../assess/investigation-copy";
-import { visibleMovementReview } from "../assess/review-visibility";
 import type { PrintRequest } from "./print-controls";
 
 type ReportInput = {
@@ -62,8 +61,9 @@ function summarizeInvestigation(state: InvestigationState, consent: PrintRequest
 
 export function movementReport(input: ReportInput, request: PrintRequest) {
   const { source, quality, investigation } = input;
-  const comparisonNotice = armComparisonNotice(investigation);
-  const { analysis, assessment } = visibleMovementReview(input.analysis, input.assessment, comparisonNotice);
+  const comparison = armComparisonDecision(investigation);
+  const comparisonNotice = comparison.status === "withheld" ? comparison.notice : null;
+  const { analysis, assessment } = visibleMovementReview(input.analysis, input.assessment, comparison);
   const paused = investigation.decision.status === "paused_for_symptoms";
   const requested = protocolKeyFor(analysis.movement, analysis.requestedView);
   const effective = analysis.viewCheck.effectiveProtocol;

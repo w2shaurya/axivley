@@ -132,7 +132,10 @@ async function execute(values, selected, input, output, seal, load) {
             continue;
           }
           const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path, job.publish);
-          await append(job, { ...outcome, source, browser: product, error: outcome.stage ? stageError[outcome.stage] : undefined });
+          const error = outcome.stage === "download" && outcome.downloadFailures?.length
+            ? `${stageError.download} Attempts: ${outcome.downloadFailures.join(", ")}.`
+            : outcome.stage ? stageError[outcome.stage] : undefined;
+          await append(job, { ...outcome, source, browser: product, error });
         }
       }, { args: ["--headless=new"] });
     } catch {

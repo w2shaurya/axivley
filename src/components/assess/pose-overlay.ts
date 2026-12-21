@@ -1,4 +1,5 @@
 import { lowVisibility } from "@/lib/pose/quality";
+import { isInFrame } from "@/lib/pose/image-support";
 import type { PoseFrame } from "@/lib/pose/types";
 
 export const poseConnections = [
@@ -47,11 +48,11 @@ export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoEle
       if (!frame?.detected || !video.videoWidth || !video.videoHeight) return;
 
       const rect = containVideoRect(width, height, video.videoWidth, video.videoHeight);
-      const landmarks = frame.landmarks.map(({ x, y, visibility }) => ({
-        x: rect.x + x * rect.width,
-        y: rect.y + y * rect.height,
-        low: visibility < lowVisibility,
-      }));
+      const landmarks = frame.landmarks.map(point => isInFrame(point) ? {
+        x: rect.x + point.x * rect.width,
+        y: rect.y + point.y * rect.height,
+        low: point.visibility < lowVisibility,
+      } : null);
       context.save();
       context.beginPath();
       context.rect(rect.x, rect.y, rect.width, rect.height);
@@ -61,13 +62,16 @@ export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoEle
       for (const [from, to] of poseConnections) {
         const a = landmarks[from];
         const b = landmarks[to];
+        if (!a || !b) continue;
         context.strokeStyle = a.low || b.low ? ochre : white;
         context.beginPath();
         context.moveTo(a.x, a.y);
         context.lineTo(b.x, b.y);
         context.stroke();
       }
-      for (const { x, y, low } of landmarks) {
+      for (const point of landmarks) {
+        if (!point) continue;
+        const { x, y, low } = point;
         context.fillStyle = low ? ochre : teal;
         context.beginPath();
         context.arc(x, y, 3, 0, 2 * Math.PI);

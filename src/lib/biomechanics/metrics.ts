@@ -3,10 +3,13 @@ import { quantile, smoothSignal } from "./signal";
 import type { Context, Rep, RepValue, Sample, Series, SummaryMetric } from "./types";
 
 /** Frame-aligned raw and filtered image-plane %, pp or ° on the clip ms grid, retaining the metric sign. */
-export function series(ctx: Context, id: string, label: string, units: Series["units"], raw: Sample[]): Series {
+export function series(ctx: Context, id: string, label: string, units: Series["units"], raw: Sample[],
+  { landmarks = [], range }: { landmarks?: readonly number[]; range?: "unsigned-angle" } = {}): Series {
+  const hardGaps = ctx.outOfFrame?.map(indices => landmarks.some(index => indices.has(index)));
+  const filtered = smoothSignal(raw, ctx.timestampsMs, ctx.fps, ctx.config, hardGaps);
   return {
     id, label, units, raw, timestampsMs: ctx.timestampsMs, reducedConfidenceMs: [],
-    smoothed: smoothSignal(raw, ctx.timestampsMs, ctx.fps, ctx.config),
+    smoothed: range === "unsigned-angle" ? filtered.map(value => value === null ? null : Math.min(180, Math.max(0, value))) : filtered,
   };
 }
 
@@ -24,12 +27,13 @@ export function summarize(reps: Rep[], repValues: RepValue[], id: string, label:
 /** Per-rep extrema of filtered image measurements in %, pp or °, with original sign and clip time in ms. */
 export function peaks(trace: Series, reps: Rep[], convention: string, absolute = false): SummaryMetric {
   let start = 0, end = 0;
+  const observed = trace.smoothed.map((value, i) => trace.raw[i] === null ? null : value);
   const values = reps.map(({ repIndex, startMs, endMs }) => {
     while (trace.timestampsMs[start] < startMs) start++;
     while (trace.timestampsMs[end + 1] <= endMs) end++;
     // A missing stretch can hide a higher peak or change its time.
     const gap = trace.smoothed.slice(start, end + 1).includes(null);
-    const index = gap ? -1 : peakIndex(trace.smoothed, start, end, absolute);
+    const index = gap ? -1 : peakIndex(observed, start, end, absolute);
     return { repIndex, value: trace.smoothed[index] ?? null, timestampMs: trace.timestampsMs[index] ?? null };
   });
   return summarize(reps, values, trace.id, trace.label, trace.units, convention);

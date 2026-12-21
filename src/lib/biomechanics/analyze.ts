@@ -1,12 +1,13 @@
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { isInFrame } from "@/lib/pose/image-support";
 import { protocols } from "@/lib/pose/protocols";
 import { armRaise } from "./armRaise";
 import { defaultConfig, type BiomechanicsConfig } from "./config";
-import { toPixelPoint } from "./geometry";
+import { joints, toPixelPoint } from "./geometry";
 import { coverage } from "./signal";
 import { countingSource, squat } from "./squat";
-import type { Context, Measures, MovementAnalysisResult, TrackingSource } from "./types";
+import type { Context, Measures, MovementAnalysisResult, Side, TrackingSource } from "./types";
 import { checkView, inferFacing, selectSide } from "./viewCheck";
 
 const messages = {
@@ -32,11 +33,12 @@ function prepare({ frames, clip }: PoseExtractionResult, config: BiomechanicsCon
     config, fps: clip.sampleFps, facing: "unknown",
     timestampsMs: frames.map(f => f.timestampMs), frameIndices: frames.map(f => f.frameIndex),
     frames: frames.map(f => f.landmarks.map(p => toPixelPoint(p, clip.widthPx, clip.heightPx, config.minVisibility))),
+    outOfFrame: frames.map(f => new Set(f.landmarks.flatMap((point, index) => isInFrame(point) ? [] : [index]))),
   };
 }
 
 function emptyResult(ctx: Context, { clip }: PoseExtractionResult, quality: PoseQualitySummary): MovementAnalysisResult {
-  const viewCheck = checkView(ctx.frames, clip, ctx.config);
+  const viewCheck = checkView(ctx.frames, clip, ctx.config, ctx.timestampsMs);
   const viewAdaptationNotice = viewCheck.status === "adapted"
     ? `You selected the ${clip.requestedView} view. This clip shows a clear ${viewCheck.effectiveView} view.` : null;
   return {
@@ -73,7 +75,7 @@ function finish(result: MovementAnalysisResult, data: Measures, config: Biomecha
   if (data.series.some(s => s.reducedConfidenceMs.length)) warn(result, "low_wrist_visibility");
   const missing = data.series.some(s => coverage(s.raw) < config.minTraceCoverage || s.smoothed.includes(null)) ||
     data.summaryMetrics.some(m => m.repValues.some((v, i) => v.value === null && data.reps[i].status === "complete"));
-  if (missing) warn(result, "incomplete_measurement");
+  if (missing || data.limitations?.length) warn(result, "incomplete_measurement");
   const { viewCheck, viewAdaptationNotice } = result;
   if (viewCheck.status === "adapted" && viewAdaptationNotice) {
     const { label } = protocols[viewCheck.effectiveProtocol];
@@ -83,8 +85,26 @@ function finish(result: MovementAnalysisResult, data: Measures, config: Biomecha
   }
   return {
     ...result, ...data, countEligible: true, completeRepCount: data.reps.filter(r => r.status === "complete").length,
+    limitations: [...result.limitations, ...(data.limitations ?? [])],
     assessmentStatus: countOnly ? "unable_to_assess" : result.reasons.length ? "partial" : "assessed",
   };
+}
+
+function assessSquat(ctx: Context, extraction: PoseExtractionResult, source: TrackingSource, countOnly: boolean) {
+  const mode = countOnly ? "count" : "measure";
+  const front = source === "bilateral" && !countOnly;
+  const data = squat(ctx, source, mode, front);
+  const hipCropped = (side: Side) => ctx.outOfFrame?.some(indices => indices.has(joints[side].hip));
+  if (!front || (!("error" in data) && !hipCropped("left") && !hipCropped("right"))) return data;
+  const preferred = selectSide(extraction.frames, ctx.config.minVisibility, "leg");
+  const first: Side = preferred === "right" ? "right" : "left";
+  for (const side of [first, first === "left" ? "right" : "left"] as const) {
+    if (!("error" in data) && hipCropped(side)) continue;
+    const supported = squat(ctx, side, mode, true);
+    if (!("error" in supported)) return { ...supported, trackingSource: side,
+      limitations: [...(supported.limitations ?? []), "Rep timing uses the leg with a visible hip and ankle in the standing reference."] };
+  }
+  return data;
 }
 
 /** Analyze projected image measurements (+x right, +y down) in °, %, percentage points and clip ms.
@@ -114,9 +134,10 @@ export function analyzePoseExtraction(extraction: PoseExtractionResult, quality:
   if (source === "none") return result;
   result.trackingSource = source;
   const countOnly = viewCheck.metricEligibility === "count_only";
-  const data = clip.movement === "squat" ? squat(ctx, source, countOnly ? "count" : "measure") : armRaise(ctx, source);
+  const data = clip.movement === "squat" ? assessSquat(ctx, extraction, source, countOnly) : armRaise(ctx, source);
   if ("error" in data) {
-    warn(result, data.error);
+    warn(result, data.error, data.error === "invalid_baseline" && clip.movement === "squat"
+      ? "The standing reference needs a hip and ankle in frame on the measured leg." : undefined);
     return result;
   }
   return finish(result, data, config, countOnly);

@@ -1,4 +1,4 @@
-import type { SavedSessionRecord } from "@/lib/history/record";
+import { visibleSavedSession, type SavedSessionRecord } from "@/lib/history/record";
 import { DeleteControl, formatSavedTime, formatValue, numericClass } from "./history-ui";
 
 const statuses = {
@@ -7,13 +7,14 @@ const statuses = {
   capture_guidance_only: { label: "Unable to assess", color: "text-caution" },
 } as const;
 
-export function SessionCard({ session, deleting, busy, onOpenDelete, onDelete }: {
+export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDelete }: {
   session: SavedSessionRecord;
   deleting: boolean;
   busy: boolean;
   onOpenDelete: (open: boolean) => void;
   onDelete: () => void;
 }) {
+  const session = visibleSavedSession(saved);
   const { label, color } = statuses[session.assessmentStatus];
   const savedAt = formatSavedTime(session.savedAtIso);
   const metrics = session.summaryMetrics.filter(({ value }) => value !== null).slice(0, 3);

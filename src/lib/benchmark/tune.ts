@@ -170,7 +170,7 @@ export function formatTuningMarkdown(report: TuningReport) {
     const leg = item[side];
     return `${leg.eligibleReps} / ${leg.completedReps} | ${formatNumber(leg.medianPositionPct)} | ${formatNumber(leg.medianDeltaKPp)}`;
   }).join(" | ");
-  const lines = ["# Front squat knee sensitivity", "", `8.3 replay with a ${report.baselinePct}% baseline and a strict >${report.reviewPct}% positional review band.`,
+  const lines = ["# Front squat knee sensitivity", "", `Configuration ${report.configVersion} and rules ${report.rulesVersion} use a ${report.baselinePct}% baseline and a strict >${report.reviewPct}% positional review band.`,
     "", "## View and quality by request", "",
     "| Clip | Split | Request / view | Annotated view | Expected status / protocol | Detected orientation | View status / reason | Effective protocol | Torso coverage | Agreement | Shoulder ratio | Hip ratio | Tracking quality / reference | Completed reps | Input |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"];

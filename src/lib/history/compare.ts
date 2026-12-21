@@ -1,7 +1,7 @@
 import { quantile } from "@/lib/biomechanics/signal";
 import type { SummaryMetric } from "@/lib/biomechanics/types";
 import type { ProtocolKey } from "@/lib/pose/protocols";
-import { historyProtocolKey, type SavedSessionRecord } from "./record";
+import { historyProtocolKey, unknownArmComparison, visibleSavedSession, type SavedSessionRecord } from "./record";
 
 export const historyUnits = ["°", "%", "pp", "ms"] as const satisfies readonly SummaryMetric["units"][];
 export type HistoryUnit = (typeof historyUnits)[number];
@@ -35,6 +35,8 @@ function compatibilityCaveats(sessions: readonly SavedSessionRecord[]) {
     ...(sessions.some(({ assessmentStatus }) => assessmentStatus === "limited") ? ["Some sessions have a limited assessment."] : []),
     ...(sessions.some(({ assessmentStatus }) => assessmentStatus === "capture_guidance_only") ?
       ["Some sessions have capture guidance only. Movement observations are unavailable for those sessions."] : []),
+    ...(sessions.some(({ limitations }) => limitations.includes(unknownArmComparison)) ?
+      ["Arm comparison confirmation is unknown for some saved sessions."] : []),
   ];
 }
 
@@ -43,7 +45,7 @@ function metricDefinition(metric: SummaryMetric) {
 }
 
 export function buildLongitudinalSeries(sessions: readonly SavedSessionRecord[], protocolKey: ProtocolKey) {
-  const ordered = sortSessionsChronologically(filterSessionsByProtocol(sessions, protocolKey));
+  const ordered = sortSessionsChronologically(filterSessionsByProtocol(sessions, protocolKey)).map(visibleSavedSession);
   const definitions = new Map<string, SummaryMetric>();
   const rows = ordered.map((session) => {
     const values = new Map<string, number | null>();
@@ -110,7 +112,8 @@ function medianCompleteDuration({ reps }: SavedSessionRecord) {
   return quantile(reps.filter(({ status }) => status === "complete").map(({ durationMs }) => durationMs));
 }
 
-export function compareTwoSessions(baseline: SavedSessionRecord, comparison: SavedSessionRecord) {
+export function compareTwoSessions(before: SavedSessionRecord, after: SavedSessionRecord) {
+  const baseline = visibleSavedSession(before), comparison = visibleSavedSession(after);
   if (historyProtocolKey(baseline.protocol) !== historyProtocolKey(comparison.protocol)) return { status: "protocol_mismatch" } as const;
   if (baseline.id === comparison.id) return { status: "same_session" } as const;
   const metrics = compareMetrics(baseline.summaryMetrics, comparison.summaryMetrics);

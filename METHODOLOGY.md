@@ -1,6 +1,6 @@
 # Kinema movement measurements
 
-Configuration `8.3` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
+Configuration `8.4` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
 
 ## Coordinates and landmarks
 

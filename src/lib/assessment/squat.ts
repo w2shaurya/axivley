@@ -82,10 +82,11 @@ function squatTrunk(input: AssessmentInput, threshold: number): RuleOutcome {
       [recurrence(input, [], { scope: "overall", unit: "°", threshold })]);
   }
   const trace = input.analysis.series.find(series => series.id === "trunkInclination" && series.units === "°");
+  const observedTimes = new Set(trace?.timestampsMs.filter((_, i) => trace.raw[i] !== null));
   const forwardPeaks = repMeasurements(input, "trunkInclination", "°").flatMap(({ rep }) => {
     const samples = samplesInRep(trace, rep, "smoothed");
     if (!samples.every((point): point is RepMeasurement => finite(point.value))) return [];
-    return strongest(samples) ?? [];
+    return strongest(samples.filter(point => observedTimes.has(point.timestampMs))) ?? [];
   });
   const peak = strongest(forwardPeaks);
   const counts = recurrence(input, forwardPeaks, { scope: "overall", unit: "°", threshold });

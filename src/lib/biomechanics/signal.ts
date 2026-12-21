@@ -21,10 +21,16 @@ export function windowLength(fps: number, config: BiomechanicsConfig = defaultCo
 }
 
 /** Interpolate between valid clip times in ms, preserving the input unit, axis and sign. */
-export function interpolateGaps(raw: readonly Sample[], times: readonly number[], maxGapMs = defaultConfig.maxGapMs) {
+export function interpolateGaps(raw: readonly Sample[], times: readonly number[], maxGapMs = defaultConfig.maxGapMs,
+  hardGaps?: readonly boolean[]) {
   const values = raw.slice();
   let prev = -1;
   raw.forEach((end, i) => {
+    if (hardGaps?.[i]) {
+      values[i] = null;
+      prev = -1;
+      return;
+    }
     if (end === null) return;
     const start = raw[prev], span = times[i] - times[prev];
     if (prev >= 0 && start !== null && span > 0 && span <= maxGapMs) {
@@ -48,8 +54,8 @@ function weights(length: number) {
 
 /** Centered quadratic smoothing on the clip grid (ms, Hz), retaining input units, axis and sign. */
 export function smoothSignal(raw: readonly Sample[], times: readonly number[], fps: number,
-  config: BiomechanicsConfig = defaultConfig): Sample[] {
-  const input = interpolateGaps(raw, times, config.maxGapMs);
+  config: BiomechanicsConfig = defaultConfig, hardGaps?: readonly boolean[]): Sample[] {
+  const input = interpolateGaps(raw, times, config.maxGapMs, hardGaps);
   const length = windowLength(fps, config);
   if (input.length < length) return input;
   const kernel = weights(length), output = input.slice();

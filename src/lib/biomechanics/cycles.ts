@@ -34,18 +34,21 @@ type State = { phase: "waiting" } | { phase: "ready" | "active"; start: number }
 
 /** Clip times in ms, positive drop (% standing span) or elevation (°) above neutral. Peaks retain trace units. */
 export function detectCycles(values: Sample[], times: number[], baseline: number,
-  thresholds: CycleThresholds, config: BiomechanicsConfig): Rep[] {
+  thresholds: CycleThresholds, config: BiomechanicsConfig, raw: readonly Sample[] = values): Rep[] {
   const reps: Rep[] = [];
   let state: State = { phase: "waiting" };
   let nextStart = -Infinity;
+  const observed = values.map((value, i) => raw[i] === null ? null : value);
   for (let i = 0; i <= values.length; i++) {
     const value = values[i] ?? null;
-    const returned = value !== null && value - baseline <= thresholds.returnBand;
+    const returned = value !== null && raw[i] !== null && value - baseline <= thresholds.returnBand;
     if (state.phase === "active" && (returned || value === null)) {
       const end = returned ? i : i - 1;
-      const startMs = times[state.start], endMs = times[end], durationMs = endMs - startMs;
-      if (durationMs >= config.minDurationMs) {
-        const peak = peakIndex(values, state.start, end);
+      let start = state.start;
+      while (start <= end && raw[start] === null) start++;
+      const startMs = times[start], endMs = times[end], durationMs = endMs - startMs;
+      const peak = durationMs >= config.minDurationMs ? peakIndex(observed, start, end) : -1;
+      if (peak >= 0) {
         reps.push({
           repIndex: reps.length + 1, startMs, peakOrBottomMs: times[peak], endMs, durationMs,
           peakValue: values[peak], status: returned ? "complete" : "partial",

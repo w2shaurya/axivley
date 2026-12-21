@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pageFor, waitFor } from "./browser-cdp.mjs";
@@ -101,31 +102,76 @@ function guardRequests(devtools, sessionId, origin) {
   };
 }
 
-async function downloadPose(devtools, page, context, directory) {
+const downloadGuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
+const retryDownload = new Set(["cdp_timeout", "no_start", "canceled", "incomplete", "unreadable"]);
+
+async function downloadedBytes(directory, guid) {
+  const files = await readdir(directory, { withFileTypes: true });
+  const ready = files.filter(file => file.isFile() && downloadGuid.test(file.name) && (!guid || file.name === guid));
+  if (ready.length !== 1) return null;
+  return readFile(join(directory, ready[0].name));
+}
+
+async function downloadPose(devtools, page, context, directory, origin, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
   let download;
+  let fileError = false;
+  const { frameTree } = await page.send("Page.getFrameTree");
+  const frameId = frameTree.frame.id;
   devtools.watch(undefined, (method, params) => {
-    if (method === "Browser.downloadWillBegin") download = { guid: params.guid, state: "inProgress" };
+    if (method === "Browser.downloadWillBegin" && params.frameId === frameId &&
+      params.url.startsWith(`blob:${origin}/`) && downloadGuid.test(params.guid)) {
+      download ??= { guid: params.guid, state: "inProgress" };
+    }
     if (method === "Browser.downloadProgress" && download?.guid === params.guid) download.state = params.state;
   });
   try {
     await devtools.send("Browser.setDownloadBehavior", {
       behavior: "allowAndName", browserContextId: context, downloadPath: directory, eventsEnabled: true,
     });
-    requireValue(await page.evaluate(clickText, 'section[aria-labelledby="diagnostics-title"]', "Export Timestamped JSON"),
-      "The pose export button is missing.");
-    await waitFor("pose download", () => download && download.state !== "inProgress");
-    requireValue(download.state === "completed" && /^[a-f0-9-]+$/iu.test(download.guid), "The pose download did not complete.");
-    return await readFile(join(directory, download.guid));
+    const clicked = await page.evaluate(clickText, 'section[aria-labelledby="diagnostics-title"]', "Export Timestamped JSON");
+    if (clicked === false) return { reason: "missing_button" };
+    if (clicked !== true) return { reason: "cdp_failure" };
+    for (;;) {
+      if (download?.state === "canceled") return { reason: "canceled" };
+      // Chromium moves the transfer to its bare GUID only after finalizing the file.
+      const bytes = await downloadedBytes(directory, download?.guid).catch(() => {
+        fileError = true;
+        return null;
+      });
+      if (bytes?.length) return { bytes };
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await delay(Math.min(80, remaining));
+    }
+    if (download?.state === "inProgress") {
+      await devtools.send("Browser.cancelDownload", { guid: download.guid, browserContextId: context }).catch(() => {});
+    }
+    return { reason: download?.state === "completed" || fileError ? "unreadable" : download ? "incomplete" : "no_start" };
   } finally {
     devtools.unwatch(undefined);
   }
+}
+
+export async function runPoseDownloads(devtools, page, context, directory, origin, privateRun, timeoutMs = 60_000) {
+  const downloadFailures = [];
+  for (let i = 0; i < 2; i++) {
+    const attemptDir = await mkdtemp(join(directory, "attempt-"));
+    const outcome = await downloadPose(devtools, page, context, attemptDir, origin, timeoutMs)
+      .catch(error => ({ reason: / timed out\.$/u.test(error?.message) ? "cdp_timeout" : "cdp_failure" }));
+    if (!await privateRun()) return { stage: "privacy", downloadFailures };
+    if (outcome.bytes) return { bytes: outcome.bytes, downloadFailures };
+    downloadFailures.push(outcome.reason);
+    if (!retryDownload.has(outcome.reason)) break;
+  }
+  return { stage: "download", downloadFailures };
 }
 
 export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish) {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   let stage = "setup", context, sessionId, tempRoot, directory, rendered, snapshot, inference, build;
-  let browserResultMs;
+  let browserResultMs, downloadFailures;
   try {
     tempRoot = await realpath(tmpdir());
     directory = await mkdtemp(join(tempRoot, "kinema-download-"));
@@ -177,15 +223,20 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     snapshot = exact?.snapshot;
     inference = exact?.inference;
     stage = "download";
-    const bytes = await downloadPose(devtools, page, context, directory);
-    stage = "privacy";
-    requireValue(await privateRun(), "Browser privacy check failed.");
+    const transfer = await runPoseDownloads(devtools, page, context, directory, origin, privateRun);
+    downloadFailures = transfer.downloadFailures;
+    if (!transfer.bytes) {
+      stage = transfer.stage;
+      throw new Error("Pose download failed.");
+    }
     stage = "export";
-    const poseDigest = await publish(bytes);
+    const poseDigest = await publish(transfer.bytes);
     return { status: snapshot ? "completed" : "failed", ...(snapshot ? {} : { stage: "snapshot" }),
-      elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build };
+      elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build,
+      ...(downloadFailures.length && { downloadFailures }) };
   } catch {
-    return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build };
+    return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build,
+      ...(downloadFailures?.length && { downloadFailures }) };
   } finally {
     if (sessionId) devtools.unwatch(sessionId);
     if (context) await devtools.send("Target.disposeBrowserContext", { browserContextId: context }).catch(() => {});

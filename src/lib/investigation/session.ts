@@ -3,6 +3,7 @@ import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import type { SavedSessionRecord } from "@/lib/history/record";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
+import { armComparisonDecision } from "./arm-comparison";
 import { deriveEvidence } from "./evidence";
 import { stepOrder, type Decision, type InvestigationAction, type InvestigationState, type Outcome } from "./types";
 
@@ -61,7 +62,10 @@ function deriveDecision(state: Pick<InvestigationState, "evidence" | "initialRea
 export function startInvestigation(runId: number, analysis: MovementAnalysisResult, assessment: MovementAssessmentResult,
   quality: PoseQualitySummary, history: readonly SavedSessionRecord[] = []): InvestigationState {
   const { evidence, reason, observations, reps } = deriveEvidence(analysis, assessment, quality, history);
-  const state = { runId, revision: 0, initialReason: reason, evidence, observations,
+  const comparisonSupport: InvestigationState["comparisonSupport"] = evidence.kind === "arm" ? "available" :
+    analysis.movement === "arm-raise" && analysis.viewCheck.effectiveView === "front" && analysis.completeRepCount
+      ? "unavailable" : "not_applicable";
+  const state = { runId, revision: 0, initialReason: reason, evidence, observations, comparisonSupport,
     completeRepCount: analysis.completeRepCount, answers: {},
     reps: reps.map(({ repIndex, startMs, peakOrBottomMs, endMs, durationMs }) =>
       ({ repIndex, startMs, peakOrBottomMs, endMs, durationMs })),
@@ -107,11 +111,6 @@ export function advanceInvestigation(state: InvestigationState, action: Investig
 }
 
 export function armComparisonNotice(state: InvestigationState): string | null {
-  if (state.evidence.kind !== "arm") return null;
-  const { decision } = state;
-  if (decision.status === "completed" && decision.currentStep === "arm_comparison") return null;
-  if (decision.status === "completed" &&
-    (decision.currentStep === "withheld_plane" || decision.currentStep === "withheld_visibility")) return decision.reason;
-  if (decision.status === "paused_for_symptoms") return "Left-to-right comparison is withheld while movement review is paused.";
-  return "Left-to-right comparison is withheld until the movement plane and visibility are confirmed.";
+  const comparison = armComparisonDecision(state);
+  return comparison.status === "withheld" ? comparison.notice : null;
 }

@@ -59,6 +59,7 @@ export type SummaryMetric = {
 );
 
 export type Highlight = { seriesId: string; frameIndex: number; timestampMs: number; value: number };
+export type ArmComparisonSupport = { eligibleReps: number[]; sideEligibleReps: Record<Side, number> };
 export type AnalysisReason = PoseQualitySummary["reasons"][number] | "invalid_input" |
   "uncertain_view" | "arm_view_conflict" | "no_measured_side" | "unknown_facing" |
   "insufficient_trace" | "invalid_baseline" | "low_wrist_visibility" |
@@ -79,6 +80,7 @@ export type MovementAnalysisResult = PoseProtocol & {
   series: Series[];
   summaryMetrics: SummaryMetric[];
   highlights: Highlight[];
+  armComparison?: ArmComparisonSupport;
 } & (
   | { countEligible: true; completeRepCount: number }
   | { countEligible: false; completeRepCount: null }
@@ -86,6 +88,7 @@ export type MovementAnalysisResult = PoseProtocol & {
 
 export type Context = {
   frames: PixelFrame[];
+  outOfFrame?: ReadonlySet<number>[];
   timestampsMs: number[];
   frameIndices: number[];
   fps: number;
@@ -93,6 +96,9 @@ export type Context = {
   facing: Facing;
 };
 
-export type Measures = Pick<MovementAnalysisResult, "reps" | "series" | "summaryMetrics" | "highlights">;
+export type Measures = Pick<MovementAnalysisResult, "reps" | "series" | "summaryMetrics" | "highlights" | "armComparison"> & {
+  trackingSource?: TrackingSource;
+  limitations?: string[];
+};
 export type MeasurementError = { error: "insufficient_trace" | "invalid_baseline" };
 export type Pipeline = MeasurementError | Measures;

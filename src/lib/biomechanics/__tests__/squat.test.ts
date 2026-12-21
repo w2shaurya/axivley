@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
+import { buildPoseExport } from "@/lib/benchmark/exportPose";
+import { parsePoseExport } from "@/lib/benchmark/readPose";
+import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { defaultConfig } from "../config";
 import { squat } from "../squat";
 import type { Context, PixelFrame } from "../types";
@@ -37,7 +40,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.3");
+  expect(result.configVersion).toBe("8.4");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);
@@ -258,4 +261,37 @@ test("one complete rep has no depth spread and a backward trunk lean stays negat
   expect(result.completeRepCount).toBe(1);
   expect(result.summaryMetrics[1].value).toBeCloseTo(-25, 9);
   expect(result.summaryMetrics.slice(3).every(m => m.status === "unavailable" && m.value === null)).toBe(true);
+});
+test("counts from the supported leg when a high-confidence ankle is out of frame", () => {
+  const input = fixture("squat", "front");
+  for (const { landmarks } of input.frames) {
+    landmarks[28].x = -0.01;
+    landmarks[28].visibility = 1;
+  }
+  const result = run(input);
+  expect(result.completeRepCount).toBe(3);
+  expect(result.summaryMetrics.find(metric => metric.id === "leftKneeOffset")?.status).toBe("available");
+  for (const id of ["rightKneeOffset", "hipDisplacement"]) {
+    expect(result.summaryMetrics.find(metric => metric.id === id)?.value).toBeNull();
+  }
+  expect(result.highlights.some(point => point.seriesId === "rightKneeOffset")).toBe(false);
+  expect(parsePoseExport(buildPoseExport(input, evaluatePoseQuality(input))).frames[0].landmarks[28].x).toBe(-0.01);
+});
+
+test("withholds a standing reference when both ankles are out of frame", () => {
+  const input = fixture("squat", "front");
+  for (const { landmarks } of input.frames) {
+    landmarks[27].y = 1.01;
+    landmarks[28].y = 1.01;
+  }
+  expect(run(input)).toMatchObject({ countEligible: false, summaryMetrics: [], reasons: expect.arrayContaining(["invalid_baseline"]) });
+});
+
+test("keeps profile counts when the near knee leaves the image", () => {
+  const input = fixture("squat", "side");
+  // Keep the near ankle and hip supported so the counting reference is intact.
+  for (const frame of input.frames.slice(55, 65)) frame.landmarks[26].y = -0.01;
+  const result = run(input);
+  expect(result).toMatchObject({ measuredSide: "right", completeRepCount: 3 });
+  expect(result.summaryMetrics.find(metric => metric.id === "kneeFlexion")?.repValues[0].value).toBeNull();
 });

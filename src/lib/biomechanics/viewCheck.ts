@@ -1,7 +1,8 @@
 import type { PoseFrame, PoseProtocol } from "@/lib/pose/types";
+import { isInFrame } from "@/lib/pose/image-support";
 import { protocolKeyFor } from "@/lib/pose/protocols";
 import type { BiomechanicsConfig } from "./config";
-import { joints, midpoint } from "./geometry";
+import { joints, midpoint, verticalAngle } from "./geometry";
 import { quantile } from "./signal";
 import type { Facing, MeasuredSide, PixelFrame, Point, Side, ViewCheck, ViewUncertainty } from "./types";
 
@@ -22,24 +23,66 @@ function torsoRatios(frame: PixelFrame, minLength: number) {
   return { shoulder: distance(a, b) / height, hip: distance(c, d) / height, frontFacing };
 }
 
-function classify(shoulder: number, hip: number, config: BiomechanicsConfig) {
+function classify(shoulder: number, hip: number, config: BiomechanicsConfig): "front" | "side" | "uncertain" {
   if (shoulder >= config.frontShoulderMin && hip >= config.frontHipMin) return "front";
   if (shoulder <= config.sideShoulderMax && hip <= config.sideHipMax) return "side";
   return "uncertain";
 }
 
+type TorsoRatios = NonNullable<ReturnType<typeof torsoRatios>>;
+
+function viewVotes(ratios: TorsoRatios[], config: BiomechanicsConfig) {
+  const shoulderRatio = quantile(ratios.map(r => r.shoulder));
+  const hipRatio = quantile(ratios.map(r => r.hip));
+  const candidate = shoulderRatio === null || hipRatio === null ? "uncertain" as const : classify(shoulderRatio, hipRatio, config);
+  const agrees = ratios.filter(r => classify(r.shoulder, r.hip, config) === candidate);
+  return {
+    candidate, shoulderRatio, hipRatio,
+    viewAgreement: candidate === "uncertain" ? 0 : agrees.length / ratios.length,
+    frontAgreement: candidate === "front" ? agrees.filter(r => r.frontFacing).length / ratios.length : 0,
+  };
+}
+
+function down(frame: PixelFrame, config: BiomechanicsConfig) {
+  return [joints.left, joints.right].every(({ shoulder, elbow }) => {
+    const a = frame[shoulder], b = frame[elbow];
+    const angle = a && b ? verticalAngle(a, b, "down", config.minLengthPx) : null;
+    return angle !== null && angle <= config.armDeg.returnBand;
+  });
+}
+
+function runCount(samples: readonly boolean[], times: readonly number[], minMs: number, maxGapMs: number) {
+  let start = 0, count = 0;
+  for (let i = 0; i < samples.length; i++) {
+    if (!samples[i]) continue;
+    if (!samples[i - 1] || times[i] - times[i - 1] > maxGapMs) start = i;
+    if ((!samples[i + 1] || times[i + 1] - times[i] > maxGapMs) && times[i] - times[start] >= minMs) count++;
+  }
+  return count;
+}
+
+function armsDownVotes(frames: PixelFrame[], times: readonly number[], ratios: (TorsoRatios | null)[], config: BiomechanicsConfig) {
+  const side = ratios.map(r => !!r && classify(r.shoulder, r.hip, config) === "side");
+  if (runCount(side, times, config.baselineMs, config.maxGapMs)) return null;
+  const armsDown = frames.map((frame, i) => !!ratios[i] && down(frame, config));
+  if (runCount(armsDown, times, config.baselineMs / 2, config.maxGapMs) < 2) return null;
+  const votes = viewVotes(ratios.filter((r, i): r is TorsoRatios => r !== null && armsDown[i]), config);
+  return votes.candidate === "front" && votes.viewAgreement >= config.minViewAgreement &&
+    votes.frontAgreement >= config.minViewAgreement ? votes : null;
+}
+
 /** Check torso proportions in image pixels and facing from anatomical order along +x (image right).
  * Coverage and agreement are unitless fractions. Only squats can use an opposite view automatically. */
 export function checkView(frames: PixelFrame[], { movement, requestedView }: PoseProtocol,
-  config: BiomechanicsConfig): ViewCheck {
-  const ratios = frames.map(f => torsoRatios(f, config.minLengthPx)).filter(r => r !== null);
-  const shoulderRatio = quantile(ratios.map(r => r.shoulder));
-  const hipRatio = quantile(ratios.map(r => r.hip));
+  config: BiomechanicsConfig, times: readonly number[]): ViewCheck {
+  const allRatios = frames.map(f => torsoRatios(f, config.minLengthPx));
+  const ratios = allRatios.filter(r => r !== null);
   const torsoCoverage = frames.length ? ratios.length / frames.length : 0;
-  const candidate = shoulderRatio === null || hipRatio === null
-    ? "uncertain" : classify(shoulderRatio, hipRatio, config);
-  const viewAgreement = candidate === "uncertain" ? 0
-    : ratios.filter(({ shoulder, hip }) => classify(shoulder, hip, config) === candidate).length / ratios.length;
+  const full = viewVotes(ratios, config);
+  const reference = torsoCoverage >= config.minTorsoCoverage && movement === "arm-raise" &&
+    full.candidate === "front" && full.viewAgreement < config.minViewAgreement
+    ? armsDownVotes(frames, times, allRatios, config) : null;
+  const { candidate, shoulderRatio, hipRatio, viewAgreement, frontAgreement } = reference ?? full;
   const details = { requestedView, shoulderRatio, hipRatio, torsoCoverage, viewAgreement };
   const blocked = { effectiveView: null, effectiveProtocol: null } as const;
   const uncertain = (reason: ViewUncertainty): ViewCheck => ({
@@ -49,9 +92,8 @@ export function checkView(frames: PixelFrame[], { movement, requestedView }: Pos
   if (torsoCoverage < config.minTorsoCoverage) return uncertain("low_torso_coverage");
   if (candidate === "uncertain") return uncertain("oblique");
   if (viewAgreement < config.minViewAgreement) return uncertain("inconsistent");
-  if (movement === "arm-raise" && candidate === "front") {
-    const frontAgreement = ratios.filter(ratio => ratio.frontFacing && classify(ratio.shoulder, ratio.hip, config) === "front").length / ratios.length;
-    if (frontAgreement < config.minViewAgreement) return uncertain("front_back_ambiguous");
+  if (movement === "arm-raise" && candidate === "front" && frontAgreement < config.minViewAgreement) {
+    return uncertain("front_back_ambiguous");
   }
   if (movement === "arm-raise" && candidate !== requestedView) {
     return { ...details, ...blocked, status: "conflict", detectedView: candidate, metricEligibility: "capture_only" };
@@ -69,15 +111,15 @@ function visibilityScore(frames: PoseFrame[], side: Side, chain: "body" | "leg")
   for (const frame of frames) {
     if (!frame.detected) continue;
     for (const index of indices) {
-      const v = frame.landmarks[index]?.visibility;
-      if (Number.isFinite(v)) sum += v;
+      const point = frame.landmarks[index];
+      if (point && isInFrame(point) && Number.isFinite(point.visibility)) sum += point.visibility;
       count++;
     }
   }
   return count ? sum / count : 0;
 }
 
-/** Anatomical side with higher unitless mean visibility on detected frames, independent of image x. */
+/** Anatomical side with higher unitless mean visibility, treating out-of-frame points as unsupported. */
 export function selectSide(frames: PoseFrame[], minVisibility: number, chain: "body" | "leg" = "body"): MeasuredSide {
   const left = visibilityScore(frames, "left", chain), right = visibilityScore(frames, "right", chain);
   if (Math.max(left, right) < minVisibility || Math.abs(left - right) < Number.EPSILON) return "none";

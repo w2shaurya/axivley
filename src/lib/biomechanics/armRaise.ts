@@ -1,4 +1,5 @@
 import { detectCycles, neutralIndices } from "./cycles";
+import { armComparisonConvention, armComparisonSupport } from "./arm-comparison";
 import { angleABC, joints, trunkAngle, verticalAngle } from "./geometry";
 import { peaks, series, summarize } from "./metrics";
 import { coverage, quantile } from "./signal";
@@ -17,7 +18,8 @@ function elevation(ctx: Context, side: Side) {
     return angle;
   });
   const label = side === "left" ? "Left arm elevation from vertical" : "Right arm elevation from vertical";
-  const trace = series(ctx, side + "ArmElevation", label, "°", raw);
+  const trace = series(ctx, side + "ArmElevation", label, "°", raw,
+    { landmarks: [j.shoulder, j.elbow], range: "unsigned-angle" });
   trace.reducedConfidenceMs = reduced;
   return trace;
 }
@@ -29,24 +31,28 @@ function torsoRelative(ctx: Context, side: Side) {
     return shoulder && elbow && hip ? angleABC(elbow, shoulder, hip, ctx.config.minLengthPx) : null;
   });
   const label = side === "left" ? "Left upper-arm angle from torso" : "Right upper-arm angle from torso";
-  return series(ctx, `${side}ArmTorsoRelativeAngle`, label, "°", raw);
+  return series(ctx, `${side}ArmTorsoRelativeAngle`, label, "°", raw,
+    { landmarks: [j.shoulder, j.elbow, j.hip], range: "unsigned-angle" });
 }
 
-function difference(reps: Rep[], left: SummaryMetric, right: SummaryMetric, field: "value" | "timestampMs") {
+function difference(reps: Rep[], left: SummaryMetric, right: SummaryMetric, field: "value" | "timestampMs", eligible: Set<number>) {
   const values = reps.map(({ repIndex }, i) => {
     const a = left.repValues[i][field], b = right.repValues[i][field];
-    return { repIndex, value: a === null || b === null ? null : a - b, timestampMs: null };
+    return { repIndex, value: !eligible.has(repIndex) || a === null || b === null ? null : a - b, timestampMs: null };
   });
   return field === "value"
-    ? summarize(reps, values, "peakDifference", "Peak elevation difference", "°", "Left minus right peak elevation.")
-    : summarize(reps, values, "peakTimingOffset", "Peak timing offset", "ms", "Left minus right peak time. Positive means left later.");
+    ? summarize(reps, values, "peakDifference", "Peak elevation difference", "°", armComparisonConvention[0])
+    : summarize(reps, values, "peakTimingOffset", "Peak timing offset", "ms", armComparisonConvention[1]);
 }
 
 function frontArms(first: Series, second: Series, reps: Rep[]): Measures {
   const left = peaks(first, reps, elevationConvention), right = peaks(second, reps, elevationConvention);
+  const armComparison = armComparisonSupport(first, second, left, right, reps);
+  const eligible = new Set(armComparison.eligibleReps);
   return {
-    reps, series: [first, second], highlights: [],
-    summaryMetrics: [left, right, difference(reps, left, right, "value"), difference(reps, left, right, "timestampMs")],
+    reps, series: [first, second], highlights: [], armComparison,
+    summaryMetrics: [left, right, difference(reps, left, right, "value", eligible),
+      difference(reps, left, right, "timestampMs", eligible)],
   };
 }
 
@@ -54,7 +60,8 @@ function sideArm(ctx: Context, side: Side, arm: Series, reps: Rep[], neutral: nu
   const angles = ctx.frames.map(f => trunkAngle(f, side, ctx.facing, ctx.config.minLengthPx));
   const baseline = quantile(neutral.map(i => angles[i]));
   const change = series(ctx, "trunkChange", "Trunk inclination change", "°",
-    angles.map(v => v === null || baseline === null ? null : v - baseline));
+    angles.map(v => v === null || baseline === null ? null : v - baseline),
+    { landmarks: [joints[side].hip, joints[side].shoulder] });
   return {
     reps, series: [arm, change], highlights: [],
     summaryMetrics: [
@@ -74,6 +81,19 @@ function withTorsoAngles(result: Measures, ctx: Context, sides: readonly Side[])
   return result;
 }
 
+function frontCountingTrace(ctx: Context, mean: Series, left: Series, right: Series) {
+  const sufficient = coverage(mean.raw) >= ctx.config.minTraceCoverage;
+  const cropped = (trace: Series, side: Side) => ctx.outOfFrame?.some((indices, i) => trace.raw[i] === null &&
+    (indices.has(joints[side].shoulder) || indices.has(joints[side].elbow)));
+  const hardGap = cropped(left, "left") || cropped(right, "right");
+  if (sufficient && !hardGap) return mean;
+  const usable = ([["left", left], ["right", right]] as const)
+    .map(([side, trace]) => ({ trace, coverage: coverage(trace.raw), cropped: Boolean(cropped(trace, side)) }))
+    .filter(candidate => candidate.coverage >= ctx.config.minTraceCoverage && (!sufficient || !candidate.cropped));
+  usable.sort((a, b) => Number(a.cropped) - Number(b.cropped) || b.coverage - a.coverage);
+  return usable[0]?.trace ?? mean;
+}
+
 /** Projected arm angles in unsigned degrees from image down and the shoulder-to-hip line.
  * Trunk change is forward positive and event times are clip ms. */
 export function armRaise(ctx: Context, source: TrackingSource): Pipeline {
@@ -84,15 +104,21 @@ export function armRaise(ctx: Context, source: TrackingSource): Pipeline {
     const b = second.raw[i];
     return a === null || b === null ? null : (a + b) / 2;
   }) : first.raw;
-  if (coverage(raw) < config.minTraceCoverage) return { error: "insufficient_trace" };
-  const neutral = neutralIndices(raw, timestampsMs, config.armDeg.returnBand, config);
-  const baseline = quantile(neutral.map(i => raw[i]));
+  const mean = second ? series(ctx, "meanElevation", "Mean arm elevation from vertical", "°", raw,
+    { landmarks: [joints.left.shoulder, joints.left.elbow, joints.right.shoulder, joints.right.elbow], range: "unsigned-angle" }) : first;
+  const trace = second ? frontCountingTrace(ctx, mean, first, second) : first;
+  if (coverage(trace.raw) < config.minTraceCoverage) return { error: "insufficient_trace" };
+  const neutral = neutralIndices(trace.raw, timestampsMs, config.armDeg.returnBand, config);
+  const baseline = quantile(neutral.map(i => trace.raw[i]));
   if (baseline === null) return { error: "invalid_baseline" };
-  const trace = second ? series(ctx, "meanElevation", "Mean arm elevation from vertical", "°", raw) : first;
-  const reps = detectCycles(trace.smoothed, timestampsMs, baseline, config.armDeg, config);
+  const reps = detectCycles(trace.smoothed, timestampsMs, baseline, config.armDeg, config, trace.raw);
   if (source !== "bilateral") return withTorsoAngles(sideArm(ctx, source, first, reps, neutral), ctx, [source]);
   if (!second) return { error: "insufficient_trace" };
   const result = frontArms(first, second, reps);
-  result.series.push(trace);
+  if (trace === mean) result.series.push(mean);
+  else {
+    result.trackingSource = trace === first ? "left" : "right";
+    result.limitations = ["Rep timing uses the arm with sufficient tracking."];
+  }
   return withTorsoAngles(result, ctx, ["left", "right"]);
 }

@@ -5,7 +5,6 @@ import type { Rep, Side } from "@/lib/biomechanics/types";
 export const armComparisonRules = [
   "front_arm_raise_peak_elevation_difference", "front_arm_raise_peak_timing_offset",
 ] as const;
-export const armComparisonMetrics = ["peakDifference", "peakTimingOffset"] as const;
 
 export type ReplayEvidence = { repIndex: number; timestampMs: number; label: string };
 type KneeReading = { side: Side; offsetPct: number; changePp: number };
@@ -70,7 +69,12 @@ export type InvestigationState = {
   initialReason: string;
   answers: Answers;
   decision: Decision;
+  comparisonSupport: "available" | "unavailable" | "not_applicable";
 };
+
+export type ArmComparisonDecision =
+  | { status: "confirmed" | "not_applicable" }
+  | { status: "withheld"; notice: string };
 
 export type InvestigationAction = { runId: number; revision: number } & (
   | { type: "answer"; step: Step; choice: unknown }

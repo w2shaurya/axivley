@@ -15,7 +15,8 @@ describe("analysis view model", () => {
     expect(percentages.series.map(({ id }) => id)).toEqual(["hipDrop"]);
     expect(angles.rows.map((row) => row.timestampMs)).toEqual(clip.frames.map((frame) => frame.timestampMs));
     expect(angles.rows[60]).toMatchObject({ timestampMs: 2000, "kneeFlexion-raw": null });
-    expect(angles.rows[60]["kneeFlexion-smoothed"]).toBeGreaterThan(90);
+    expect(angles.rows[60]["kneeFlexion-smoothed"]).toBeNull();
+    expect(result.series.find(trace => trace.id === "kneeFlexion")?.smoothed[60]).toBeGreaterThan(90);
     expect(angles.rows[150]).toMatchObject({ timestampMs: 5000, "kneeFlexion-raw": null, "kneeFlexion-smoothed": null });
     expect(percentages.rows[150]).toHaveProperty("hipDrop-smoothed", result.series[0].smoothed[150]);
   });

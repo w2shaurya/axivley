@@ -6,7 +6,8 @@ import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import { downloadPose } from "@/lib/benchmark/download-pose";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { loadSavedSessions } from "@/lib/history/storage";
-import { advanceInvestigation, armComparisonNotice, startInvestigation } from "@/lib/investigation/session";
+import { armComparisonDecision } from "@/lib/investigation/arm-comparison";
+import { advanceInvestigation, startInvestigation } from "@/lib/investigation/session";
 import type { InvestigationState } from "@/lib/investigation/types";
 import type { ExtractionProgress } from "@/lib/pose/extract-pose";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
@@ -114,18 +115,20 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
   onSetup: (target: "protocol" | "file") => void;
 }) {
   const [investigation, dispatch] = useReducer(advanceInvestigation, session.investigation);
+  const comparison = armComparisonDecision(investigation);
   const pauseNote = investigation.decision.status === "paused_for_symptoms" ? investigation.decision.note : "";
   return <>
-    <InvestigationPanel state={investigation} dispatch={dispatch} onJump={onJump} onSetup={onSetup} source={session.source} />
+    <InvestigationPanel state={investigation} comparison={comparison} dispatch={dispatch} onJump={onJump} onSetup={onSetup} source={session.source} />
     <section aria-label="Printable report" className="rounded-panel border border-line bg-panel p-4 sm:p-5">
       <PrintControls key={pauseNote} label="Print movement report" noteAvailable={Boolean(pauseNote.trim())}
         document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
     </section>
     <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
-      durationMs={session.result.clip.durationS * 1000} onJump={onJump} comparisonNotice={armComparisonNotice(investigation)}
+      durationMs={session.result.clip.durationS * 1000} onJump={onJump} comparison={comparison}
       movementPaused={investigation.decision.status === "paused_for_symptoms"} source={session.source} />
     {session.source === "local" && <>
-      <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment} />
+      <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment}
+        comparison={comparison} />
       <Diagnostics {...session} />
     </>}
   </>;

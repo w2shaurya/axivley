@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { findBrowser, pageFor, productionOrigin, waitFor, withBrowser } from "./browser-cdp.mjs";
-import { isMain } from "./benchmark-files.mjs";
+import { isMain, withBenchmarkModules } from "./benchmark-files.mjs";
 
 const run = promisify(execFile);
 
@@ -111,12 +111,47 @@ export async function makeFixture(browser, origin, output) {
   }, { args: ["--headless=new"] });
 }
 
+export async function checkRuntimeParity(browser, cases) {
+  const { build } = await import("vite");
+  const result = await build({
+    configFile: false, logLevel: "silent", resolve: { tsconfigPaths: true },
+    build: { write: false, minify: false,
+      lib: { entry: "src/lib/benchmark/parity.ts", name: "KinemaParity", formats: ["iife"] } },
+  });
+  const [bundle] = Array.isArray(result) ? result : [result];
+  const script = bundle.output.find(chunk => chunk.type === "chunk").code;
+  return withBenchmarkModules(async load => {
+    const parity = await load("parity");
+    await withBrowser(browser, async devtools => {
+      const { targetId } = await devtools.send("Target.createTarget", { url: "about:blank" });
+      const { sessionId } = await devtools.send("Target.attachToTarget", { targetId, flatten: true });
+      const page = pageFor(devtools, sessionId);
+      await page.send("Runtime.evaluate", { expression: script });
+      for (const { entry, pose } of cases) {
+        const chrome = await page.evaluate((request, payload) => globalThis.KinemaParity.replayParityCase(request, payload), entry, pose);
+        const check = parity.compareParity(chrome, parity.replayParityCase(entry, pose));
+        assert.equal(check.status, "match", `Runtime parity failed for ${entry.clipId}/${entry.requestedProtocol}.`);
+      }
+    }, { args: ["--headless=new"] });
+  });
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     "base-url": { type: "string", default: "http://127.0.0.1:3000" }, browser: { type: "string" },
   } });
   const origin = await productionOrigin(values["base-url"]);
   const browser = await findBrowser(values.browser);
+  let synthetic;
+  await withBenchmarkModules(async load => {
+    const { syntheticBenchmarkCases } = await load("synthetic");
+    const { protocols } = await load("/src/lib/pose/protocols.ts");
+    synthetic = syntheticBenchmarkCases().map(({ entry, pose }) => ({
+      entry, pose: { ...pose, clip: { ...pose.clip, requestedView: protocols[entry.requestedProtocol].requestedView } },
+    }));
+  });
+  await checkRuntimeParity(browser, synthetic);
+  console.log(`Passed exact Chromium/Node parity for ${synthetic.length} synthetic requests.`);
   const temp = await realpath(tmpdir());
   const root = await mkdtemp(join(temp, "kinema-batch-smoke-"));
   try {
@@ -155,8 +190,8 @@ async function main() {
     assert.equal(log.attempts.length, 1);
     assert.equal(log.attempts[0].status, "completed");
     assert.equal(log.attempts[0].source, "mp4");
-    assert.equal(log.attempts[0].snapshot.configVersion, "8.3");
-    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.3");
+    assert.equal(log.attempts[0].snapshot.configVersion, "8.4");
+    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.4");
     assert.ok(log.attempts[0].rendered.quality && log.attempts[0].inference.requestedSamples > 0);
     assert.ok(["GPU", "CPU"].includes(log.attempts[0].inference.delegate) && log.attempts[0].inference.inferenceMs > 0);
     assert.equal(parity.comparable, 1);

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { runPoseDownloads } from "../../../scripts/batch-browser.mjs";
 import { catalogCases, scaffoldManifest } from "./catalog";
 import { compareParity, replayParityCase } from "./parity";
 import { syntheticBenchmarkCases } from "./synthetic";
@@ -22,6 +23,86 @@ function cli(script: string, ...args: string[]) {
 async function json(path: string, data: unknown) {
   await writeFile(path, JSON.stringify(data));
 }
+
+test.each(["cdp_timeout", "no_start", "canceled", "incomplete", "unreadable"] as const)(
+  "recovers from %s in the same review and reads the finalized file without a terminal event", async reason => {
+    const origin = "http://127.0.0.1:3000";
+    const guid = "11111111-1111-1111-1111-111111111111";
+    const dirs: string[] = [];
+    let listener: (method: string, event: object) => void = () => {};
+    let clicks = 0, privacyChecks = 0, cancels = 0;
+    const devtools = {
+      async send(method: string, params: { downloadPath?: string }) {
+        if (method === "Browser.setDownloadBehavior") dirs.push(params.downloadPath!);
+        if (method === "Browser.cancelDownload") cancels++;
+      },
+      watch(_: unknown, callback: typeof listener) { listener = callback; },
+      unwatch() { listener = () => {}; },
+    };
+    const begin = (frameId = "frame") => listener("Browser.downloadWillBegin", { frameId, url: `blob:${origin}/fixture`, guid });
+    const state = (value: string) => listener("Browser.downloadProgress", { guid, state: value });
+    const page = {
+      async send() { return { frameTree: { frame: { id: "frame" } } }; },
+      async evaluate() {
+        clicks++;
+        if (clicks === 1) {
+          if (reason === "cdp_timeout") throw new Error("Runtime.evaluate timed out.");
+          begin("unrelated-frame");
+          if (reason !== "no_start") begin();
+          if (reason === "canceled") state("canceled");
+          if (reason === "unreadable") state("completed");
+          if (reason === "incomplete") await writeFile(join(dirs[0], guid + ".crdownload"), "unfinished");
+        } else {
+          begin();
+          await writeFile(join(dirs[1], guid), "{}");
+        }
+        return true;
+      },
+    };
+    const outcome = await runPoseDownloads(devtools, page, "context", temp, origin, async () => ++privacyChecks > 0, 50);
+    expect(outcome.bytes?.toString()).toBe("{}");
+    expect(outcome.downloadFailures).toEqual([reason]);
+    expect(new Set(dirs).size).toBe(2);
+    expect(clicks).toBe(2);
+    expect(privacyChecks).toBe(2);
+    expect(cancels).toBe(Number(reason === "incomplete"));
+  },
+);
+
+test("stops after two download timeouts and reports only reason codes", async () => {
+  const devtools = { async send() {}, watch() {}, unwatch() {} };
+  const page = { async send() { return { frameTree: { frame: { id: "frame" } } }; }, async evaluate() { return true; } };
+  const outcome = await runPoseDownloads(devtools, page, "context", temp, "http://127.0.0.1:3000", async () => true, 5);
+  expect(outcome).toEqual({ stage: "download", downloadFailures: ["no_start", "no_start"] });
+});
+
+test("waits for the final file after Chromium reports completion", async () => {
+  const origin = "http://127.0.0.1:3000";
+  const guid = "11111111-1111-1111-1111-111111111111";
+  let directory = "";
+  let listener: (method: string, event: object) => void = () => {};
+  let write = Promise.resolve();
+  const devtools = {
+    async send(_: string, params: { downloadPath?: string }) { if (params.downloadPath) directory = params.downloadPath; },
+    watch(_: unknown, callback: typeof listener) { listener = callback; },
+    unwatch() { listener = () => {}; },
+  };
+  const page = {
+    async send() { return { frameTree: { frame: { id: "frame" } } }; },
+    async evaluate() {
+      listener("Browser.downloadWillBegin", { frameId: "frame", url: `blob:${origin}/fixture`, guid });
+      listener("Browser.downloadProgress", { guid, state: "completed" });
+      write = new Promise<void>((resolve, reject) => {
+        setTimeout(() => { writeFile(join(directory, guid), "{}").then(resolve, reject); }, 20);
+      });
+      return true;
+    },
+  };
+  const outcome = await runPoseDownloads(devtools, page, "context", temp, origin, async () => true, 500);
+  await write;
+  expect(outcome.bytes?.toString()).toBe("{}");
+  expect(outcome.downloadFailures).toEqual([]);
+});
 
 test("catalog scaffolds the locked cases with blank blind labels and exact mismatch requests", () => {
   const { cases } = scaffoldManifest("dev-tuning", false);

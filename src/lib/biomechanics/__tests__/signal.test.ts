@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
+import { defaultConfig } from "../config";
+import { series } from "../metrics";
+import type { Context } from "../types";
 import { interpolateGaps, quantile, smoothSignal, windowLength } from "../signal";
 
 const indices = Array.from({ length: 61 }, (_, i) => i);
@@ -44,6 +47,27 @@ test("never smooths across a long gap or overwrites short segments", () => {
   const smooth = smoothSignal(raw, times, 30);
   raw.forEach((v, i) => v === null ? expect(smooth[i]).toBeNull() : expect(smooth[i]).toBeCloseTo(v, 10));
   expect(smoothSignal([1, 4, 1], [0, 33, 67], 30)).toEqual([1, 4, 1]);
+});
+
+test("a single out-of-frame gap separates filter windows even within 150 ms", () => {
+  const raw = indices.map(i => i < 30 ? 10 : i === 30 ? null : 90);
+  const mask = indices.map(i => i === 30);
+  const filtered = smoothSignal(raw, times, 30, undefined, mask);
+  expect(filtered[30]).toBeNull();
+  expect(filtered.slice(25, 30)).toEqual([10, 10, 10, 10, 10]);
+  expect(filtered.slice(31, 36)).toEqual([90, 90, 90, 90, 90]);
+});
+
+test("bounds a near-zero angle before peak selection while retaining signed filter output", () => {
+  const raw = indices.map(i => 0.01 + 6 * Math.max(0, 25 - i, i - 35));
+  const ctx: Context = { frames: [], timestampsMs: times, frameIndices: indices, fps: 30, config: defaultConfig, facing: "unknown" };
+  const joint = series(ctx, "angle", "Angle", "°", raw, { range: "unsigned-angle" });
+  const signed = series(ctx, "trunk", "Trunk", "°", raw);
+  const offset = series(ctx, "offset", "Offset", "%", raw);
+  expect(Math.min(...joint.smoothed.map(value => value!))).toBe(0);
+  expect(Math.min(...signed.smoothed.map(value => value!))).toBeLessThan(0);
+  expect(offset.smoothed).toEqual(signed.smoothed);
+  expect(joint.raw).toEqual(raw);
 });
 
 test("computes median and interpolated low percentile ignoring missing samples", () => {

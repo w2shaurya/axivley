@@ -15,7 +15,7 @@ export function buildChartGroups(series: Series[]): ChartGroup[] {
       trace.timestampsMs.forEach((timestampMs, index) => {
         const row = rowsByTime.get(timestampMs) ?? { timestampMs };
         row[`${trace.id}-raw`] = trace.raw[index] ?? null;
-        row[`${trace.id}-smoothed`] = trace.smoothed[index] ?? null;
+        row[`${trace.id}-smoothed`] = trace.raw[index] == null ? null : trace.smoothed[index] ?? null;
         rowsByTime.set(timestampMs, row);
       });
     }

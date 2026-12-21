@@ -1,6 +1,8 @@
 # Movement assessment rules
 
-Version `8.3` describes motion visible in one recording. Every assessment shows the same scope note. “Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.” The rules describe the 2D projection. Clinical diagnoses, fault labels, injury-risk claims, muscle attributions, and overall health scores are outside their scope. Review thresholds remain provisional.
+Version `8.4` describes motion visible in one recording. Every assessment shows the same scope note. “Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.” The rules describe the 2D projection. Clinical diagnoses, fault labels, injury-risk claims, muscle attributions, and overall health scores are outside their scope. Review thresholds remain provisional.
+
+Evidence uses frames where the required landmarks lie inside the image and meet the visibility cutoff. A front arm comparison uses complete reps with a reliable peak for each arm and both wrists visible throughout. Guided review asks users to confirm the movement plane and visibility before showing or saving the comparison.
 
 `assessMovementAnalysis` reads the Day 3 result and the Day 2 quality summary. `src/lib/assessment/config.ts` defines the assessment thresholds. [Movement measurements](METHODOLOGY.md) defines the projection, smoothing, references, and repetition boundaries. Assessment compares the unrounded inputs. The workbench displays degree, percent, and percentage-point readings to one decimal and makes the value used by the rule available when the display rounds it. Left and right refer to the person in the recording. Jump times are integer milliseconds on the clip timeline.
 

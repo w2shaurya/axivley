@@ -1,5 +1,8 @@
 import type { AssessmentObservation, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
+import { armComparisonConvention, armComparisonMetrics } from "@/lib/biomechanics/arm-comparison";
+import { isArmComparisonMetric, isArmComparisonRule, visibleMovementReview } from "@/lib/investigation/arm-comparison";
+import type { ArmComparisonDecision } from "@/lib/investigation/types";
 import { protocolKeyFor, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
@@ -7,6 +10,7 @@ import { videoBasename, type ClipMetadata } from "@/lib/video/local-video";
 
 export const historySchemaVersion = "kinema.history.v1";
 export const historyNoteMaxLength = 240;
+export const unknownArmComparison = "Arm comparison confirmation is unknown for this saved session.";
 
 export type SavedSessionRecord = {
   schemaVersion: typeof historySchemaVersion;
@@ -40,7 +44,8 @@ export function includesMediaUrl(text: string) {
   return /\b(?:blob:|file:\/\/|data:video\/)/i.test(text);
 }
 
-export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, analysis, assessment }: {
+export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, analysis: rawAnalysis, assessment: rawAssessment,
+  comparison = { status: "not_applicable" } }: {
   id: string;
   savedAtIso: string;
   note: string;
@@ -48,7 +53,9 @@ export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, a
   quality: PoseQualitySummary;
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
+  comparison?: ArmComparisonDecision;
 }): SavedSessionRecord {
+  const { analysis, assessment } = visibleMovementReview(rawAnalysis, rawAssessment, comparison);
   const { fileName, durationS, widthPx, heightPx, sampleFps } = clip;
   const { movement, viewCheck } = analysis;
   const protocol = protocols[viewCheck.effectiveProtocol ?? protocolKeyFor(movement, analysis.requestedView)];
@@ -82,6 +89,23 @@ export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, a
       ...analysis.limitations,
       ...assessment.captureGuidance,
       ...assessment.suppressedCategories.map(({ detail }) => detail),
+      ...(comparison.status === "withheld" && rawAnalysis.armComparison?.eligibleReps.length
+        ? ["Arm comparison was unconfirmed when this session was saved."] : []),
     ])],
+  };
+}
+
+export function visibleSavedSession(session: SavedSessionRecord): SavedSessionRecord {
+  const { summaryMetrics, observations } = session;
+  if (!summaryMetrics.some(({ id }) => isArmComparisonMetric(id)) && !observations.some(({ id }) => isArmComparisonRule(id))) {
+    return session;
+  }
+  const confirmed = armComparisonMetrics.every((id, i) =>
+    summaryMetrics.some(metric => metric.id === id && metric.value !== null && metric.convention === armComparisonConvention[i]));
+  return confirmed ? session : {
+    ...session,
+    summaryMetrics: summaryMetrics.filter(({ id }) => !isArmComparisonMetric(id)),
+    observations: observations.filter(({ id }) => !isArmComparisonRule(id)),
+    limitations: [...new Set([...session.limitations, unknownArmComparison])],
   };
 }

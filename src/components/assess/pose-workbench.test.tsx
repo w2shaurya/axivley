@@ -3,7 +3,7 @@ import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
-import { fixture } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, obscure } from "@/lib/biomechanics/__tests__/fixtures";
 import { historyStorageKey, loadSavedSessions } from "@/lib/history/storage";
 import { protocolFromQuery } from "@/lib/pose/protocols";
 import type { PoseExtractionResult, PoseProtocol } from "@/lib/pose/types";
@@ -167,8 +167,8 @@ it("pauses movement, focuses the symptom step, clears optional details and keeps
   fireEvent.click(screen.getByRole("button", { name: "Save to History" }));
   await screen.findByText("Session saved in this browser.");
   const saved = loadSavedSessions().sessions[0];
-  expect(saved.summaryMetrics.some(({ id }) => id === "peakDifference")).toBe(true);
-  expect(saved.observations.some(({ id }) => id === "front_arm_raise_peak_elevation_difference")).toBe(true);
+  expect(saved.summaryMetrics.some(({ id }) => id === "peakDifference")).toBe(false);
+  expect(saved.observations.some(({ id }) => id === "front_arm_raise_peak_elevation_difference")).toBe(false);
   expect(JSON.stringify(saved)).not.toMatch(/private discomfort fixture|anterior-knee/);
   fireEvent.click(panel.getByRole("button", { name: "Clear details" }));
   expect(note.value).toBe("");
@@ -303,4 +303,41 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   expect(screen.queryByRole("link", { name: "View history" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(loadSavedSessions().sessions).toHaveLength(2);
+});
+it("saves individual arm angles after the movement plane is unconfirmed", async () => {
+  const panel = within(await setupInvestigation(fixture("arm-raise", "front"), "raise-front"));
+  fireEvent.click(panel.getByRole("button", { name: "Different or unsure" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save to History" }));
+  await screen.findByText("Session saved in this browser.");
+  const [saved] = loadSavedSessions().sessions;
+  expect(saved.summaryMetrics.some(metric => metric.id === "leftArmElevation")).toBe(true);
+  expect(saved.summaryMetrics.some(metric => ["peakDifference", "peakTimingOffset"].includes(metric.id))).toBe(false);
+  expect(saved.observations.some(observation => observation.category === "symmetry")).toBe(false);
+});
+
+it("withholds paired results while a wrist is obscured", async () => {
+  const input = fixture("arm-raise", "front");
+  obscure(input, [15]);
+  await setupInvestigation(input, "raise-front");
+  const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  expect(summary.getByText("Left arm elevation from vertical")).toBeTruthy();
+  expect(summary.queryByText("Peak elevation difference")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save to History" }));
+  await screen.findByText("Session saved in this browser.");
+  expect(loadSavedSessions().sessions[0].summaryMetrics.some(metric => metric.id === "peakTimingOffset")).toBe(false);
+});
+
+it("saves confirmed paired values from the same eligible reps shown in the review", async () => {
+  const input = fixture("arm-raise", "front");
+  obscure(input, [15], 40, 80);
+  const panel = within(await setupInvestigation(input, "raise-front"));
+  fireEvent.click(panel.getByRole("button", { name: "Yes, out to the sides" }));
+  fireEvent.click(panel.getByRole("button", { name: "Yes, both stayed visible" }));
+  expect(panel.getByRole("heading", { name: "Compare the recorded arm peaks" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save to History" }));
+  await screen.findByText("Session saved in this browser.");
+  const [saved] = loadSavedSessions().sessions;
+  const paired = saved.summaryMetrics.find(metric => metric.id === "peakTimingOffset");
+  expect(paired?.repValues.map(rep => rep.value)).toEqual([null, 200, 200]);
+  expect(saved.observations.some(observation => observation.category === "symmetry")).toBe(true);
 });

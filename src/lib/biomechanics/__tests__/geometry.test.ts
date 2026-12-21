@@ -24,6 +24,15 @@ describe("projected image geometry", () => {
     expect(toPixelPoint(undefined, 1080, 1920)).toBeNull();
   });
 
+  test("accepts the exact image borders and rejects any point beyond either axis", () => {
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      expect(toPixelPoint({ ...point, x, y }, 1080, 1920)).toEqual({ x: x * 1080, y: y * 1920 });
+    }
+    for (const [x, y] of [[-0.01, 0.5], [1.01, 0.5], [0.5, -0.01], [0.5, 1.01]]) {
+      expect(toPixelPoint({ ...point, x, y, visibility: 1 }, 1080, 1920)).toBeNull();
+    }
+  });
+
   test("guards lengths below 1e−6 px and accepts the exact boundary", () => {
     expect(angleABC(origin, origin, point)).toBeNull();
     expect(angleABC(point, origin, { x: 0, y: 0.9e-6 })).toBeNull();

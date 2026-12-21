@@ -369,3 +369,26 @@ The first build caught test-only TypeScript errors. The first browser check coun
 Verification used temporary fixtures. Real recordings, MOV decoding, variable-rate stepping, and post-freeze accuracy remain untested.
 
 The project-local humanizer review covered all 45 sections across the four updated Markdown files.
+
+## Kinema 8.4 audit pass
+
+The Batch 1 side-view discrepancies came from the last bits of runtime trigonometry. In 8.3, a browser and Node could read the same pose export and report slightly different angles with the same view, repetition events, and evidence times. In 8.4, Chromium and Node matched all 24 available development and tuning exports exactly. The four front arm raises rejected for inconsistent view in 8.3 passed the arms-down check. The oblique squat stayed count-only and both arm conflicts stayed capture-only. The severely cropped tuning squat had no usable standing scale and produced neither a count nor ankle-based findings.
+
+The batch runner now retries recoverable export failures from the completed browser review. The original cropped development attempt recorded the failed download stage and had no published pose. The 8.3 log omitted the underlying CDP and file state. A generated recording verified the production download and replay path. Fault-injection tests covered CDP timeouts, missing start or completion events, cancellation, unfinished files, late finalization, and retry exhaustion.
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run test -- src/lib/biomechanics/__tests__/squat.test.ts src/lib/biomechanics/__tests__/armRaise.test.ts src/components/assess/pose-workbench.test.tsx -t "supported leg\|overhead plateau\|movement plane is unconfirmed\|wrist is obscured"` | Against 8.3, 0 passed, 4 failed, and 46 were skipped. Three assertions reproduced the defects directly. The wrist test stopped on an ambiguous selector, and the separate read-only probe showed both paired values exposed. |
+| `npm.cmd run test` | Final run passed 360 tests with 0 failures across 29 files. |
+| `npm.cmd run lint` and `npm.cmd run typecheck` | Both exited 0. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol matched 11/11 requests, counts matched 9/9, and 21/21 event pairs matched exactly. |
+| `node scripts/tune.mjs --synthetic` | Exit 0. The 8.4 sweep reported exact count and timing parity. |
+| `node --input-type=module -` with an inline, read-only Batch 1 replay probe | Exit 0. Chromium and Node produced 24 exact pairs from digest-verified exports. |
+| `npm.cmd run build` | Exit 0. All four app routes and the icon prerendered. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3129` | Production server ready. |
+| `node scripts/batch-extract-smoke.mjs --base-url http://127.0.0.1:3129` | Exit 0. The 11 synthetic pose requests matched across runtimes. The browser completed 1/1 generated-video cases with 1/1 comparable pairs, 0 missing pairs, and successful standalone replay and resume. |
+| `npm.cmd run browser:smoke -- --base-url http://127.0.0.1:3129` | Exit 0. Passed 16 check groups across two viewports. Both recorded zero third-party requests, privacy leaks, hydration warnings, or page errors. |
+| `node --check scripts/batch-browser.mjs`, `node --check scripts/batch-extract.mjs`, and `node --check scripts/batch-extract-smoke.mjs` | All exited 0. |
+| `git -c core.safecrlf=false diff --check` | Exit 0. |
+
+Verification used existing pose exports and generated video. The original cropped download and movement accuracy against independent references remain unverified. The audit did not access held-out material or modify source annotations.

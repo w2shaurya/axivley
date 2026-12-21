@@ -1,4 +1,4 @@
-import { historySchemaVersion, type SavedSessionRecord } from "./record";
+import { historySchemaVersion, visibleSavedSession, type SavedSessionRecord } from "./record";
 import { isSavedSessionRecord } from "./validate";
 
 export const historyStorageKey = historySchemaVersion;
@@ -53,8 +53,12 @@ export function loadSavedSessions() {
   return decodeHistorySnapshot(readHistorySnapshot());
 }
 
+function serializeHistory(sessions: readonly SavedSessionRecord[]) {
+  return JSON.stringify({ schemaVersion: historySchemaVersion, sessions });
+}
+
 export function buildHistoryExportJson(sessions: readonly SavedSessionRecord[]) {
-  return JSON.stringify({ schemaVersion: historySchemaVersion, sessions: sessions.filter(isSavedSessionRecord) });
+  return serializeHistory(sessions.filter(isSavedSessionRecord).map(visibleSavedSession));
 }
 
 export function subscribeToHistory(onChange: () => void) {
@@ -89,7 +93,7 @@ export async function saveSessionRecord(record: SavedSessionRecord): Promise<His
   return writeHistory((storage) => {
     const { sessions } = decodeHistorySnapshot(storage.getItem(historyStorageKey));
     if (sessions.some(({ id }) => id === record.id)) return;
-    storage.setItem(historyStorageKey, buildHistoryExportJson([...sessions, record]));
+    storage.setItem(historyStorageKey, serializeHistory([...sessions, record]));
   });
 }
 
@@ -98,7 +102,7 @@ export function deleteSavedSession(id: string) {
     const { sessions } = decodeHistorySnapshot(storage.getItem(historyStorageKey));
     const remaining = sessions.filter((record) => record.id !== id);
     if (remaining.length === sessions.length) return;
-    if (remaining.length) storage.setItem(historyStorageKey, buildHistoryExportJson(remaining));
+    if (remaining.length) storage.setItem(historyStorageKey, serializeHistory(remaining));
     else storage.removeItem(historyStorageKey);
   });
 }

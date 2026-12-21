@@ -11,10 +11,16 @@ function joint(frame: PixelFrame, source: TrackingSource, name: "hip" | "ankle")
   return midpoint(frame[joints.left[name]], frame[joints.right[name]]);
 }
 
+function jointIndices(source: TrackingSource, name: "hip" | "ankle") {
+  return source === "bilateral" ? [joints.left[name], joints.right[name]] : [joints[source][name]];
+}
+
 function reliablePair(ctx: Context, source: TrackingSource) {
   const paired = ctx.frames.map(f => joint(f, source, "hip") && joint(f, source, "ankle") ? 1 : null);
+  const required = [...jointIndices(source, "hip"), ...jointIndices(source, "ankle")];
+  const hardGaps = ctx.outOfFrame?.map(indices => required.some(index => indices.has(index)));
   return coverage(paired) >= ctx.config.minTraceCoverage &&
-    !interpolateGaps(paired, ctx.timestampsMs, ctx.config.maxGapMs).includes(null);
+    !interpolateGaps(paired, ctx.timestampsMs, ctx.config.maxGapMs, hardGaps).includes(null);
 }
 
 /** Fixed counting reference for an uncertain view, using unsigned hip/ankle visibility and paired coverage. */
@@ -39,11 +45,12 @@ function dropTrace(ctx: Context, source: TrackingSource): DropTrace | Measuremen
   const scale = quantile(spans);
   if (scale === null || scale < config.minLengthPx) return { error: "invalid_baseline" };
   const neutral = neutralIndices(hips, timestampsMs, scale * config.squatPct.returnBand / 100, config);
-  const baseline = quantile(neutral.map(i => hips[i])), height = quantile(neutral.map(i => spans[i]));
-  if (baseline === null || height === null || height < config.minLengthPx) return { error: "invalid_baseline" };
+  const paired = neutral.filter(i => spans[i] !== null);
+  const baseline = quantile(paired.map(i => hips[i])), height = quantile(paired.map(i => spans[i]));
+  if (paired.length < 2 || baseline === null || height === null || height < config.minLengthPx) return { error: "invalid_baseline" };
   const raw = hips.map(y => y === null ? null : 100 * (y - baseline) / height);
-  const drop = series(ctx, "hipDrop", "Hip drop", "%", raw);
-  const reps = detectCycles(drop.smoothed, timestampsMs, 0, config.squatPct, config);
+  const drop = series(ctx, "hipDrop", "Hip drop", "%", raw, { landmarks: jointIndices(source, "hip") });
+  const reps = detectCycles(drop.smoothed, timestampsMs, 0, config.squatPct, config, raw);
   return { drop, reps, neutral };
 }
 
@@ -59,21 +66,22 @@ function neutralMedian(raw: Sample[], neutral: number[]): Sample {
   return observed.length >= 2 ? quantile(observed) : null;
 }
 
-function changeFromNeutral(ctx: Context, offset: Series, baseline: Sample, id: string, label: string): Series {
+function changeFromNeutral(ctx: Context, offset: Series, baseline: Sample, id: string, label: string,
+  landmarks: number[]): Series {
   // Center before filtering so both traces share the observed zero and a constant offset stays zero.
   return series(ctx, id, label, "pp", offset.raw.map(value =>
-    baseline === null || value === null ? null : value - baseline));
+    baseline === null || value === null ? null : value - baseline), { landmarks });
 }
 
-function eligibleKneePeaks(ctx: Context, offset: Series, eligible: boolean[], reps: Rep[]) {
-  const phase = offset.smoothed.map((value, i) => eligible[i] ? value : null);
+function eligibleKneePeaks(ctx: Context, offset: Series, drop: Series, eligible: boolean[], reps: Rep[]) {
+  const phase = offset.smoothed.map((value, i) => eligible[i] && offset.raw[i] !== null && drop.raw[i] !== null ? value : null);
   const highlights: Highlight[] = [];
   let start = 0, end = 0;
   const peaks = reps.map(({ startMs, endMs, status }) => {
     while (ctx.timestampsMs[start] < startMs) start++;
     while (ctx.timestampsMs[end + 1] <= endMs) end++;
     for (let i = start; i <= end; i++) {
-      if (eligible[i] && phase[i] === null) return -1;
+      if (eligible[i] && offset.smoothed[i] === null) return -1;
     }
     if (status === "complete") {
       for (let i = start; i <= end; i++) {
@@ -89,15 +97,17 @@ function eligibleKneePeaks(ctx: Context, offset: Series, eligible: boolean[], re
 }
 
 function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: number,
-  eligible: boolean[], { reps, neutral }: DropTrace) {
+  eligible: boolean[], { reps, neutral, drop }: DropTrace) {
   const name = side === "left" ? "Left knee" : "Right knee";
+  const { knee: kneeIndex, ankle: ankleIndex } = joints[side];
+  const landmarks = [kneeIndex, ankleIndex];
   const offset = series(ctx, `${side}KneeOffset`, `${name} offset`, "%", ctx.frames.map(f => {
-    const hip = joint(f, "bilateral", "hip"), knee = f[joints[side].knee], ankle = f[joints[side].ankle];
-    return hip && knee && ankle ? 100 * (knee.x - ankle.x) * medialSign / width : null;
-  }));
+    const knee = f[kneeIndex], ankle = f[ankleIndex];
+    return knee && ankle ? 100 * (knee.x - ankle.x) * medialSign / width : null;
+  }), { landmarks });
   const change = changeFromNeutral(ctx, offset, neutralMedian(offset.raw, neutral),
-    `${side}KneeInwardChange`, `${name} change from neutral`);
-  const { peaks, highlights } = eligibleKneePeaks(ctx, offset, eligible, reps);
+    `${side}KneeInwardChange`, `${name} change from neutral`, landmarks);
+  const { peaks, highlights } = eligibleKneePeaks(ctx, offset, drop, eligible, reps);
   const summarizePeaks = (trace: Series, convention: string) => summarize(reps, peaks.map((peak, i) => {
     const value = trace.smoothed[peak] ?? null;
     return { repIndex: reps[i].repIndex, value, timestampMs: value === null ? null : ctx.timestampsMs[peak] };
@@ -111,10 +121,11 @@ function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: n
 }
 
 function hipMeasurements(ctx: Context, width: number, leftSign: number, { reps, neutral }: DropTrace) {
+  const landmarks = [...jointIndices("bilateral", "hip"), ...jointIndices("bilateral", "ankle")];
   const offset = series(ctx, "hipDisplacement", "Hip offset from ankles", "%", ctx.frames.map(f => {
     const hip = joint(f, "bilateral", "hip"), ankle = joint(f, "bilateral", "ankle");
     return hip && ankle ? 100 * (hip.x - ankle.x) * leftSign / width : null;
-  }));
+  }), { landmarks });
   const value = neutralMedian(offset.raw, neutral);
   const alignment = {
     id: "hipNeutralAlignment", label: "Neutral hip alignment", units: "%" as const,
@@ -124,7 +135,7 @@ function hipMeasurements(ctx: Context, width: number, leftSign: number, { reps, 
   const alignmentMetric: SummaryMetric = value === null
     ? { ...alignment, status: "unavailable", value }
     : { ...alignment, status: "available", value };
-  const excursion = changeFromNeutral(ctx, offset, value, "hipLateralExcursion", "Hip excursion from neutral");
+  const excursion = changeFromNeutral(ctx, offset, value, "hipLateralExcursion", "Hip excursion from neutral", landmarks);
   return {
     offset, excursion, alignmentMetric,
     offsetMetric: peaks(offset, reps, "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive.", true),
@@ -137,6 +148,10 @@ function frontSquat(ctx: Context, trace: DropTrace): Pipeline {
   const width = quantile(neutral.map(i => hipDifference(ctx.frames[i], "width")));
   const diff = quantile(neutral.map(i => hipDifference(ctx.frames[i], "horizontal")));
   const min = ctx.config.minLengthPx;
+  if (neutral.filter(i => hipDifference(ctx.frames[i], "horizontal") !== null).length < 2) {
+    return { reps, highlights: [], series: [drop], summaryMetrics: [],
+      limitations: ["Knee and hip offsets need both hips in frame in the standing reference."] };
+  }
   if (width === null || !Number.isFinite(width) || width < min ||
     diff === null || !Number.isFinite(diff) || Math.abs(diff) < min) return { error: "invalid_baseline" };
   const leftSign = Math.sign(diff);
@@ -149,6 +164,7 @@ function frontSquat(ctx: Context, trace: DropTrace): Pipeline {
     series: [drop, left.offset, right.offset, hip.offset, left.change, right.change, hip.excursion],
     summaryMetrics: [left.offsetMetric, right.offsetMetric, hip.offsetMetric, left.changeMetric, right.changeMetric,
       hip.alignmentMetric, hip.excursionMetric],
+    limitations: hip.alignmentMetric.value === null ? ["Neutral hip alignment needs both ankles in frame while you stand."] : [],
   };
 }
 
@@ -174,9 +190,9 @@ function sideSquat(ctx: Context, drop: Series, reps: Rep[], side: Side): Measure
     const hip = f[j.hip], knee = f[j.knee], ankle = f[j.ankle];
     const angle = hip && knee && ankle ? angleABC(hip, knee, ankle, min) : null;
     return angle === null ? null : 180 - angle;
-  }));
+  }), { landmarks: [j.hip, j.knee, j.ankle], range: "unsigned-angle" });
   const trunk = series(ctx, "trunkInclination", "Trunk inclination", "°",
-    ctx.frames.map(f => trunkAngle(f, side, ctx.facing, min)));
+    ctx.frames.map(f => trunkAngle(f, side, ctx.facing, min)), { landmarks: [j.hip, j.shoulder] });
   const depth = peaks(drop, reps, "Peak downward hip motion in % of standing hip-to-ankle span.");
   return {
     reps, highlights: [], series: [drop, knee, trunk],
@@ -192,12 +208,12 @@ function sideSquat(ctx: Context, drop: Series, reps: Rep[], side: Side): Measure
 /** Image-plane squat measures. Hip drop is positive down in % of standing span, flexion and forward lean are
  * positive in °, and frontal offsets use % of neutral pelvic width. Neutral-relative changes use pp.
  * Medial knee offset and anatomical-left hip offset are positive. */
-export function squat(ctx: Context, source: TrackingSource, mode: "measure" | "count"): Pipeline {
+export function squat(ctx: Context, source: TrackingSource, mode: "measure" | "count", front = source === "bilateral"): Pipeline {
   const trace = dropTrace(ctx, source);
   if ("error" in trace) return trace;
   const { drop, reps } = trace;
   if (mode === "count") return {
     reps: reps.map(rep => ({ ...rep, peakValue: null })), highlights: [], series: [], summaryMetrics: [],
   };
-  return source === "bilateral" ? frontSquat(ctx, trace) : sideSquat(ctx, drop, reps, source);
+  return front || source === "bilateral" ? frontSquat(ctx, trace) : sideSquat(ctx, drop, reps, source);
 }

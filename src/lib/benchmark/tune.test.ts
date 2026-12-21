@@ -26,8 +26,8 @@ describe("tuning split guard", () => {
 describe("front squat tuning sweep", () => {
   it("retains exact rep count and events across every cutoff and pools primary cases only", () => {
     const report = buildTuningReport(syntheticTuningCases());
-    expect(report.configVersion).toBe("8.3");
-    expect(report.rulesVersion).toBe("8.3");
+    expect(report.configVersion).toBe("8.4");
+    expect(report.rulesVersion).toBe("8.4");
     expect(defaultConfig.squatPct.entry).toBe(12);
     expect(defaultConfig.kneeOffsetMinHipDropPct).toBe(12);
     expect(report.parityPassed).toBe(true);

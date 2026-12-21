@@ -1,7 +1,7 @@
 import type { Rep, Series } from "@/lib/biomechanics/types";
 import type { AssessmentRulesConfig } from "./config";
 import {
-  finite, inRep, jump, observed, recurrence, repMeasurements, samplesInRep, strongest, withheld, withinBand,
+  finite, inRep, jump, observed, recurrence, repMeasurements, strongest, withheld, withinBand,
   type AssessmentInput, type RepMeasurement, type RuleOutcome,
 } from "./measurements";
 import type { RepRecurrence } from "./types";
@@ -16,11 +16,6 @@ type ArmPair = { left: RepMeasurement; right: RepMeasurement; pairedPeakTimesMs:
 
 function obscured(trace: Series | undefined, rep: Rep) {
   return trace?.reducedConfidenceMs.some(timestampMs => inRep(timestampMs, rep)) ?? false;
-}
-
-function showsWrist(trace: Series | undefined, rep: Rep) {
-  const samples = samplesInRep(trace, rep, "raw");
-  return samples.length > 0 && samples.every(point => finite(point.value)) && !obscured(trace, rep);
 }
 
 function armElevation(counts: RepRecurrence, reducedConfidence: boolean,
@@ -84,10 +79,10 @@ function frontArms(input: AssessmentInput, config: AssessmentRulesConfig): RuleO
   }));
   const counts = recurrence(input, meanPeaks, { scope: "paired", unit: "°" });
   const reduced = pairs.some(({ left }) => obscured(leftTrace, left.rep) || obscured(rightTrace, left.rep));
-  const leftClean = new Set(leftPeaks.filter(({ rep }) => showsWrist(leftTrace, rep)).map(({ rep }) => rep.repIndex));
-  const rightClean = new Set([...rightPeaks.values()].filter(({ rep }) => showsWrist(rightTrace, rep)).map(({ rep }) => rep.repIndex));
-  const clean = pairs.filter(({ left }) => leftClean.has(left.rep.repIndex) && rightClean.has(left.rep.repIndex));
-  const sideEligibleReps = { left: leftClean.size, right: rightClean.size };
+  const support = input.analysis.armComparison;
+  const eligible = new Set(support?.eligibleReps);
+  const clean = pairs.filter(({ left }) => eligible.has(left.rep.repIndex));
+  const sideEligibleReps = support?.sideEligibleReps ?? { left: 0, right: 0 };
   return [
     armElevation(counts, reduced, config.minimumCompleteReps),
     armDifference(input, clean, sideEligibleReps, "height", config.armElevationDifferenceDeg),
@@ -102,7 +97,8 @@ function reachTrunk(input: AssessmentInput, armPeaks: RepMeasurement[], threshol
   }
   const trace = input.analysis.series.find(entry => entry.id === "trunkChange" && entry.units === "°");
   const usable = new Set(repMeasurements(input, "trunkChange", "°").map(peak => peak.rep.repIndex));
-  const valuesByTime = new Map(trace?.timestampsMs.map((time, index) => [time, trace.smoothed[index]]));
+  const valuesByTime = new Map(trace?.timestampsMs.map((time, index) =>
+    [time, trace.raw[index] === null ? null : trace.smoothed[index]]));
   const points = armPeaks.flatMap(point => {
     const value = valuesByTime.get(point.timestampMs);
     return usable.has(point.rep.repIndex) && finite(value) ? [{ ...point, value }] : [];

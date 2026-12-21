@@ -56,12 +56,19 @@ function priorKnees(analysis: MovementAnalysisResult, sessions: readonly SavedSe
 }
 
 function armReps(analysis: MovementAnalysisResult, reps: Rep[], observations: readonly AssessmentObservation[]): ArmEvidence[] {
+  const eligible = new Set(analysis.armComparison?.eligibleReps);
   const peaks = new Map<number, { left: number; right: number }>();
   for (const observation of observations) {
     for (const row of observation.recurrence ?? []) {
       if (row.scope !== "paired" || row.status !== "available" || !row.evidence.pairedPeakTimesMs) continue;
-      peaks.set(row.evidence.repIndex, row.evidence.pairedPeakTimesMs);
+      if (eligible.has(row.evidence.repIndex)) peaks.set(row.evidence.repIndex, row.evidence.pairedPeakTimesMs);
     }
+  }
+  if (!peaks.size) {
+    const first = reps.find(rep => eligible.has(rep.repIndex));
+    const left = first && metricPoint(analysis.summaryMetrics, "leftArmElevation", "°", first);
+    const right = first && metricPoint(analysis.summaryMetrics, "rightArmElevation", "°", first);
+    if (first && left && right) peaks.set(first.repIndex, { left: left.timestampMs, right: right.timestampMs });
   }
   return reps.flatMap(rep => {
     const pair = peaks.get(rep.repIndex);
@@ -157,8 +164,11 @@ export function deriveEvidence(analysis: MovementAnalysisResult, assessment: Mov
       reason: "The front view flagged an inward knee position during the squat. Compare that position with your standing reference." };
   }
   const arms = observations.filter(({ id }) => armComparisonRules.some(rule => rule === id));
-  if (arms.length) return { evidence: { kind: "arm", reps: armReps(analysis, reps, arms) } satisfies Evidence,
-    reason: "The front recording flagged a difference between arm peaks. Confirm the task before comparing them.", observations, reps };
+  if (analysis.armComparison?.eligibleReps.length) {
+    return { evidence: { kind: "arm", reps: armReps(analysis, reps, arms) } satisfies Evidence,
+      reason: arms.length ? "The front recording flagged a difference between arm peaks. Confirm the task before comparing them."
+        : "Confirm the movement and wrist visibility to compare your arm peaks.", observations, reps };
+  }
   const limitations = secondaryLimits(analysis, assessment);
   const countOnly = viewCheck.metricEligibility === "count_only";
   if (countOnly || (reps.length && limitations.length)) {

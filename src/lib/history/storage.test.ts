@@ -15,7 +15,37 @@ afterEach(() => {
 });
 
 describe("saved history", () => {
-  it("reads 8.1 and 8.2 alongside 8.3 and compares only matching measurement definitions", async () => {
+  it("keeps legacy arm data in storage while exporting and comparing only confirmed pairs", async () => {
+    const input = fixture("arm-raise", "front");
+    const quality = evaluatePoseQuality(input);
+    const analysis = analyzePoseExtraction(input, quality);
+    const assessment = assessMovementAnalysis(analysis, quality);
+    const confirmed = buildSavedSessionRecord({ id: "confirmed", savedAtIso: "2026-12-20T12:00:00.000Z",
+      note: "", clip: input.clip, quality, analysis, assessment, comparison: { status: "confirmed" } });
+    const legacy = { ...confirmed, id: "legacy", configVersion: "8.3", rulesVersion: "8.3",
+      summaryMetrics: confirmed.summaryMetrics.map(metric => metric.id === "peakDifference" ?
+        { ...metric, convention: "Left minus right peak elevation." } : metric) };
+    expect(await saveSessionRecord(legacy)).toEqual({ status: "ok" });
+    expect(await saveSessionRecord(confirmed)).toEqual({ status: "ok" });
+    const raw = localStorage.getItem(historyStorageKey);
+    const { sessions } = loadSavedSessions();
+    expect(sessions.find(record => record.id === "legacy")).toEqual(legacy);
+    const exported = JSON.parse(buildHistoryExportJson(sessions)).sessions;
+    const legacyExport = exported.find((record: typeof legacy) => record.id === "legacy");
+    expect(legacyExport.limitations).toContain("Arm comparison confirmation is unknown for this saved session.");
+    expect(legacyExport.summaryMetrics).not.toContainEqual(expect.objectContaining({ id: "peakDifference" }));
+    expect(legacyExport.observations).not.toContainEqual(expect.objectContaining({ category: "symmetry" }));
+    expect(exported.find((record: typeof legacy) => record.id === "confirmed").summaryMetrics)
+      .toContainEqual(expect.objectContaining({ id: "peakTimingOffset", value: 200 }));
+    const comparison = compareTwoSessions(legacy, confirmed);
+    if (comparison.status !== "compared") throw new Error("Expected compatible protocols");
+    expect(comparison.metrics.find(metric => metric.id === "peakDifference")).toMatchObject({ baseline: null, delta: null });
+    const { groups } = buildLongitudinalSeries(sessions, "raise-front");
+    const times = groups.find(group => group.unit === "ms")!;
+    expect(times.rows.map(row => Object.values(row.values)[0])).toEqual([200, null]);
+    expect(localStorage.getItem(historyStorageKey)).toBe(raw);
+  });
+  it("reads 8.1 and 8.2 alongside 8.4 and compares only matching measurement definitions", async () => {
     const before = savedSession("before", {
       configVersion: "8.1", rulesVersion: "8.1", measuredSide: "none", facingDirection: "unknown",
       summaryMetrics: [
@@ -36,7 +66,7 @@ describe("saved history", () => {
     const assessment = assessMovementAnalysis(analysis, quality);
     const after = buildSavedSessionRecord({ id: "after", savedAtIso: "2026-12-19T12:00:00.000Z",
       note: "", clip: extraction.clip, quality, analysis, assessment });
-    expect(after).toMatchObject({ configVersion: "8.3", rulesVersion: "8.3", schemaVersion: "kinema.history.v1" });
+    expect(after).toMatchObject({ configVersion: "8.4", rulesVersion: "8.4", schemaVersion: "kinema.history.v1" });
     expect(await saveSessionRecord(after)).toEqual({ status: "ok" });
     const { sessions } = loadSavedSessions();
     expect(sessions).toEqual([before, after]);
@@ -47,7 +77,7 @@ describe("saved history", () => {
     expect(metric("hipDisplacement")?.delta).toBeCloseTo(2, 9);
     expect(metric("hipNeutralAlignment")).toMatchObject({ baseline: null, delta: null });
     expect(metric("hipLateralExcursion")).toMatchObject({ baseline: null, comparison: { units: "pp", value: 0 }, delta: null });
-    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.3.*rules version differs.*definitions differ/i);
+    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.4.*rules version differs.*definitions differ/i);
     expect(comparison.observationChanges.some(({ id }) => id === "front_squat_lateral_hip_shift")).toBe(false);
 
     const { groups } = buildLongitudinalSeries(sessions, "squat-front");

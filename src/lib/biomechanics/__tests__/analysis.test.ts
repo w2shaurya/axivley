@@ -30,12 +30,14 @@ test("severe detection loss is ineligible, distinct from zero completed movement
     reps: [], series: [], highlights: [], summaryMetrics: [] });
 });
 
-test("landmark dropout can block assessment even with full pose detection coverage", () => {
+test("landmark dropout limits comparison but preserves the supported arm", () => {
   const clip = fixture("arm-raise", "front");
   obscure(clip, [13], 60, 140);
   const result = run(clip);
-  expect(result).toMatchObject({ assessmentStatus: "unable_to_assess", countEligible: false, reps: [] });
-  expect(result.reasons).toContain("insufficient_trace");
+  expect(result).toMatchObject({ assessmentStatus: "partial", countEligible: true, trackingSource: "right", completeRepCount: 3 });
+  expect(result.reasons).toContain("incomplete_measurement");
+  expect(result.summaryMetrics.find(metric => metric.id === "rightArmElevation")?.status).toBe("available");
+  expect(result.summaryMetrics.find(metric => metric.id === "peakDifference")?.repValues[0]?.value).toBeNull();
 });
 
 test.each(["front", "side"] as const)("an opposite request analyzes the confirmed %s squat", view => {
@@ -191,4 +193,44 @@ test("pure, repeatable, aligned outputs and configurable thresholds", () => {
     expect(s.raw).toHaveLength(clip.frames.length);
   }
   expect(run(clip, { ...defaultConfig, squatPct: { entry: 40, returnBand: 5 } }).completeRepCount).toBe(0);
+});
+function overheadTorso(turned = false) {
+  const clip = fixture("arm-raise", "front");
+  for (const { frameIndex, landmarks } of clip.frames) {
+    if (frameIndex % 90 < 35 || frameIndex % 90 > 75) continue;
+    for (const [left, right] of [[11, 12], [23, 24]]) {
+      const midpoint = (landmarks[left].x + landmarks[right].x) / 2;
+      const scale = turned && frameIndex < 70 ? 0.18 : 0.66;
+      const width = (landmarks[left].x - landmarks[right].x) * scale;
+      for (const [i, sign] of [[left, 1], [right, -1]]) {
+        const shift = midpoint + width * sign / 2 - landmarks[i].x;
+        landmarks[i].x += shift;
+        if (i < 13) {
+          landmarks[i + 2].x += shift;
+          landmarks[i + 4].x += shift;
+        }
+      }
+    }
+  }
+  return clip;
+}
+
+test("uses repeated supported arms-down evidence when overhead votes alone are inconsistent", () => {
+  const clip = overheadTorso();
+  expect(run(clip)).toMatchObject({ viewCheck: { status: "matched", viewAgreement: 1 }, completeRepCount: 3 });
+  clip.clip.requestedView = "side";
+  expect(run(clip).viewCheck).toMatchObject({ status: "conflict", detectedView: "front" });
+});
+
+test("arms-down recovery abstains after a sustained side turn or with no facing evidence", () => {
+  expect(run(overheadTorso(true)).viewCheck).toMatchObject({ status: "uncertain", reason: "inconsistent" });
+  const clip = overheadTorso();
+  obscure(clip, [0]);
+  expect(run(clip).viewCheck).toMatchObject({ status: "uncertain" });
+});
+
+test("arms-down recovery requires more than one supported run", () => {
+  const clip = overheadTorso();
+  obscure(clip, [13, 14], 25);
+  expect(run(clip).viewCheck).toMatchObject({ status: "uncertain", reason: "inconsistent" });
 });

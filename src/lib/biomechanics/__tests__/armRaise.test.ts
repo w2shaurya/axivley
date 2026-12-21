@@ -117,3 +117,36 @@ test("unknown facing suppresses signed change while retaining elevation", () => 
   expect(result.series[1].raw.every(v => v === null)).toBe(true);
   expect(result.summaryMetrics[1]).toMatchObject({ status: "unavailable", value: null });
 });
+test("bounds smoothed elevation before selecting the peak of an overhead plateau", () => {
+  const input = fixture("arm-raise", "front", { count: 100 });
+  for (const { frameIndex, landmarks } of input.frames) {
+    const degrees = Math.max(0, 180 - 6 * Math.max(0, 40 - frameIndex, frameIndex - 50));
+    for (const side of [0, 1]) {
+      const shoulder = landmarks[11 + side];
+      landmarks[13 + side].x = shoulder.x + 100 * Math.sin(degrees * Math.PI / 180) / input.clip.widthPx;
+      landmarks[13 + side].y = shoulder.y + 100 * Math.cos(degrees * Math.PI / 180) / input.clip.heightPx;
+    }
+  }
+  const result = run(input);
+  expect(result.completeRepCount).toBe(1);
+  expect(result.summaryMetrics.find(metric => metric.id === "leftArmElevation")?.value).toBe(180);
+  expect(result.reps[0].peakOrBottomMs).toBe(1500);
+});
+
+test("clamps only bounded traces and selects an observed peak near a missing overhead frame", () => {
+  const input = fixture("arm-raise", "side");
+  for (const { frameIndex, landmarks } of input.frames) {
+    if (frameIndex === 60) landmarks[14].visibility = 0.1;
+    if (frameIndex === 290) {
+      const shoulder = landmarks[12];
+      landmarks[14].x = shoulder.x - 0.001;
+    }
+  }
+  const result = run(input);
+  const arm = result.series.find(trace => trace.id === "rightArmElevation")!;
+  expect(arm.raw[60]).toBeNull();
+  expect(arm.smoothed[60]).not.toBeNull();
+  expect(arm.smoothed.filter(value => value !== null).every(value => value >= 0 && value <= 180)).toBe(true);
+  expect(arm.raw[290]).toBeGreaterThan(0);
+  expect(result.summaryMetrics[0].repValues[0].timestampMs).not.toBe(2000);
+});

@@ -41,13 +41,25 @@ function peakValues(analysis: MovementAnalysisResult, id: string, values: number
   metric.repValues = metric.repValues.map((entry, index) => ({ ...entry, value: values[index] ?? entry.value }));
 }
 
+it("keeps a supported knee finding and excludes a cropped ankle from findings and replay evidence", () => {
+  const clip = frontSquatOffsets({ knee: (index, side) => side === "left" ? 18 * motion(index) : 0 });
+  for (const { landmarks } of clip.frames) landmarks[28].x = -0.01;
+  const result = evaluate(clip);
+  const knees = observation(result, "front_squat_knee_medial_offset");
+  expect(knees?.severity).toBe("review");
+  expect(knees?.jumpTarget?.label).toContain("left knee");
+  expect(knees?.evidence.map(point => point.metricLabel)).toEqual(["Left peak medial offset"]);
+  expect(knees?.recurrence?.find(row => row.scope === "right")).toMatchObject({ status: "unavailable", eligibleReps: 0 });
+  expect(observation(result, "front_squat_lateral_hip_shift")).toBeUndefined();
+});
+
 describe("capture gates", () => {
   it("uses side rules for an adapted squat", () => {
     const clip = fixture("squat", "side");
     const direct = evaluate(clip);
     clip.clip.requestedView = "front";
     const result = evaluate(clip);
-    expect(result).toMatchObject({ rulesVersion: "8.3", status: direct.status, observations: direct.observations,
+    expect(result).toMatchObject({ rulesVersion: "8.4", status: direct.status, observations: direct.observations,
       suppressedCategories: direct.suppressedCategories });
     expect(result.captureGuidance).toContainEqual(expect.stringContaining(
       "You selected the front view. This clip shows a clear side view. Measurements use",
@@ -369,7 +381,7 @@ it("keeps input stable and uses versioned custom rules independent of the Day 3 
   const config = { ...defaultAssessmentRules, medialKneeOffsetPct: 20 };
   const result = evaluate(clip, analysis, config);
   expect(result).toEqual(evaluate(clip, analysis, config));
-  expect(result.rulesVersion).toBe("8.3");
+  expect(result.rulesVersion).toBe("8.4");
   expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
   expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")).toMatchObject({ severity: "review" });
   expect(analysis).toEqual(previous);

@@ -1,6 +1,6 @@
 # Kinema
 
-Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.3`. The `8E.2a` release includes guided review, symptom intake, printable reports, and a live synthetic sample.
+Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.4`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
 
 | Route | What you can do |
 |---|---|

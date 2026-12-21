@@ -150,6 +150,22 @@ it("withholds arm comparisons until both confirmations, and drops a dependent an
   expect(answer(revise(answer(visibility, "skip"), "arm_visibility"), "confirmed").decision.currentStep).toBe("arm_comparison");
 });
 
+it("asks for confirmation even when supported arm differences are within the review bands", () => {
+  const clip = fixture("arm-raise", "front");
+  for (const { landmarks } of clip.frames) {
+    const left = landmarks[11], right = landmarks[12];
+    for (const i of [13, 15]) {
+      landmarks[i].x = left.x - (landmarks[i + 1].x - right.x);
+      landmarks[i].y = left.y + (landmarks[i + 1].y - right.y);
+    }
+  }
+  const initial = start(clip);
+  expect(initial.observations).toEqual([]);
+  expect(initial.evidence).toMatchObject({ kind: "arm", reps: [{ repIndex: 1 }] });
+  expect(initial.decision.currentStep).toBe("arm_plane");
+  expect(armComparisonNotice(answer(answer(initial, "confirmed"), "confirmed"))).toBeNull();
+});
+
 it("rejects stale, invalid, wrong-step and duplicate actions without adding answers", () => {
   const state = start(wideStanceSquat(15));
   const event = { type: "answer", runId: 4, revision: 0, step: "knee_setup", choice: "compare" } as const;
