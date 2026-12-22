@@ -1,11 +1,23 @@
 import { expect, it } from "vitest";
 import { fixture } from "@/lib/benchmark/synthetic-pose";
+import { shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";
 import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { advanceInvestigation, startInvestigation } from "@/lib/investigation/session";
 import { loadSampleSession } from "@/lib/sample/session";
 import { movementReport } from "./movement-report-model";
 
 const request = { generatedAt: new Date("2026-01-01T12:30:00Z"), note: "omit" } as const;
+
+it("prints the shallow squat count with both knee readings unavailable", () => {
+  const review = reviewExtraction(shallowFrontSquat());
+  const investigation = startInvestigation(1, review.analysis, review.assessment, review.quality);
+  const report = movementReport({ ...review, source: "local", investigation }, request);
+  expect(report.session).toContainEqual({ label: "Complete reps", value: "1" });
+  for (const label of ["Left knee offset", "Right knee offset"]) {
+    expect(report.metrics).toContainEqual(expect.objectContaining({ label, status: "unavailable", value: "Unavailable" }));
+  }
+  expect(report.findings.some(finding => finding.id === "front_squat_knee_medial_offset")).toBe(false);
+});
 
 it("annotates the synthetic report with actual versions, measurements, recurrence, and exact replay times", () => {
   const session = loadSampleSession(1);

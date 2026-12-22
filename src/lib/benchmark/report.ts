@@ -74,14 +74,15 @@ function caseDetails(clip: BenchmarkReport["clips"][number]) {
 }
 
 export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossViewRequests, crossViewPoseSources, evaluation }:
-  BenchmarkReport & { evaluation?: { commit: string; deployment: string } }) {
+  BenchmarkReport & { evaluation?: { commit: string; deployment: string; attemptLogSha256: string } }) {
   const sources = { request_export: "Request export", browser_attempt: "Browser attempt", counterfactual: "Counterfactual replay",
     unavailable: "Unavailable" } as const;
   const crossViewSources = (Object.keys(sources) as (keyof typeof sources)[]).flatMap(key =>
     crossViewPoseSources[key] ? [`${sources[key]} ${crossViewPoseSources[key]}`] : []);
   return [
     "# Kinema benchmark", "",
-    ...(evaluation ? [`Evaluated commit ${evaluation.commit}. Production deployment ${evaluation.deployment}.`, ""] : []),
+    ...(evaluation ? [`Evaluated commit ${evaluation.commit}. Production deployment ${evaluation.deployment}.`,
+      `Attempt-log SHA-256 ${evaluation.attemptLogSha256}.`, ""] : []),
     "| Clip ID | Case role | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights | Pose source |",
     "| --- | --- | --- | --- | --- | --- | ---: | --- | --- | ---: | --- |",
     ...clips.map(clip => {

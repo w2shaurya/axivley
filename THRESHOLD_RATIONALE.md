@@ -4,7 +4,9 @@ Kinema uses one video to count repetitions and describe projected movement. This
 
 ## Changes in 8.5
 
-The 8D Batch 1 sweep raised the minimum filtered hip drop for front-squat knee measurements from 12% to 15% of the standing hip-to-ankle span. Across seven development and tuning clips, crossings of the strict 10% medial-position band fell from 10 left and 4 right to 3 left and 3 right. All 25 previously eligible reps kept readings for both knees. The sweep preserved counts and exact rep timing in all seven clips and cleared a false bilateral review on a clip with a slight dip. Squat entry still uses 12% hip drop.
+The 8D Batch 1 sweep raised the minimum filtered hip drop for front-squat knee measurements from 12% to 15% of the standing hip-to-ankle span. Across seven development and tuning clips, crossings of the strict 10% medial-position band fell from 14 to 6 across 50 eligible knee readings, a 57.1% reduction. Left crossings fell from 10 to 3 and right crossings from 4 to 3. All 25 eligible reps kept both readings, and all seven clips kept their counts and exact rep times. The sweep informed an exploratory parameter choice. Whether the later window reduces false positives remains unverified. Squat entry still uses 12% hip drop.
+
+Front arm recovery requires two supported arms-down rests, each with at least 250 ms of continuous evidence. An observed arm elevation above the return band separates rests. Missing tracking breaks the supported interval and cannot establish a new rest. Recovery abstains after a 500 ms run of side evidence or oblique torso evidence with a visible nose outside the shoulder span.
 
 ## Changes in 8.4
 

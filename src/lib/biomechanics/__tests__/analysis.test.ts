@@ -171,6 +171,18 @@ test("short gaps are inspectable, long gaps suppress the affected rep measuremen
   expect(result.completeRepCount).toBe(3);
 });
 
+test("low visibility cannot make an out-of-frame knee eligible for short-gap interpolation", () => {
+  const clip = fixture("squat", "side");
+  obscure(clip, [26], 60, 61);
+  const knee = () => run(clip).series.find(trace => trace.id === "kneeFlexion")!;
+  expect(clip.frames[61].timestampMs - clip.frames[59].timestampMs).toBeLessThanOrEqual(150);
+  expect(knee().raw[60]).toBeNull();
+  expect(knee().smoothed[60]).not.toBeNull();
+  clip.frames[60].landmarks[26].x = -0.01;
+  expect(knee().raw[60]).toBeNull();
+  expect(knee().smoothed[60]).toBeNull();
+});
+
 test("rejects invalid dimensions, nonmonotonic times and invalid standing span", () => {
   const clip = fixture("squat", "front");
   for (const f of clip.frames) if (f.detected) f.landmarks[27].y = f.landmarks[28].y = 0.1;
@@ -194,10 +206,10 @@ test("pure, repeatable, aligned outputs and configurable thresholds", () => {
   }
   expect(run(clip, { ...defaultConfig, squatPct: { entry: 40, returnBand: 5 } }).completeRepCount).toBe(0);
 });
-function overheadTorso(turned = false) {
-  const clip = fixture("arm-raise", "front");
+function overheadTorso(turned = false, count = 301, narrow = (index: number) => index % 90 >= 35 && index % 90 <= 75) {
+  const clip = fixture("arm-raise", "front", { count });
   for (const { frameIndex, landmarks } of clip.frames) {
-    if (frameIndex % 90 < 35 || frameIndex % 90 > 75) continue;
+    if (!narrow(frameIndex)) continue;
     for (const [left, right] of [[11, 12], [23, 24]]) {
       const midpoint = (landmarks[left].x + landmarks[right].x) / 2;
       const scale = turned && frameIndex < 70 ? 0.18 : 0.66;
@@ -233,4 +245,27 @@ test("arms-down recovery requires more than one supported run", () => {
   const clip = overheadTorso();
   obscure(clip, [13, 14], 25);
   expect(run(clip).viewCheck).toMatchObject({ status: "uncertain", reason: "inconsistent" });
+});
+
+test.each(["side", "oblique"] as const)("front rest before and after a sustained %s turn does not recover", view => {
+  const narrow = (i: number) => i >= 38 && i <= 67;
+  const control = overheadTorso(false, 110, narrow);
+  expect(run(control)).toMatchObject({ viewCheck: { status: "matched" }, completeRepCount: 1 });
+  const clip = overheadTorso(view === "side", 110, narrow);
+  if (view === "oblique") {
+    for (const { frameIndex, landmarks } of clip.frames) {
+      if (narrow(frameIndex)) landmarks[0].x = Math.max(landmarks[11].x, landmarks[12].x) + 0.03;
+    }
+  }
+  expect(run(clip)).toMatchObject({ viewCheck: { status: "uncertain", reason: "inconsistent", metricEligibility: "capture_only" },
+    countEligible: false, completeRepCount: null });
+});
+
+test("an interruption does not turn one arms-down rest into two qualifying runs", () => {
+  const clip = overheadTorso(false, 80, i => i >= 38 && i <= 65);
+  const result = { viewCheck: { status: "uncertain", reason: "inconsistent", metricEligibility: "capture_only" },
+    countEligible: false, completeRepCount: null };
+  expect(run(clip)).toMatchObject(result);
+  obscure(clip, [13, 14], 14, 15);
+  expect(run(clip)).toMatchObject(result);
 });

@@ -39,6 +39,7 @@ function renderedResults() {
     qualityMessages: [...tracking.querySelectorAll("ul li")].map(item => item.textContent.trim()),
     analysisStatuses: [...analysis.querySelectorAll('[role="status"]')].map(item => item.textContent.trim()),
     analysisDetails: [...analysis.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
+    analysisLimitations: [...analysis.querySelectorAll('[aria-label="Measurement limitations"] li')].map(item => item.textContent.trim()),
     summary: analysis.querySelector("h2")?.parentElement.nextElementSibling?.innerText,
     measurements: definitionRows(analysis),
     events: [...document.querySelectorAll('#reps-title + table [aria-label^="Jump to rep"]')].map(item => item.getAttribute("aria-label")),

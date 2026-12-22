@@ -118,7 +118,7 @@ export function armRaise(ctx: Context, source: TrackingSource): Pipeline {
   if (trace === mean) result.series.push(mean);
   else {
     result.trackingSource = trace === first ? "left" : "right";
-    result.limitations = ["Rep timing uses the arm with sufficient tracking."];
+    result.limitations = ["Rep count uses one arm with sufficient tracking."];
   }
   return withTorsoAngles(result, ctx, ["left", "right"]);
 }

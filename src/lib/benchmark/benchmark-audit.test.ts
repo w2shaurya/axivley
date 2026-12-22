@@ -119,6 +119,8 @@ async function heldOutFixture() {
   const cases = catalogCases("held-out", true);
   const [first, , third, fourth, , , seventh, eighth] = cases;
   for (const entry of [first, third, fourth, seventh, eighth]) entry.completeRepCount = 3;
+  const refusals = cases.slice(8, 14);
+  for (const entry of refusals) entry.countEligible = false;
   const secondary = { ...first, caseRole: "cross-view", requestedProtocol: "squat-side",
     expectedViewStatus: "adapted", expectedEffectiveProtocol: "squat-front" } satisfies BenchmarkCase;
   cases.push(secondary);
@@ -128,12 +130,12 @@ async function heldOutFixture() {
     ...cases.filter(entry => entry.caseRole === "primary").map(entry =>
       writeFile(join(held, "raw", `${entry.clipId}.MOV`), entry.clipId))]);
   const guard = ["--allow-held-out", "--verify-lock", lock, "--video-root", input];
-  return { held, manifest, digitize, lock, log, cases, digitization, first, third, fourth, seventh, eighth, secondary, guard };
+  return { held, manifest, digitize, lock, log, cases, digitization, first, third, fourth, seventh, eighth, secondary, refusals, guard };
 }
 
 test("official scoring binds every request and digitization file to a final seal and retains unavailable rows", async () => {
   const fixture = await heldOutFixture();
-  const { held, manifest, digitize, lock, log, cases, first, third, fourth, seventh, eighth, secondary, guard } = fixture;
+  const { held, manifest, digitize, lock, log, cases, first, third, fourth, seventh, eighth, secondary, refusals, guard } = fixture;
   const countArgs = ["--manifest", manifest];
   const digitizeArgs = ["--manifest", manifest, "--digitize", digitize];
   await expect(cli("digitize-score", digitizeArgs)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Held-out cases require") });
@@ -185,15 +187,30 @@ test("official scoring binds every request and digitization file to a final seal
 
   const posePath = (entry: BenchmarkCase) => join(held, "poses",
     entry === secondary ? `${entry.clipId}.${entry.requestedProtocol}.json` : `${entry.clipId}.json`);
-  const completed = await Promise.all([first, third, fourth, seventh, eighth, secondary].map(async entry => {
+  const refusalPose = (entry: BenchmarkCase) => {
     const pose = poseFor(entry);
+    return { ...pose, frames: pose.frames.map(({ frameIndex, timestampMs }) => ({ frameIndex, timestampMs, detected: false, landmarks: [] })) };
+  };
+  const completed = await Promise.all([first, third, fourth, seventh, eighth, secondary, ...refusals].map(async entry => {
+    const pose = refusals.includes(entry) ? refusalPose(entry) : poseFor(entry);
     await json(posePath(entry), pose);
     return { clipId: entry.clipId, requestedProtocol: entry.requestedProtocol, split: "held-out", movement: "squat",
       status: "completed", snapshot: replayParityCase(entry, pose), poseDigest: sha256(await readFile(posePath(entry))),
       commit: head, deployment: build, build: "2".repeat(64) };
   }));
+  const refusalsById = new Map(refusals.map((entry, index) => [entry.clipId, index]));
+  const attempts = completed.flatMap(row => {
+    switch (refusalsById.get(row.clipId)) {
+      case 1: return [{ ...row, status: "failed", stage: "snapshot" }];
+      case 2: return [{ ...row, status: "skipped" }];
+      case 3: return [];
+      case 4: return [{ ...row, snapshot: {} }];
+      case 5: return [{ ...row, snapshot: { ...row.snapshot, quality: { qualityStatus: "unusable" } } }];
+      default: return [row];
+    }
+  });
   const browserLog = { formatVersion: 2, commit: head, deployment: build, sealDigest: sha256(await readFile(lock)),
-    manifestDigest: sha256(await readFile(manifest)), selected: cases.map(key), attempts: completed };
+    manifestDigest: sha256(await readFile(manifest)), selected: cases.map(key), attempts };
   const flags = [...guard, "--browser-log", log];
   await json(log, { ...browserLog, commit: "0".repeat(40) });
   await expect(cli("benchmark", [...countArgs, ...flags])).rejects.toMatchObject({
@@ -203,15 +220,24 @@ test("official scoring binds every request and digitization file to a final seal
   const valid = await cli("benchmark", [...countArgs, ...flags]);
   expect(valid.stdout).toMatch(/\| SQ_HO_01 \| cross-view \| squat-side \| squat-front \| adapted .* Browser attempt \|/u);
   expect(valid.stdout).toContain("Exact count matches 6/6");
+  expect(valid.stdout).toContain("| Expected to withhold | 1/6 | 1/6 | 0/6 |");
+  const logChecksum = sha256(await readFile(log));
+  expect(valid.stdout).toContain(`Attempt-log SHA-256 ${logChecksum}`);
   const scored = await cli("digitize-score", [...digitizeArgs, ...flags]);
   expect(scored.stdout).toContain("12/12 frames captured across 4 planned clips. 12 aligned");
+  expect(scored.stdout).toContain(`Attempt-log SHA-256 ${logChecksum}`);
+  expect((await cli("lock-heldout", [...verify, "--browser-log", log])).stdout).toContain(`Attempt-log SHA-256 ${logChecksum}`);
 
   const fourthRow = completed.find(row => row.clipId === fourth.clipId)!;
   await json(log, { ...browserLog, attempts: [
-    ...completed.filter(row => row.clipId !== seventh.clipId).map(row => row.clipId === eighth.clipId
+    ...attempts.filter(row => row.clipId !== seventh.clipId).map(row => row.clipId === eighth.clipId
       ? { ...row, deployment: `kinema-${head}-${"3".repeat(32)}` } : row),
     { ...fourthRow, status: "failed", stage: "snapshot" },
   ] });
+  expect(third.requestedProtocol).toBe(first.requestedProtocol);
+  expect(replayParityCase(third, poseFor(third)).completeRepCount).toBe(3);
+  expect(replayParityCase(first, poseFor(first)).completeRepCount).toBe(3);
+  expect(poseFor(third).clip.movement).toBe(poseFor(first).clip.movement);
   await copyFile(posePath(third), posePath(first));
   const [counts, frames] = await Promise.all([
     cli("benchmark", [...countArgs, ...flags]), cli("digitize-score", [...digitizeArgs, ...flags]),
@@ -219,6 +245,8 @@ test("official scoring binds every request and digitization file to a final seal
   expect(counts.stdout).toContain("Exact count matches 2/6");
   expect(counts.stdout).toContain("Unavailable 4/6");
   expect(frames.stdout).toContain("12/12 frames captured across 4 planned clips. 0 aligned");
+  expect(counts.stdout).toContain(`Attempt-log SHA-256 ${sha256(await readFile(log))}`);
+  expect(counts.stdout).not.toContain(logChecksum);
   for (const reason of ["pose_digest_mismatch", "attempt_failed", "attempt_missing", "attempt_provenance_mismatch"]) {
     expect(counts.stdout).toContain(reason);
     expect(frames.stdout).toContain(reason);
@@ -228,7 +256,7 @@ test("official scoring binds every request and digitization file to a final seal
     expect(output).not.toContain(basename(posePath(first)));
   }
   const swappedDigest = sha256(await readFile(posePath(first)));
-  await json(log, { ...browserLog, attempts: completed.map(row => key(row) === key(first)
+  await json(log, { ...browserLog, attempts: attempts.map(row => key(row) === key(first)
     ? { ...row, poseDigest: swappedDigest } : row) });
   const identity = await cli("benchmark", [...countArgs, ...flags]);
   expect(identity.stdout).toContain("Input failed (pose_mismatch)");

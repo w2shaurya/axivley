@@ -181,11 +181,12 @@ $kinemaOrigin = 'http://127.0.0.1:3000'
 node scripts/lock-heldout.mjs --create --final --dir $kinemaHeldRoot --manifest $kinemaHeldManifest --out $kinemaSeal --base-url $kinemaOrigin --digitize $kinemaDigitize
 node scripts/lock-heldout.mjs --verify --dir $kinemaHeldRoot --file $kinemaSeal
 node scripts/batch-extract.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideoRoot --out-log $kinemaBrowserLog --base-url $kinemaOrigin --splits held-out --allow-held-out --verify-lock $kinemaSeal --parity
+node scripts/lock-heldout.mjs --verify --dir $kinemaHeldRoot --file $kinemaSeal --browser-log $kinemaBrowserLog
 node scripts/benchmark.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideoRoot --allow-held-out --verify-lock $kinemaSeal --browser-log $kinemaBrowserLog
 node scripts/parity.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideoRoot --allow-held-out --verify-lock $kinemaSeal --browser-log $kinemaBrowserLog
 ```
 
-Omit `--digitize` when creating a final seal for count and timing only. For a rehearsal on disposable data, omit `--final`, `--base-url`, and `--digitize` to create a v1 draft seal for extraction or parity. Official scoring requires the final seal and its bound browser log. A missing, failed, or skipped latest attempt leaves the request unavailable even when a pose export exists. Final replay checks the request and recording identity as well as the export checksum. Final resume retries failed or stale requests.
+Omit `--digitize` when creating a final seal for count and timing only. For a rehearsal on disposable data, omit `--final`, `--base-url`, and `--digitize` to create a v1 draft seal for extraction or parity. Official scoring requires the final seal and its bound browser log. A missing, failed, skipped, or incomplete latest attempt leaves the request unavailable even when a pose export exists. Final replay checks the request and recording identity as well as the export checksum. The browser log records the selected video basename and SHA-256. Post-extraction seal verification and both scorers report the SHA-256 of the attempt log they read. Final resume retries failed or stale requests.
 
 ## 7. Blind video labeling and manual digitization
 

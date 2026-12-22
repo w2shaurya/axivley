@@ -13,15 +13,19 @@ async function readPrivateBenchmark(values, load) {
   const { manifest, digest } = await readManifest(manifestPath, load);
   const seal = await requireHeldOutSeal(manifest.cases, values, digest, load, { requireFinal: true });
   requireValue(!seal || !values.counterfactual, "Use --counterfactual only for exploratory replay.");
-  const attempts = seal ? latestAttempts(await readBrowserLog(values["browser-log"], digest, manifest.cases, seal)) : null;
+  requireValue(seal || !values["browser-log"], "Use --browser-log with a final held-out seal.");
+  const browserLog = seal ? await readBrowserLog(values["browser-log"], digest, manifest.cases, seal) : null;
+  const attempts = browserLog ? latestAttempts(browserLog.log) : null;
   const [{ buildBenchmarkReport, runParsedBenchmarkCase, failedBenchmarkCase }, { parsePoseExport }] =
     await Promise.all([load("run"), load("readPose")]);
+  const parity = seal ? await load("parity") : null;
   const primary = primaryPaths(manifest.cases);
   const clips = [];
   for (const [index, entry] of manifest.cases.entries()) {
     const path = () => poseFile(manifestPath, entry, primary);
+    const attempt = attempts?.get(caseKey(entry));
     let source = seal ? "browser_attempt" : "request_export";
-    let input = seal ? await readAttemptPose(entry, attempts.get(caseKey(entry)), seal, path, parsePoseExport)
+    let input = seal ? await readAttemptPose(entry, attempt, seal, path, parsePoseExport)
       : await readPoseInput(await path(), parsePoseExport);
     const primaryRequest = primary.get(entry.clipId);
     if (!seal && values.counterfactual && input.failure === "pose_missing" && primaryRequest !== entry.requestedProtocol) {
@@ -33,7 +37,12 @@ async function readPrivateBenchmark(values, load) {
     if (input.pose && source === "request_export" && input.pose.clip.movement === requestIdentity(entry.requestedProtocol).movement &&
         !matchesPoseRequest(input.pose, entry)) input = { failure: "pose_mismatch" };
     try {
-      clips.push(input.failure ? failedBenchmarkCase(entry, input.failure) : runParsedBenchmarkCase(entry, input.pose, source));
+      const result = input.failure ? failedBenchmarkCase(entry, input.failure) : runParsedBenchmarkCase(entry, input.pose, source);
+      const countDisagrees = attempt && result.outcome === "completed" &&
+        (result.countEligible !== attempt.snapshot.countEligible || result.completeRepCount !== attempt.snapshot.completeRepCount);
+      const unverifiedRefusal = attempt && result.outcome === "completed" && !result.countEligible &&
+        parity.compareParity(attempt.snapshot, parity.replayParityCase(entry, input.value)).status !== "match";
+      clips.push(countDisagrees || unverifiedRefusal ? failedBenchmarkCase(entry, "attempt_provenance_mismatch") : result);
     } catch (error) {
       if (["The requested movement differs from the pose export.", "A reference repetition ends after the clip."].includes(error.message)) {
         throw new CliError(`Case ${index + 1} could not run. ${error.message}`);
@@ -42,7 +51,8 @@ async function readPrivateBenchmark(values, load) {
     }
   }
   const report = buildBenchmarkReport(clips);
-  return seal ? { ...report, evaluation: { commit: seal.head, deployment: seal.deployment } } : report;
+  return seal ? { ...report, evaluation: { commit: seal.head, deployment: seal.deployment,
+    attemptLogSha256: browserLog.attemptLogSha256 } } : report;
 }
 
 async function saveReports(stem, report, markdown) {

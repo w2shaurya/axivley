@@ -1,11 +1,13 @@
 // @vitest-environment node
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { runPoseDownloads } from "../../../scripts/batch-browser.mjs";
+import { findVideo } from "../../../scripts/batch-extract.mjs";
 import { catalogCases, scaffoldManifest } from "./catalog";
 import { compareParity, replayParityCase } from "./parity";
 import { syntheticBenchmarkCases } from "./synthetic";
@@ -117,6 +119,9 @@ test("catalog scaffolds the locked cases with blank blind labels and exact misma
   });
   const full = catalogCases("held-out");
   expect(full).toHaveLength(48);
+  expect(full.map(entry => entry.clipId)).toEqual(["SQ", "AR"].flatMap(prefix =>
+    Array.from({ length: 24 }, (_, i) => `${prefix}_HO_${String(i + 1).padStart(2, "0")}`)));
+  expect(full.filter(entry => entry.clipId.startsWith("SQ_") && entry.actualView === "side" && /higher camera/iu.test(entry.condition ?? ""))).toEqual([]);
   expect(catalogCases("held-out", true)).toEqual(full.slice(0, 24));
   expect(full.find(entry => entry.clipId === "SQ_HO_19")).toMatchObject({
     actualView: "front", requestedProtocol: "squat-side", posePath: "poses/SQ_HO_19.json",
@@ -203,7 +208,6 @@ test("parity compares complete reps, review labels and full-precision evidence",
 });
 
 test("standalone parity reports a missing snapshot and an unattempted case", async () => {
-  const { createHash } = await import("node:crypto");
   const manifest = join(temp, "annotations.json");
   const browser = join(temp, "browser.json");
   const out = join(temp, "parity.json");
@@ -220,6 +224,21 @@ test("standalone parity reports a missing snapshot and an unattempted case", asy
     pairs: [{ reason: "browser_snapshot_missing" }, { reason: "browser_not_attempted" }],
   });
 }, 30_000);
+
+test("identifies the exact chosen raw MOV or preferred MP4 by basename and bytes", async () => {
+  const [entry] = catalogCases("dev-tuning");
+  const raw = join(temp, "dev", "raw"), alternate = join(temp, "dev", "mp4");
+  await Promise.all([mkdir(raw, { recursive: true }), mkdir(alternate, { recursive: true })]);
+  for (const [directory, extension, source] of [[raw, "MOV", "raw"], [alternate, "MP4", "mp4"]]) {
+    await writeFile(join(directory, `${entry.clipId}.${extension}`), source);
+  }
+  for (const [extension, source] of [["MOV", "raw"], ["MP4", "mp4"]]) {
+    const chosen = await findVideo(temp, entry, source === "mp4", undefined);
+    expect(chosen.identity).toEqual({ source, sourceFileName: `${entry.clipId}.${extension}`,
+      sourceVideoSha256: createHash("sha256").update(source).digest("hex") });
+    expect(await readFile(chosen.path, "utf8")).toBe(source);
+  }
+});
 
 test("held-out seal covers the manifest, raw catalog, and an MP4 alternate and fails on tampering", async () => {
   const dir = join(temp, "held-out");

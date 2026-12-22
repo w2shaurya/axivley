@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { fixture, frontSquatOffsets } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, frontSquatOffsets, shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";
 import { analyzePoseExtraction } from "@/lib/biomechanics/analyze";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildLongitudinalSeries, compareTwoSessions } from "./compare";
@@ -15,6 +15,24 @@ afterEach(() => {
 });
 
 describe("saved history", () => {
+  it("saves the shallow squat count without a knee-position finding or reading", async () => {
+    const input = shallowFrontSquat();
+    const quality = evaluatePoseQuality(input);
+    const analysis = analyzePoseExtraction(input, quality);
+    const assessment = assessMovementAnalysis(analysis, quality);
+    const record = buildSavedSessionRecord({ id: "shallow", savedAtIso: "2026-12-20T12:00:00.000Z",
+      note: "", clip: input.clip, quality, analysis, assessment });
+    expect(record.completeRepCount).toBe(1);
+    for (const id of ["leftKneeOffset", "rightKneeOffset"]) {
+      expect(record.summaryMetrics.find(metric => metric.id === id)).toMatchObject({
+        status: "unavailable", value: null, repValues: [{ repIndex: 1, value: null, timestampMs: null }],
+      });
+    }
+    expect(record.observations.some(observation => observation.id === "front_squat_knee_medial_offset")).toBe(false);
+    expect(await saveSessionRecord(record)).toEqual({ status: "ok" });
+    expect(loadSavedSessions().sessions).toEqual([record]);
+  });
+
   it("keeps legacy arm data in storage while exporting and comparing only confirmed pairs", async () => {
     const input = fixture("arm-raise", "front");
     const quality = evaluatePoseQuality(input);

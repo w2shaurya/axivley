@@ -445,6 +445,8 @@ git -c core.safecrlf=false diff --exit-code 9fb5259 -- AGENTS.md ARCHITECTURE.md
 
 ## 8D Batch 1 tuning
 
-Kinema 8.5 raises the front-squat knee measurement window from 12% to 15% filtered hip drop. Across seven development and tuning clips, the number of reps above the 10% medial-position review band fell from 10 left and 4 right to 3 left and 3 right. All 25 previously eligible reps kept both knee readings, and all seven clips kept their exact rep counts and event times. The later window cleared a false bilateral review on a slight-dip clip. The squat-entry cutoff stays at 12%.
+Kinema 8.5 raises the front-squat knee measurement window from 12% to 15% filtered hip drop. Across seven development and tuning clips, the number of knee readings above the 10% medial-position review band fell from 14 of 50 to 6 of 50. All 25 eligible reps kept both knee readings, and all seven clips kept their exact rep counts and event times. The squat-entry cutoff stays at 12%.
 
-Visual review confirmed four complete reps in one development arm raise and a front view in one tuning squat requested as side view. The squat uses the adapted front protocol and retains its five-rep reference count. The Audit Pass 2 parser accepted all 25 annotation rows. Both version strings are now `8.5`, and the pose and History formats retain their `v1` schemas.
+Batch 1 matched 22 of 23 requests expected to return a count (95.7%). All 22 returned counts matched the reference (100%).
+
+Visual review revised `AR_FRONT_DEV_01` from five reference reps to four and `SQ_TUNE_06` from side to front. The squat keeps its five-rep reference, and its side request expects adaptation to `squat-front`. These corrections affect the count and view comparisons, respectively. The original results remain in the earlier private Batch 1 reports. The Audit Pass 2 parser accepted all 25 annotation rows. Both version strings are `8.5`, and the pose and History formats retain their `v1` schemas.

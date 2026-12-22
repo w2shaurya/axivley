@@ -10,29 +10,36 @@ import { attemptFailure, browserMarkdown, caseKey, checkOutputs, latestAttempts,
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
 import { runParity } from "./parity.mjs";
 
-async function findVideo(root, entry, preferMp4, seal) {
+async function matchingVideo(root, split, clipId, source) {
+  const directory = `${split}/${source}`;
+  const names = await readdir(await rootedPath(root, directory)).catch(error => {
+    if (source === "mp4" && error.code === "ENOENT") return [];
+    throw error;
+  });
+  const matches = names.filter(name => {
+    const extension = videoExtension(name);
+    return name.slice(0, -4) === clipId && (source === "mp4" ? extension === "mp4" : extension);
+  });
+  if (source === "mp4" && matches.length === 0) return null;
+  requireValue(matches.length === 1, `Expected one matching ${source} video.`);
+  const [sourceFileName] = matches;
+  const path = await rootedPath(root, `${directory}/${sourceFileName}`);
+  requireValue((await fileInfo(path))?.isFile(), "The selected video is not a regular file.");
+  return { path, source, sourceFileName };
+}
+
+export async function findVideo(root, entry, preferMp4, seal) {
   const split = splitDir(entry.split);
-  const alternate = preferMp4 && await rootedPath(root, `${split}/mp4/${entry.clipId}.mp4`);
-  const mp4 = alternate && await fileInfo(alternate);
-  let path;
-  if (mp4) {
-    requireValue(mp4.isFile(), "The preferred MP4 is not a regular file.");
-    path = alternate;
-  } else {
-    const raw = await rootedPath(root, `${split}/raw`);
-    const names = await readdir(raw);
-    const matches = names.filter(name => videoExtension(name) && name.slice(0, -4) === entry.clipId);
-    requireValue(matches.length === 1, "Expected one matching raw video.");
-    path = await rootedPath(root, `${split}/raw/${matches[0]}`);
-    requireValue((await fileInfo(path))?.isFile(), "The raw video is not a regular file.");
-  }
-  let sealedDigest;
+  const alternate = preferMp4 ? await matchingVideo(root, split, entry.clipId, "mp4") : null;
+  const { path, ...identity } = alternate ?? await matchingVideo(root, split, entry.clipId, "raw");
+  const sourceVideoSha256 = await fileDigest(path);
   if (entry.split === "held-out") {
     const sealedPath = relative(join(root, "held-out"), path).replaceAll("\\", "/");
-    sealedDigest = seal?.entries.get(sealedPath);
+    const sealedDigest = seal?.entries.get(sealedPath);
     requireValue(sealedDigest, "The held-out video is absent from the seal.");
+    requireValue(sealedDigest === sourceVideoSha256, "The held-out video differs from its seal.");
   }
-  return { path, source: mp4 ? "mp4" : "raw", sealedDigest };
+  return { path, identity: { ...identity, sourceVideoSha256 } };
 }
 
 async function planJobs(values, input, output, selected, seal, load) {
@@ -82,9 +89,10 @@ async function planJobs(values, input, output, selected, seal, load) {
       row.poseDigest === await fileDigest(pose)) continue;
     const status = !pose || info && !info.isFile() ? "failed" :
       !final && info && values["skip-existing"] && !row?.poseDigest ? "skipped" : null;
-    jobs.push({ entry, status, protocolUrl: protocolHref(entry.requestedProtocol), publish: async bytes => {
+    jobs.push({ entry, status, protocolUrl: protocolHref(entry.requestedProtocol), publish: async (bytes, sourceFileName) => {
       const poseData = parsePoseExport(parseJsonBytes(bytes));
-      requireValue(matchesPoseRequest(poseData, entry, true), "Downloaded pose identity did not match the browser request.");
+      requireValue(matchesPoseRequest(poseData, entry, true) && poseData.clip.fileName === sourceFileName,
+        "Downloaded pose identity did not match the browser request and source file.");
       const destination = await poseFile(manifestPath, entry, primary, true);
       await atomicWrite(destination, bytes);
       return digest(bytes);
@@ -130,21 +138,17 @@ async function execute(values, selected, input, output, seal, load) {
         const { product } = await devtools.send("Browser.getVersion");
         for (; index < ready.length; index++) {
           const job = ready[index];
-          const { path, source, sealedDigest } = job.video;
-          if (sealedDigest && sealedDigest !== await fileDigest(path).catch(() => null)) {
-            await append(job, { status: "failed", stage: "video", elapsedMs: 0, source,
-              error: "The held-out video differs from its seal." });
-            continue;
-          }
-          const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path, job.publish, seal?.deployment);
+          const { path, identity } = job.video;
+          const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path,
+            bytes => job.publish(bytes, identity.sourceFileName), seal?.deployment);
           const error = outcome.stage === "download" && outcome.downloadFailures?.length
             ? `${stageError.download} Attempts: ${outcome.downloadFailures.join(", ")}.`
             : outcome.stage ? stageError[outcome.stage] : undefined;
-          await append(job, { ...outcome, source, browser: product, error });
+          await append(job, { ...outcome, ...identity, browser: product, error });
         }
       }, { args: ["--headless=new"] });
     } catch {
-      for (; index < ready.length; index++) await append(ready[index], { status: "failed", stage: "setup",
+      for (; index < ready.length; index++) await append(ready[index], { ...ready[index].video.identity, status: "failed", stage: "setup",
         error: "Could not use the local production server or Chromium.", elapsedMs: 0 });
       throw new CliError("Browser setup or cleanup failed. Check that the local production server and installed Chromium are available.");
     }

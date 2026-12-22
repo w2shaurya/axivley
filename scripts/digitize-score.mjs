@@ -49,7 +49,9 @@ async function main() {
     const manifestPath = resolve(values.manifest);
     const { manifest, digest } = await readManifest(manifestPath, load);
     const seal = await requireHeldOutSeal(manifest.cases, values, digest, load, { requireFinal: true, digitizePath: values.digitize });
-    const attempts = seal ? latestAttempts(await readBrowserLog(values["browser-log"], digest, manifest.cases, seal)) : null;
+    requireValue(seal || !values["browser-log"], "Use --browser-log with a final held-out seal.");
+    const browserLog = seal ? await readBrowserLog(values["browser-log"], digest, manifest.cases, seal) : null;
+    const attempts = browserLog ? latestAttempts(browserLog.log) : null;
     const [schema, scoring, { parsePoseExport }] = await Promise.all([load("digitize-reference"), load("digitize"), load("readPose")]);
     let input;
     try {
@@ -75,7 +77,8 @@ async function main() {
         (matchesPoseRequest(result.pose, entry) ? result.pose : "pose_mismatch")));
     }
     const scored = scoring.digitizationReport(clips);
-    const report = seal ? { ...scored, evaluation: { commit: seal.head, deployment: seal.deployment } } : scored;
+    const report = seal ? { ...scored, evaluation: { commit: seal.head, deployment: seal.deployment,
+      attemptLogSha256: browserLog.attemptLogSha256 } } : scored;
     const markdown = scoring.formatDigitizationMarkdown(report);
     if (output) {
       await mkdir(dirname(output), { recursive: true });

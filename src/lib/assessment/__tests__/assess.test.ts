@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { fixture, frontSquatOffsets, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { fixture, frontSquatOffsets, motion, obscure, run, shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
@@ -40,6 +40,22 @@ function peakValues(analysis: MovementAnalysisResult, id: string, values: number
   if (!metric) throw new Error(`Missing test metric ${id}`);
   metric.repValues = metric.repValues.map((entry, index) => ({ ...entry, value: values[index] ?? entry.value }));
 }
+
+it("counts a 13.5% squat while withholding the knee-position finding", () => {
+  const clip = shallowFrontSquat();
+  const analysis = run(clip);
+  expect(analysis.completeRepCount).toBe(1);
+  expect(analysis.reps[0].peakValue).toBeCloseTo(13.5, 7);
+  for (const id of ["leftKneeOffset", "rightKneeOffset"]) {
+    expect(analysis.summaryMetrics.find(metric => metric.id === id)).toMatchObject({
+      status: "unavailable", value: null, repValues: [{ repIndex: 1, value: null, timestampMs: null }],
+    });
+    expect(analysis.highlights.some(point => point.seriesId === id)).toBe(false);
+  }
+  const result = evaluate(clip, analysis);
+  expect(observation(result, "front_squat_knee_medial_offset")).toBeUndefined();
+  expect(result.suppressedCategories).toContainEqual(expect.objectContaining({ id: "front_squat_knee_medial_offset", reason: "missing_metric" }));
+});
 
 it("keeps a supported knee finding and excludes a cropped ankle from findings and replay evidence", () => {
   const clip = frontSquatOffsets({ knee: (index, side) => side === "left" ? 18 * motion(index) : 0 });

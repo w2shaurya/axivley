@@ -101,27 +101,49 @@ export function validateBrowserLog(log, manifestDigest, expected, seal) {
 }
 
 export async function readBrowserLog(path, manifestDigest, cases, seal) {
-  let log;
+  let bytes, value;
   try {
     const file = reportPath(path);
     requireValue((await fileInfo(file))?.isFile(), "Use a regular browser attempt log.");
-    log = (await readJson(file)).value;
+    ({ bytes, value } = await readJson(file));
   } catch {
     requireValue(false, "Could not read the browser attempt log. Pass --browser-log <path.json>.");
   }
-  validateBrowserLog(log, manifestDigest, new Map(cases.map(entry => [caseKey(entry), entry])), seal);
-  return log;
+  validateBrowserLog(value, manifestDigest, new Map(cases.map(entry => [caseKey(entry), entry])), seal);
+  return { log: value, attemptLogSha256: digest(bytes) };
 }
 
 export const latestAttempts = log => new Map(log.attempts.map(row => [caseKey(row), row]));
+
+function completedSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
+  const { configVersion, rulesVersion, quality, viewCheck, assessmentStatus, countEligible, completeRepCount,
+    partialRepCount, reps, summaryMetrics, observations } = snapshot;
+  return typeof configVersion === "string" && Boolean(configVersion) && typeof rulesVersion === "string" && Boolean(rulesVersion) &&
+    ["usable", "caution", "unusable"].includes(quality?.qualityStatus) &&
+    ["matched", "adapted", "conflict", "uncertain"].includes(viewCheck?.status) &&
+    ["assessed", "limited", "capture_guidance_only"].includes(assessmentStatus) &&
+    typeof countEligible === "boolean" && (countEligible ? Number.isSafeInteger(completeRepCount) && completeRepCount >= 0 : completeRepCount === null) &&
+    Number.isSafeInteger(partialRepCount) && partialRepCount >= 0 &&
+    Array.isArray(reps) && Array.isArray(summaryMetrics) && Array.isArray(observations);
+}
+
+function matchesSourceSeal(row, seal) {
+  // Older logs used only the source directory. New logs also bind the exact video bytes.
+  if (row.sourceFileName === undefined && row.sourceVideoSha256 === undefined) return true;
+  return ["raw", "mp4"].includes(row.source) && typeof row.sourceFileName === "string" &&
+    /\.(mov|mp4)$/iu.test(row.sourceFileName) && row.sourceFileName.slice(0, -4) === row.clipId &&
+    typeof row.sourceVideoSha256 === "string" && fileSha.test(row.sourceVideoSha256) &&
+    seal.entries.get(`${row.source}/${row.sourceFileName}`) === row.sourceVideoSha256;
+}
 
 export function attemptFailure(entry, row, seal) {
   if (!row) return "attempt_missing";
   if (row.status === "failed") return "attempt_failed";
   if (row.status === "skipped") return "attempt_skipped";
-  if (row.status !== "completed" || row.clipId !== entry.clipId || row.requestedProtocol !== entry.requestedProtocol ||
+  if (row.status !== "completed" || row.stage || row.clipId !== entry.clipId || row.requestedProtocol !== entry.requestedProtocol ||
       row.movement !== requestIdentity(entry.requestedProtocol).movement ||
-      !row.snapshot || typeof row.snapshot !== "object" || Array.isArray(row.snapshot) ||
+      !completedSnapshot(row.snapshot) || !matchesSourceSeal(row, seal) ||
       typeof row.poseDigest !== "string" || !fileSha.test(row.poseDigest) || typeof row.build !== "string" || !fileSha.test(row.build) ||
       row.commit !== seal.head || row.deployment !== seal.deployment) return "attempt_provenance_mismatch";
   return null;
@@ -156,5 +178,6 @@ export async function readAttemptPose(entry, row, seal, path, parsePoseExport) {
   const failure = attemptFailure(entry, row, seal);
   if (failure) return { failure };
   const input = await readPoseInput(await path(), parsePoseExport, row.poseDigest);
-  return input.pose && !matchesPoseRequest(input.pose, entry, true) ? { failure: "pose_mismatch" } : input;
+  return input.pose && (!matchesPoseRequest(input.pose, entry, true) ||
+    (row.sourceFileName !== undefined && row.sourceFileName !== input.pose.clip.fileName)) ? { failure: "pose_mismatch" } : input;
 }

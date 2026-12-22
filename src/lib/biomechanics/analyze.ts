@@ -23,6 +23,8 @@ const messages = {
   partial_rep: "A movement ended without an observed return to neutral.",
 };
 
+const singleLegCountNotice = "Rep count uses one leg with sufficient hip and ankle tracking.";
+
 function warn(result: MovementAnalysisResult, reason: keyof typeof messages, message = messages[reason]) {
   result.reasons.push(reason);
   result.limitations.push(message);
@@ -102,7 +104,7 @@ function assessSquat(ctx: Context, extraction: PoseExtractionResult, source: Tra
     if (!("error" in data) && hipCropped(side)) continue;
     const supported = squat(ctx, side, mode, true);
     if (!("error" in supported)) return { ...supported, trackingSource: side,
-      limitations: [...(supported.limitations ?? []), "Rep timing uses the leg with a visible hip and ankle in the standing reference."] };
+      limitations: [...(supported.limitations ?? []), singleLegCountNotice] };
   }
   return data;
 }
@@ -140,5 +142,6 @@ export function analyzePoseExtraction(extraction: PoseExtractionResult, quality:
       ? "The standing reference needs a hip and ankle in frame on the measured leg." : undefined);
     return result;
   }
+  if (countOnly && source !== "bilateral") result.limitations.push(singleLegCountNotice);
   return finish(result, data, config, countOnly);
 }

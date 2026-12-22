@@ -86,7 +86,7 @@ function wrongHost(origin: string) {
 }
 
 test("loopback status, byte ranges, and atomic manifest saves make no pose or attempt-log reads", async () => {
-  const { args, manifest, raw, clipId } = await fixture();
+  const { args, annotations, manifest, raw, clipId } = await fixture();
   const probe = join(root, "probe.mjs");
   await mkdir(join(root, "dev", "poses"));
   await Promise.all([
@@ -140,6 +140,20 @@ test("loopback status, byte ranges, and atomic manifest saves make no pose or at
   expect(parseAnnotationManifest(saved).cases[0]).toMatchObject({ completeRepCount: 1, reps: update.reps,
     blindLabeler: { notes: update.notes, partials: update.partials, reviewed: true } });
   expect((await status(origin)).clips[0].state).toBe("annotated");
+  const second = join(root, "second-pass.json");
+  await writeFile(second, JSON.stringify({ ...annotations, cases: annotations.cases.map(entry => ({
+    ...entry, actualView: undefined,
+  })) }));
+  const { origin: secondOrigin } = await launch(args.map(value => value === manifest ? second : value), probe);
+  expect(await status(secondOrigin)).toEqual({ revision: expect.any(String), digitization: null, clips: [{
+    clipId, movement: "squat", split: "development", actualView: null, state: "pending", nominalFps: null,
+    completeRepCount: null, reps: null, notes: "", partials: [], canDigitize: false,
+  }] });
+  const secondPage = await (await fetch(secondOrigin)).text();
+  expect(secondPage).toContain('<div id="protocol" hidden><p id="condition"></p>');
+  expect(secondPage).toContain('<tbody id="reps"></tbody>');
+  expect(secondPage).not.toMatch(/Standard front|Synthetic private note|POSE_SENTINEL|ATTEMPT_SENTINEL/u);
+  expect(parseAnnotationManifest(JSON.parse(await readFile(manifest, "utf8"))).cases[0].completeRepCount).toBe(1);
 }, 20_000);
 
 test("redirected video and output directories fail containment", async () => {

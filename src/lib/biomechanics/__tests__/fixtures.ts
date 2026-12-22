@@ -7,6 +7,11 @@ import { fixture } from "@/lib/benchmark/synthetic-pose";
 
 export { centers, fixture, motion } from "@/lib/benchmark/synthetic-pose";
 
+export function shallowFrontSquat() {
+  // A 54 px drop over the fixture's 400 px standing span reaches 13.5%.
+  return fixture("squat", "front", { count: 110, depth: () => 54 });
+}
+
 export function frontSquatOffsets({ mirror = false, knee = () => 0, hip = () => 0, ankle = () => 0 }: {
   mirror?: boolean;
   knee?: (frame: number, side: Side) => number;

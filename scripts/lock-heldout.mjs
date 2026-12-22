@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { primaryPaths } from "./attempt-log.mjs";
+import { primaryPaths, readBrowserLog } from "./attempt-log.mjs";
 import { productionOrigin } from "./browser-cdp.mjs";
 import { CliError, deploymentCommit, digest, fileDigest, fileInfo, fileSha, gitState, isMain, readJson, readManifest, requireValue, rootedPath, runCli, subpath,
   videoExtension, withBenchmarkModules } from "./benchmark-files.mjs";
@@ -20,7 +20,7 @@ async function videoInventory(root, directory, clipIds) {
     if (!ext) continue;
     const id = entry.name.slice(0, -4);
     requireValue(entry.isFile() && clipIds.has(id) && !inventory.has(id) &&
-      (directory === "raw" || entry.name === `${id}.mp4`), `Invalid or duplicate video in the held-out ${directory} directory.`);
+      (directory === "raw" || ext === "mp4"), `Invalid or duplicate video in the held-out ${directory} directory.`);
     inventory.set(id, `${directory}/${entry.name}`);
   }
   return inventory;
@@ -40,7 +40,7 @@ async function inventory(root, manifestPath, load) {
   "The seal requires the complete held-out catalog or the 24-clip squat fallback.");
   const [raw, mp4] = await Promise.all([videoInventory(root, "raw", ids), videoInventory(root, "mp4", ids)]);
   requireValue(raw.size === ids.size, "A held-out clip is missing its raw video.");
-  return { relativeManifest, manifestDigest: digest, paths: [relativeManifest, ...raw.values(), ...mp4.values()].sort() };
+  return { relativeManifest, manifestDigest: digest, cases: manifest.cases, paths: [relativeManifest, ...raw.values(), ...mp4.values()].sort() };
 }
 
 function parseSeal(text) {
@@ -101,7 +101,8 @@ export async function verifyLock(file, directory, load, options = {}) {
       ? digitization.digest : await fileDigest(await rootedPath(root, path));
     requireValue(hash === seal.entries.get(path), `Held-out checksum mismatch at entry ${index + 1}.`);
   }
-  return { ...seal, digest: digest(bytes), digitization: digitization?.value ?? null };
+  return { ...seal, digest: digest(bytes), digitization: digitization?.value ?? null,
+    cases: current.cases, manifestDigest: current.manifestDigest };
 }
 
 export async function requireHeldOutSeal(cases, values, manifestDigest, load, options = {}) {
@@ -130,17 +131,20 @@ async function main() {
   const { values } = parseArgs({ options: {
     create: { type: "boolean" }, verify: { type: "boolean" }, dir: { type: "string" }, manifest: { type: "string" },
     out: { type: "string" }, file: { type: "string" }, "require-clean": { type: "boolean" },
-    final: { type: "boolean" }, "base-url": { type: "string" }, digitize: { type: "string" },
+    final: { type: "boolean" }, "base-url": { type: "string" }, digitize: { type: "string" }, "browser-log": { type: "string" },
   } });
-  const { create, verify, dir, manifest, out, file, "require-clean": requireClean } = values;
+  const { create, verify, dir, manifest, out, file, "require-clean": requireClean, "browser-log": log } = values;
   requireValue(dir && (create && !verify && manifest && out && !file || verify && !create && file && !manifest && !out),
     "Use --create --dir <dir> --manifest <path> --out <path> or --verify --file <path> --dir <dir>.");
   requireValue(values.final ? create && values["base-url"] : !values["base-url"] && !values.digitize,
     "Use --create --final --base-url <loopback-origin> with optional --digitize <file>.");
+  requireValue(!log || verify, "Use --browser-log with --verify after browser extraction.");
   await withBenchmarkModules(async load => {
     if (verify) {
-      const { entries } = await verifyLock(resolve(file), dir, load, { requireClean });
-      console.log(`Verified ${entries.size} held-out checksums and the Git commit.`);
+      const seal = await verifyLock(resolve(file), dir, load, { requireClean, requireFinal: Boolean(log) });
+      const browserLog = log ? await readBrowserLog(log, seal.manifestDigest, seal.cases, seal) : null;
+      console.log(`Verified ${seal.entries.size} held-out checksums and the Git commit.`);
+      if (browserLog) console.log(`Attempt-log SHA-256 ${browserLog.attemptLogSha256}.`);
       return;
     }
     const output = resolve(out);

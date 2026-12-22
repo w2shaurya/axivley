@@ -18,9 +18,10 @@ function torsoRatios(frame: PixelFrame, minLength: number) {
   const height = distance(shoulders, hips);
   if (height < minLength) return null;
   const nose = frame[0], leftEar = frame[l.ear], rightEar = frame[r.ear];
-  const frontFacing = a.x > b.x && c.x > d.x && !!nose && nose.x >= b.x && nose.x <= a.x &&
+  const noseOutsideShoulders = !!nose && (nose.x < Math.min(a.x, b.x) || nose.x > Math.max(a.x, b.x));
+  const frontFacing = a.x > b.x && c.x > d.x && !!nose && !noseOutsideShoulders &&
     (!leftEar || !rightEar || leftEar.x > rightEar.x);
-  return { shoulder: distance(a, b) / height, hip: distance(c, d) / height, frontFacing };
+  return { shoulder: distance(a, b) / height, hip: distance(c, d) / height, frontFacing, noseOutsideShoulders };
 }
 
 function classify(shoulder: number, hip: number, config: BiomechanicsConfig): "front" | "side" | "uncertain" {
@@ -43,30 +44,52 @@ function viewVotes(ratios: TorsoRatios[], config: BiomechanicsConfig) {
   };
 }
 
-function down(frame: PixelFrame, config: BiomechanicsConfig) {
-  return [joints.left, joints.right].every(({ shoulder, elbow }) => {
+function armPosition(frame: PixelFrame, config: BiomechanicsConfig): "down" | "elevated" | "unknown" {
+  const angles = [joints.left, joints.right].map(({ shoulder, elbow }) => {
     const a = frame[shoulder], b = frame[elbow];
-    const angle = a && b ? verticalAngle(a, b, "down", config.minLengthPx) : null;
-    return angle !== null && angle <= config.armDeg.returnBand;
+    return a && b ? verticalAngle(a, b, "down", config.minLengthPx) : null;
   });
+  if (angles.some(angle => angle !== null && angle > config.armDeg.returnBand)) return "elevated";
+  return angles.includes(null) ? "unknown" : "down";
 }
 
-function runCount(samples: readonly boolean[], times: readonly number[], minMs: number, maxGapMs: number) {
-  let start = 0, count = 0;
+function sustainedRun(samples: readonly boolean[], times: readonly number[], minMs: number, maxGapMs: number) {
+  let start = 0;
   for (let i = 0; i < samples.length; i++) {
     if (!samples[i]) continue;
     if (!samples[i - 1] || times[i] - times[i - 1] > maxGapMs) start = i;
-    if ((!samples[i + 1] || times[i + 1] - times[i] > maxGapMs) && times[i] - times[start] >= minMs) count++;
+    if (times[i] - times[start] >= minMs) return true;
   }
-  return count;
+  return false;
+}
+
+function hasTwoRests(positions: ReturnType<typeof armPosition>[], times: readonly number[], config: BiomechanicsConfig) {
+  let start = 0, rests = 0, counted = false;
+  for (let i = 0; i < positions.length; i++) {
+    // Missing samples break the supported run. Only elevation ends the rest.
+    if (positions[i] === "elevated") counted = false;
+    if (positions[i] !== "down" || counted) continue;
+    if (positions[i - 1] !== "down" || times[i] - times[i - 1] > config.maxGapMs) start = i;
+    if (times[i] - times[start] < config.baselineMs / 2) continue;
+    counted = true;
+    if (++rests === 2) return true;
+  }
+  return false;
 }
 
 function armsDownVotes(frames: PixelFrame[], times: readonly number[], ratios: (TorsoRatios | null)[], config: BiomechanicsConfig) {
-  const side = ratios.map(r => !!r && classify(r.shoulder, r.hip, config) === "side");
-  if (runCount(side, times, config.baselineMs, config.maxGapMs)) return null;
-  const armsDown = frames.map((frame, i) => !!ratios[i] && down(frame, config));
-  if (runCount(armsDown, times, config.baselineMs / 2, config.maxGapMs) < 2) return null;
-  const votes = viewVotes(ratios.filter((r, i): r is TorsoRatios => r !== null && armsDown[i]), config);
+  const turned = ratios.map(r => {
+    if (!r) return false;
+    const view = classify(r.shoulder, r.hip, config);
+    return view === "side" || (view === "uncertain" && r.noseOutsideShoulders);
+  });
+  if (sustainedRun(turned, times, config.baselineMs, config.maxGapMs)) return null;
+  const positions = frames.map((frame, i) => {
+    const position = armPosition(frame, config);
+    return position === "down" && !ratios[i] ? "unknown" : position;
+  });
+  if (!hasTwoRests(positions, times, config)) return null;
+  const votes = viewVotes(ratios.filter((r, i): r is TorsoRatios => r !== null && positions[i] === "down"), config);
   return votes.candidate === "front" && votes.viewAgreement >= config.minViewAgreement &&
     votes.frontAgreement >= config.minViewAgreement ? votes : null;
 }

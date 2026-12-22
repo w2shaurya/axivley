@@ -223,7 +223,7 @@ export function digitizationReport(clips: ClipScore[]) {
 }
 
 export function formatDigitizationMarkdown(report: ReturnType<typeof digitizationReport> &
-  { evaluation?: { commit: string; deployment: string } }) {
+  { evaluation?: { commit: string; deployment: string; attemptLogSha256: string } }) {
   const value = (n: number | null | undefined) => n == null ? "—" : Number(n.toFixed(4)).toString();
   const rows = report.clips.flatMap(clip => clip.frames.map(frame =>
     `| ${clip.clipId} | ${frame.label} | ${value(frame.manualTimestampMs)} | ${value(frame.alignment?.timestampMs)} | ${value(frame.alignment?.deltaMs)} | ${frame.alignment?.over50Ms ? "Yes" : frame.alignment ? "No" : "—"} | ${frame.reason ?? "—"} |`));
@@ -235,7 +235,8 @@ export function formatDigitizationMarkdown(report: ReturnType<typeof digitizatio
     });
   return [
     "## Manual digitization error", "",
-    ...(report.evaluation ? [`Evaluated commit ${report.evaluation.commit}. Production deployment ${report.evaluation.deployment}.`, ""] : []),
+    ...(report.evaluation ? [`Evaluated commit ${report.evaluation.commit}. Production deployment ${report.evaluation.deployment}.`,
+      `Attempt-log SHA-256 ${report.evaluation.attemptLogSha256}.`, ""] : []),
     `${report.capturedFrames}/${report.plannedFrames} frames captured across ${report.plannedClips} planned clips. ${report.alignedFrames} aligned, including ${report.over50Ms} more than 50 ms away.`, "",
     ...(unavailableInputs.length ? [`Unavailable pose inputs for ${unavailableInputs.join(", ")}.`, ""] : []),
     "| Clip | Keyframe | Manual (ms) | Pose sample (ms) | Pose − manual (ms) | Over 50 ms | Unavailable reason |",

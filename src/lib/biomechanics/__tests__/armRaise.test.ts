@@ -2,6 +2,21 @@
 import { expect, test } from "vitest";
 import { centers, fixture, motion, obscure, run } from "./fixtures";
 
+test("single-arm fallback does not stitch a left-only cycle to a right-only cycle", () => {
+  const input = fixture("arm-raise", "front", { count: 210 });
+  for (const { frameIndex, landmarks } of input.frames) {
+    const still = frameIndex < 105 ? 1 : 0;
+    const shoulder = landmarks[11 + still];
+    landmarks[13 + still].x = shoulder.x;
+    landmarks[13 + still].y = shoulder.y + 100 / input.clip.heightPx;
+    if (frameIndex >= 48 && frameIndex <= 71) landmarks[14].x = -0.01;
+  }
+  obscure(input, [13], 138, 162);
+  const result = run(input);
+  expect(result).toMatchObject({ trackingSource: "left", countEligible: true, completeRepCount: 1 });
+  expect(result.reps).toMatchObject([{ status: "complete", peakOrBottomMs: 2200 }]);
+});
+
 test.each([false, true])("bilateral peaks 162° and 150° recover +12° and +200 ms, landscape=%s", landscape => {
   const result = run(fixture("arm-raise", "front", { landscape }));
   expect(result).toMatchObject({ completeRepCount: 3, assessmentStatus: "assessed", trackingSource: "bilateral" });

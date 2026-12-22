@@ -6,6 +6,7 @@ import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
 import { AnalysisReview } from "./analysis-review";
+import { AnalysisSummary } from "./analysis-summary";
 import { buildChartGroups, groupReviewHighlights } from "./analysis-view-model";
 import { createReplayClock } from "./replay-clock";
 
@@ -41,6 +42,27 @@ function renderReview(clip: PoseExtractionResult) {
 function assessmentPanel() {
   return within(screen.getByRole("region", { name: "Observations & Cues" }));
 }
+
+it.each(["front squat", "count-only squat", "front arm raise"] as const)("shows the single-limb count source for a %s", scenario => {
+  const input = scenario === "front arm raise" ? fixture("arm-raise", "front") :
+    fixture("squat", scenario === "front squat" ? "front" : "side");
+  if (scenario === "front squat") {
+    for (const { landmarks } of input.frames) landmarks[27].x = -0.01;
+  } else if (scenario === "count-only squat") {
+    input.clip.requestedView = "front";
+    obscure(input, [11]);
+    obscure(input, [23], 55, 65);
+  } else {
+    input.frames[60].landmarks[13].x = -0.01;
+  }
+  const analysis = run(input);
+  expect(analysis).toMatchObject({ trackingSource: "right", countEligible: true, completeRepCount: 3 });
+  const notice = /Rep count uses one (leg|arm)/u;
+  expect(analysis.limitations).toEqual(expect.arrayContaining([expect.stringMatching(notice)]));
+  render(<AnalysisSummary analysis={analysis} />);
+  expect(screen.getByText("3 complete reps")).toBeTruthy();
+  expect(within(screen.getByRole("list", { name: "Measurement limitations" })).getByText(notice)).toBeTruthy();
+});
 
 it("renders front squat measurements and valid zero without presenting side measurements", async () => {
   const { onJump } = renderReview(fixture("squat", "front"));
