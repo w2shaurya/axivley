@@ -1,8 +1,33 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const git = promisify(execFile);
+const checkout = fileURLToPath(new URL("../", import.meta.url));
+export const gitSha = /^[a-f0-9]{40}$/u;
+export const fileSha = /^[a-f0-9]{64}$/u;
+export const deploymentCommit = value => typeof value === "string" &&
+  /^kinema-([a-f0-9]{40})-[a-f0-9]{32}$/u.exec(value)?.[1];
+
+export async function gitState(requireClean) {
+  const options = { cwd: checkout, windowsHide: true };
+  const [{ stdout }, { stdout: status }] = await Promise.all([
+    git("git", ["rev-parse", "HEAD"], options),
+    git("git", ["status", "--porcelain", requireClean ? "--untracked-files=normal" : "--untracked-files=no", "--",
+      ".", ":(exclude)benchmarks/private", ":(exclude)benchmarks/private/**"], options),
+  ]);
+  const head = stdout.trim();
+  requireValue(gitSha.test(head), "Could not identify the analysis commit.");
+  if (status.trim()) {
+    requireValue(!requireClean, "Use a clean Git checkout for final held-out evaluation.");
+    console.warn("Tracked files are dirty. The seal records HEAD.");
+  }
+  return head;
+}
 
 export class CliError extends Error {}
 
@@ -48,28 +73,21 @@ export async function fileInfo(path) {
 
 export async function readJson(path) {
   const bytes = await readFile(path);
-  return { bytes, value: JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/u, "")) };
+  return { bytes, value: parseJsonBytes(bytes) };
 }
+
+export const parseJsonBytes = bytes => JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/u, ""));
 
 export async function readManifest(path, load) {
   try {
-    const [{ bytes, value }, { parseAnnotationManifest }, { catalogSplit }] = await Promise.all([
-      readJson(path), load("manifest"), load("catalog"),
+    const [{ bytes, value }, { parseAnnotationManifest }] = await Promise.all([
+      readJson(path), load("manifest"),
     ]);
-    const cases = Array.isArray(value?.cases) ? value.cases.map(entry =>
-      entry?.split === "held_out" ? { ...entry, split: "held-out" } : entry) : value?.cases;
-    const manifest = parseAnnotationManifest({ ...value, cases });
-    const clipSplits = new Map();
-    for (const { clipId, split } of manifest.cases) {
-      const catalog = catalogSplit(clipId);
-      requireValue(!split || !catalog || split === catalog, `Split conflicts with the catalog for ${clipId}.`);
-      if (split || catalog) clipSplits.set(clipId, split ?? catalog);
-    }
-    return { manifest: { ...manifest, cases: manifest.cases.map(entry => ({ ...entry, split: clipSplits.get(entry.clipId) })) },
-      digest: digest(bytes) };
+    return { manifest: parseAnnotationManifest(value), digest: digest(bytes) };
   } catch (error) {
     if (error instanceof CliError) throw error;
-    throw new CliError("Could not read a valid annotations.v1 manifest.");
+    const known = /^(?:Invalid annotation case \d+|Invalid annotation split|Annotation split conflicts with the catalog|Held-out catalog IDs require an explicit held-out split)\.$/u;
+    throw new CliError(known.test(error.message) ? error.message : "Could not read a valid annotations.v1 manifest.");
   }
 }
 

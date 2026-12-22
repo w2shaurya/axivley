@@ -32,10 +32,17 @@ function summary(title: string, result: Aggregate) {
     `- Exact count matches ${count.matching}/${count.annotated}. Count MAE ${number(count.mae)} reps with coverage ${count.scored}/${count.annotated}. Unavailable ${count.unavailable}/${count.annotated}. Count reference coverage ${count.annotated}/${caseCount}.`,
     `- Timing reference coverage ${timing.annotatedCases}/${caseCount}. Prediction coverage ${timing.coveredCases}/${timing.annotatedCases}. Matched ${timing.matched}/${timing.referenceReps} reference reps and ${timing.matched}/${timing.predictedReps} predicted reps. Missed ${timing.unmatchedExpected}/${timing.referenceReps}. Extra ${timing.unmatchedPredicted}/${timing.predictedReps}.`,
     `- Temporal IoU across ${timing.overlap.matchedPairs} pairs. Mean ${number(timing.overlap.mean)}, median ${number(timing.overlap.median)}, minimum ${number(timing.overlap.minimum)}. Weak overlaps (<${weakTemporalIouThreshold}) ${timing.overlap.weakMatches}/${timing.overlap.matchedPairs}.`,
-    "", "| Event | Unit | Pairs | MAE | Median absolute error | Max absolute error |",
-    "| --- | --- | ---: | ---: | ---: | ---: |",
+    "", "| Count expectation | Exact matches | Completed outcomes | Returned counts | Returned-count MAE (reps) | MAE pairs |",
+    "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ...(["expectedToCount", "expectedToWithhold"] as const).map(key => {
+      const row = result.countByExpectation[key];
+      const name = key === "expectedToCount" ? "Expected to count" : "Expected to withhold";
+      return `| ${name} | ${row.matching}/${row.annotated} | ${row.completed}/${row.cases} | ${row.returned}/${row.cases} | ${number(row.mae)} | ${row.maeCases} |`;
+    }),
+    "", "| Event | Unit | Pairs | MAE | Median absolute error | Max absolute error | Mean signed error | Median signed error |",
+    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...events.flatMap(event => Object.entries(timing.events[event]).map(([unit, stats]) =>
-      `| ${event} | ${unit} | ${timing.matched} | ${number(stats.mae)} | ${number(stats.medianAbsoluteError)} | ${number(stats.maxAbsoluteError)} |`)),
+      `| ${event} | ${unit} | ${timing.matched} | ${number(stats.mae)} | ${number(stats.medianAbsoluteError)} | ${number(stats.maxAbsoluteError)} | ${number(unit === "ms" ? timing.signedMs[event].mean : null)} | ${number(unit === "ms" ? timing.signedMs[event].median : null)} |`)),
     "",
     ...confusionTable("View status", result.confusion.view),
     ...confusionTable("Effective protocol", result.confusion.effectiveProtocol),
@@ -57,26 +64,33 @@ function caseDetails(clip: BenchmarkReport["clips"][number]) {
     const timing = clip.timing;
     lines.push(`Matched ${timing.pairs.length}/${timing.referenceReps} reference reps. Missed ${timing.unmatchedExpected}/${timing.referenceReps}. Extra ${timing.unmatchedPredicted}/${timing.predictedReps}.`);
     if (timing.pairs.length) {
-      lines.push("", "| Predicted rep | Reference rep | Temporal IoU | Weak overlap | Start / turn / end error (ms) | Approx. sampled frames |",
-        "| ---: | ---: | ---: | --- | --- | --- |",
+      lines.push("", "| Predicted rep | Reference rep | Temporal IoU | Weak overlap | Start / turn / end signed error (ms) | Absolute error (ms) | Approx. sampled frames |",
+        "| ---: | ---: | ---: | --- | --- | --- | --- |",
         ...timing.pairs.map(pair =>
-          `| ${pair.predictedIndex + 1} | ${pair.expectedIndex + 1} | ${number(pair.temporalIou)} | ${pair.weakOverlap ? "yes" : "—"} | ${events.map(event => pair.errors[event].errorMs).join(" / ")} | ${events.map(event => number(pair.errors[event].errorFrames)).join(" / ")} |`));
+          `| ${pair.predictedIndex + 1} | ${pair.expectedIndex + 1} | ${number(pair.temporalIou)} | ${pair.weakOverlap ? "yes" : "—"} | ${events.map(event => pair.errors[event].errorMs).join(" / ")} | ${events.map(event => Math.abs(pair.errors[event].errorMs)).join(" / ")} | ${events.map(event => number(pair.errors[event].errorFrames)).join(" / ")} |`));
     }
   }
   return [...lines, "", ...clip.summaryMetrics.map(metric => `- ${metric.label} ${number(metric.value)} ${metric.units}`), ""];
 }
 
-export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossViewRequests }: BenchmarkReport) {
+export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossViewRequests, crossViewPoseSources, evaluation }:
+  BenchmarkReport & { evaluation?: { commit: string; deployment: string } }) {
+  const sources = { request_export: "Request export", browser_attempt: "Browser attempt", counterfactual: "Counterfactual replay",
+    unavailable: "Unavailable" } as const;
+  const crossViewSources = (Object.keys(sources) as (keyof typeof sources)[]).flatMap(key =>
+    crossViewPoseSources[key] ? [`${sources[key]} ${crossViewPoseSources[key]}`] : []);
   return [
     "# Kinema benchmark", "",
-    "| Clip ID | Case role | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights |",
-    "| --- | --- | --- | --- | --- | --- | ---: | --- | --- | ---: |",
+    ...(evaluation ? [`Evaluated commit ${evaluation.commit}. Production deployment ${evaluation.deployment}.`, ""] : []),
+    "| Clip ID | Case role | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights | Pose source |",
+    "| --- | --- | --- | --- | --- | --- | ---: | --- | --- | ---: | --- |",
     ...clips.map(clip => {
       const reviews = clip.reviewObservations.map(({ id }) => id).join(", ") || "—";
-      return `| ${clip.clipId} | ${clip.caseRole} | ${clip.requestedProtocol} | ${clip.effectiveProtocol ?? "—"} | ${clip.viewCheck?.status ?? "unavailable"} | ${clip.measuredSide ?? "—"} / ${clip.facingDirection ?? "—"} | ${clip.completeRepCount ?? "—"} | ${clip.assessmentStatus ?? "unavailable"} | ${reviews} | ${clip.highlightCounts.total} |`;
+      return `| ${clip.clipId} | ${clip.caseRole} | ${clip.requestedProtocol} | ${clip.effectiveProtocol ?? "—"} | ${clip.viewCheck?.status ?? "unavailable"} | ${clip.measuredSide ?? "—"} / ${clip.facingDirection ?? "—"} | ${clip.completeRepCount ?? "—"} | ${clip.assessmentStatus ?? "unavailable"} | ${reviews} | ${clip.highlightCounts.total} | ${clip.poseSource ? sources[clip.poseSource] : "—"} |`;
     }),
     "", ...summary("All request cases", aggregate), ...summary("Unique clips using primary cases", uniqueClips),
     ...summary("Cross-view requests", crossViewRequests),
+    ...(crossViewSources.length ? [`Secondary pose sources by request. ${crossViewSources.join(". ")}.`, ""] : []),
     "## Per-case measurements", "", ...clips.flatMap(caseDetails),
   ].join("\n");
 }

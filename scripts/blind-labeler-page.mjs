@@ -153,7 +153,7 @@ function runLabeler() {
     if (id !== clip.clipId) return;
     reveal = details;
     $("condition").textContent = `${details.requestedProtocol} · ${details.condition ?? "Condition unrecorded"}`;
-    $("expected").value = details.expectedViewStatus ?? "";
+    $("expected").value = ($("actual").value || null) === clip.actualView ? details.expectedViewStatus ?? "" : "";
     $("quality").value = details.referenceQualityClass ?? "";
     $("protocol").hidden = false;
     $("reveal").hidden = true;
@@ -161,14 +161,15 @@ function runLabeler() {
   async function saveReferences() {
     if ($("timed").checked && marks.startMs !== undefined) throw new Error("Finish or undo the open rep before saving timing.");
     if ($("count").value !== "" && !$("count").validity.valid) throw new Error("Enter a whole, nonnegative count.");
+    const actualView = $("actual").value || null;
     const expectedViewStatus = $("expected").value || null;
     const referenceQualityClass = $("quality").value || null;
     const edit = refEdits;
     const result = await api("/api/annotations", { revision: status.revision, clipId: clip.clipId,
       completeRepCount: $("count").value === "" ? null : $("count").valueAsNumber,
-      reps: $("timed").checked ? rows : null, actualView: $("actual").value || null, partials,
+      reps: $("timed").checked ? rows : null, actualView, partials,
       notes: $("notes").value, reviewed: $("reviewed").checked,
-      ...(reveal && expectedViewStatus !== reveal.expectedViewStatus ? { expectedViewStatus } : {}),
+      ...(reveal && (actualView !== clip.actualView || expectedViewStatus !== reveal.expectedViewStatus) ? { expectedViewStatus } : {}),
       ...(reveal && referenceQualityClass !== reveal.referenceQualityClass ? { referenceQualityClass } : {}),
     });
     status.revision = result.revision;
@@ -287,6 +288,10 @@ function runLabeler() {
     if (refDirty || digitizeDirty) event.preventDefault();
   });
   $("reference").addEventListener("input", touchReferences);
+  $("actual").onchange = () => {
+    $("expected").value = "";
+    if (reveal) message("Confirm the expected view status for the new view, or leave it blank.");
+  };
   for (const id of ["near-side", "facing"]) $(id).oninput = touchDigitization;
   $("reveal").onclick = action(revealProtocol);
   saveButton("save-references", saveReferences);

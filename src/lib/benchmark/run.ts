@@ -4,7 +4,7 @@ import { protocols } from "@/lib/pose/protocols";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { BenchmarkCase } from "./manifest";
 import { parsePoseExport } from "./readPose";
-import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeTiming } from "./timing";
+import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeSignedTiming, summarizeTiming } from "./timing";
 
 function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeof parsePoseExport>) {
   const { movement, requestedView } = protocols[entry.requestedProtocol];
@@ -35,7 +35,9 @@ function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeo
   };
 }
 
-type FailureReason = "unextracted" | "pose_missing" | "pose_unreadable" | "pose_invalid";
+type FailureReason = "unextracted" | "pose_missing" | "pose_unreadable" | "pose_invalid" | "pose_mismatch" |
+  "pose_digest_mismatch" | "attempt_missing" | "attempt_failed" | "attempt_skipped" | "attempt_provenance_mismatch";
+type PoseSource = "request_export" | "browser_attempt" | "counterfactual";
 
 function failedPrediction(failureReason: FailureReason) {
   return {
@@ -49,7 +51,7 @@ function failedPrediction(failureReason: FailureReason) {
 }
 
 export function scoreBenchmarkCase(entry: BenchmarkCase,
-  prediction: ReturnType<typeof analyzeBenchmarkCase> | ReturnType<typeof failedPrediction>) {
+  prediction: ReturnType<typeof analyzeBenchmarkCase> | ReturnType<typeof failedPrediction>, poseSource?: PoseSource) {
   const available = prediction.outcome === "completed";
   const viewAnnotated = entry.expectedViewStatus !== null;
   const expectedCount = entry.countEligible === false ? null : entry.completeRepCount ?? null;
@@ -59,7 +61,7 @@ export function scoreBenchmarkCase(entry: BenchmarkCase,
     : scoreUnavailableTiming(entry.reps);
   const referenceQualityClass = entry.referenceQualityClass ?? null;
   return {
-    ...prediction, clipId: entry.clipId, tags: entry.tags, requestedProtocol: entry.requestedProtocol,
+    ...prediction, poseSource, clipId: entry.clipId, tags: entry.tags, requestedProtocol: entry.requestedProtocol,
     split: entry.split, actualView: entry.actualView, caseRole: entry.caseRole,
     expectedEffectiveProtocol: entry.expectedEffectiveProtocol, expectedViewStatus: entry.expectedViewStatus,
     expectedMeasuredSide: entry.expectedMeasuredSide ?? null, expectedFacingDirection: entry.expectedFacingDirection ?? null,
@@ -88,7 +90,11 @@ export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
   } catch {
     return failedBenchmarkCase(entry, "pose_invalid");
   }
-  return scoreBenchmarkCase(entry, analyzeBenchmarkCase(entry, extraction));
+  return runParsedBenchmarkCase(entry, extraction);
+}
+
+export function runParsedBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeof parsePoseExport>, poseSource?: PoseSource) {
+  return scoreBenchmarkCase(entry, analyzeBenchmarkCase(entry, extraction), poseSource);
 }
 
 export type ClipBenchmark = ReturnType<typeof runBenchmarkCase>;
@@ -141,6 +147,27 @@ function qualitySummary(clips: readonly ClipBenchmark[]) {
   };
 }
 
+function countByExpectation(clips: readonly ClipBenchmark[]) {
+  const expectWithhold = (clip: ClipBenchmark) => clip.referenceCountEligible === false ||
+    protocols[clip.requestedProtocol].movement === "arm-raise" &&
+    (clip.expectedViewStatus === "conflict" || clip.expectedViewStatus === "uncertain");
+  const withhold = clips.filter(expectWithhold);
+  const count = clips.filter(clip => !expectWithhold(clip) &&
+    (clip.referenceCountEligible === true || clip.referenceCount !== null));
+  function summarize(cases: readonly ClipBenchmark[], withholdExpected: boolean) {
+    const completed = cases.filter(clip => clip.outcome === "completed");
+    const returns = completed.filter(clip => clip.countEligible && clip.completeRepCount !== null);
+    const errors = returns.flatMap(clip => clip.referenceCount === null ? []
+      : [Math.abs(clip.completeRepCount! - clip.referenceCount)]);
+    const matching = withholdExpected ? completed.length - returns.length : returns.filter(clip =>
+      clip.referenceCount === clip.completeRepCount).length;
+    const annotated = withholdExpected ? cases.length : cases.filter(clip => clip.referenceCount !== null).length;
+    return { cases: cases.length, matching, annotated, completed: completed.length, returned: returns.length,
+      maeCases: errors.length, mae: errors.length ? errors.reduce((sum, error) => sum + error, 0) / errors.length : null };
+  }
+  return { expectedToCount: summarize(count, false), expectedToWithhold: summarize(withhold, true) };
+}
+
 export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const countCases = clips.filter(clip => clip.expectedCount !== null);
   const errors = countCases.flatMap(clip => clip.countError === null ? [] : [clip.countError]);
@@ -164,6 +191,7 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
       ...countMatches, scored: errors.length, unavailable: countCases.length - errors.length,
       mae: errors.length ? errors.reduce((sum, error) => sum + Math.abs(error), 0) / errors.length : null,
     },
+    countByExpectation: countByExpectation(clips),
     timing: {
       annotatedCases: timingCases.length, coveredCases: clips.filter(clip => clip.timingCovered).length,
       matched: pairs.length,
@@ -171,7 +199,7 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
       predictedReps: timingCases.reduce((sum, timing) => sum + timing.predictedReps, 0),
       unmatchedPredicted: timingCases.reduce((sum, timing) => sum + timing.unmatchedPredicted, 0),
       unmatchedExpected: timingCases.reduce((sum, timing) => sum + timing.unmatchedExpected, 0),
-      events: summarizeTiming(pairs), overlap: summarizeOverlap(pairs),
+      events: summarizeTiming(pairs), signedMs: summarizeSignedTiming(pairs), overlap: summarizeOverlap(pairs),
     },
   };
 }
@@ -186,10 +214,13 @@ export function buildBenchmarkReport(clips: readonly ClipBenchmark[]) {
   const primaryCases = [...primary.values()];
   const primarySet = new Set(primaryCases);
   const cases = clips.map(clip => ({ ...clip, caseRole: primarySet.has(clip) ? "primary" as const : "cross-view" as const }));
+  const crossView = cases.filter(clip => clip.caseRole === "cross-view");
   return {
     clips: cases, aggregate: aggregateBenchmarks(cases),
     uniqueClips: aggregateBenchmarks(primaryCases),
-    crossViewRequests: aggregateBenchmarks(cases.filter(clip => clip.caseRole === "cross-view")),
+    crossViewRequests: aggregateBenchmarks(crossView),
+    crossViewPoseSources: frequencies(crossView.flatMap(clip =>
+      clip.poseSource ? [clip.poseSource] : clip.outcome === "failed" ? ["unavailable"] : [])),
   };
 }
 

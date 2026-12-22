@@ -392,3 +392,53 @@ The batch runner now retries recoverable export failures from the completed brow
 | `git -c core.safecrlf=false diff --check` | Exit 0. |
 
 Verification used existing pose exports and generated video. The original cropped download and movement accuracy against independent references remain unverified. The audit did not access held-out material or modify source annotations.
+
+## Kinema 8.4 audit pass 2
+
+The offline tools now validate catalog splits and known view labels before reading pose exports. A final held-out seal records the clean commit, production deployment, manifest, and video checksums. It can also seal the manual digitization file. Both scorers check the latest browser attempt against the seal and the export. A stale export or failed attempt stays visible as unavailable. Secondary browser attempts use their own exports, and exploratory counterfactual replays are labeled in the report.
+
+The benchmark keeps the pooled count denominators and adds separate rows for expected counts and refusals. Timing reports include signed errors for the start, turning point, and end. The blind labeler clears view expectations when the actual view changes. [Benchmark protocol and CLI recipes](BENCHMARK_PROTOCOL.md#6-local-batch-tools)
+
+| Command | Result |
+| --- | --- |
+| `npm.cmd run test -- src/lib/benchmark` | Exit 0. 70 passed and 0 failed across 6 files. The baseline run before the changes passed 62 tests. |
+| `npm.cmd run test` | Exit 0 on the successful full run. 368 passed and 0 failed across 30 files. |
+| `npm.cmd run lint` and `npm.cmd run typecheck` | Both exited 0 after correcting fixture types. |
+| `npm.cmd run benchmark -- --synthetic` | Exit 0. View and protocol matched 11/11 requests. Count matched 9/9 and all 21 event pairs matched exactly. |
+| `node scripts/tune.mjs --synthetic` | Exit 0. All 30 count and timing comparisons matched across five requests and six cutoffs. |
+| `npm.cmd ci --offline --no-audit --no-fund` in a disposable checkout | Exit 0. Installed the pinned build dependencies. |
+| `npm.cmd run build -- --kinema-final` in the disposable clean checkout | Exit 0. All four app routes and the shared icon prerendered. |
+| `npm.cmd run start -- --hostname 127.0.0.1 --port 3137` | Production server reached ready. |
+| `node scripts/batch-extract-smoke.mjs --base-url http://127.0.0.1:3137 --browser "$kinemaBrowser"` | Exit 0. Chromium and Node matched 11/11 synthetic requests. The generated-video run completed one request, matched 1/1 comparable pairs, and passed standalone parity and resume. |
+| `node scripts/blind-labeler-smoke.mjs --base-url http://127.0.0.1:3137 --browser "$kinemaBrowser"` | Exit 0. Both browser flows passed, including view reset. Nested extraction and benchmark exited 0. The tuning fixture reported zero eligible comparisons and exited 1 as expected. |
+| `node --input-type=module -` with the generated-video final seal fixture | Exit 0. Verified 26 sealed inputs. Extraction completed 1/24 requests. Automatic and standalone parity matched 1/1 comparable pairs and reported 23 missing pairs. Benchmark kept all 23 requests unavailable. Manual scoring aligned 1/12 planned frames. |
+| `node --input-type=module -` with an inline catalog alias check | Exit 0. Scaffolding preserved and normalized a `held_out` row in the 24-clip fallback. |
+| `node --check` on the 13 modified scripts | All exited 0. |
+| `git -c core.safecrlf=false diff --check 9fb5259 -- . ':(exclude)benchmarks/private' ':(exclude)benchmarks/private/**'` | Exit 0. |
+
+`$kinemaBrowser` was set with the command below. The smoke scripts used that executable for their own Chromium sessions and for nested extraction.
+
+```powershell
+$kinemaBrowser = node --input-type=module -e "import('./scripts/browser-cdp.mjs').then(async ({findBrowser}) => console.log(await findBrowser()))"
+```
+
+The syntax check used the following commands.
+
+```powershell
+@('next','benchmark-files','attempt-log','lock-heldout','batch-browser','batch-extract','parity','benchmark','digitize-score','tune','blind-labeler','blind-labeler-page','blind-labeler-smoke') | ForEach-Object {
+  node --check "scripts/$_.mjs"
+  if ($LASTEXITCODE -ne 0) { throw "Syntax failed for $_" }
+}
+```
+
+The CLI tests used a disposable 24-clip squat catalog. They rejected wrong or missing splits, contradictory view labels, and altered digitization bytes. They scored a secondary export with its own attempt row and checked that a swapped pose, a missing attempt, and a failed latest attempt with a pose still on disk stayed in the denominators.
+
+The first final browser checks found that hydration could remove the deployment attribute from the page. The runner now verifies the deployment ID on the loaded Next.js scripts before upload and allows up to 60 seconds for cold navigation. In the successful final fixture, 23 requests deliberately had no pose destination. Batch extraction and standalone parity therefore exited 1 after writing their coverage results. Seal creation, seal verification, benchmark scoring, and digitization scoring each exited 0.
+
+During slow local process startup, repeat runs hit timeouts in CLI subprocesses and app tests. A targeted repeat had 65 passes and 5 failures. A concurrent full repeat had 347 passes, 6 failures, and a worker startup error. A retry with `npm.cmd run test -- --maxWorkers=2` had 354 passes and 14 failures. A final repeat of `npm.cmd run test` was stopped after further timeouts and exited 1 without a final count. Both browser smoke scripts and the generated-video final seal fixture passed on the build with the updated navigation wait.
+
+The pinned-file check below exited 0. Verification used generated video, synthetic landmarks, and disposable manifests. Real held-out recordings, MOV decoding, variable-rate stepping, and accuracy against independent human labels were outside this pass.
+
+```powershell
+git -c core.safecrlf=false diff --exit-code 9fb5259 -- AGENTS.md ARCHITECTURE.md next.config.ts package.json package-lock.json src/app src/components src/lib/video src/lib/pose src/lib/biomechanics src/lib/assessment src/lib/investigation src/lib/history src/lib/benchmark/readPose.ts src/lib/benchmark/exportPose.ts src/lib/benchmark/digitize-reference.ts
+```

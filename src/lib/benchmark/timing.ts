@@ -62,6 +62,15 @@ export function summarizeTiming(pairs: readonly TimingPair[]) {
   return { startMs: summarizeEvent("startMs"), peakOrBottomMs: summarizeEvent("peakOrBottomMs"), endMs: summarizeEvent("endMs") };
 }
 
+export function summarizeSignedTiming(pairs: readonly TimingPair[]) {
+  const summarizeEvent = (event: Event) => {
+    const errors = pairs.map(pair => pair.errors[event].errorMs);
+    return { mean: errors.length ? errors.reduce((sum, error) => sum + error, 0) / errors.length : null,
+      median: quantile(errors) };
+  };
+  return { startMs: summarizeEvent("startMs"), peakOrBottomMs: summarizeEvent("peakOrBottomMs"), endMs: summarizeEvent("endMs") };
+}
+
 export function summarizeOverlap(pairs: readonly TimingPair[]) {
   const values = pairs.map(pair => pair.temporalIou);
   return {

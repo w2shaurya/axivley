@@ -1,9 +1,13 @@
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { atomicWrite, fileInfo, jsonText, requireValue, rootedPath } from "./benchmark-files.mjs";
+import { atomicWrite, digest, fileInfo, fileSha, jsonText, parseJsonBytes, readJson, requireValue, rootedPath } from "./benchmark-files.mjs";
 
 export const caseKey = ({ clipId, requestedProtocol }) => `${clipId}/${requestedProtocol}`;
-export const splits = ["development", "tuning", "held-out"];
-const stages = new Set(["setup", "video", "navigation", "upload", "decode", "model", "inference", "privacy", "scrape", "snapshot", "download", "export"]);
+const stages = new Set(["setup", "video", "navigation", "build", "upload", "decode", "model", "inference", "privacy", "scrape", "snapshot", "download", "export"]);
+export const requestIdentity = request => ({
+  movement: request.startsWith("squat-") ? "squat" : "arm-raise",
+  requestedView: request.endsWith("-side") ? "side" : "front",
+});
 
 export function primaryPaths(cases) {
   const primary = new Map();
@@ -15,12 +19,16 @@ export function primaryPaths(cases) {
   return primary;
 }
 
-export async function poseFile(manifestPath, entry, primary, createParents = false) {
+export function relativePoseFile(entry, primary) {
   if (entry.posePath === null) return null;
   const relative = entry.posePath.replaceAll("\\", "/");
   const secondary = primary.get(entry.clipId) !== entry.requestedProtocol;
-  const path = secondary ? `${relative.slice(0, -5)}.${entry.requestedProtocol}.json` : relative;
-  return rootedPath(dirname(resolve(manifestPath)), path, { createParents });
+  return secondary ? `${relative.slice(0, -5)}.${entry.requestedProtocol}.json` : relative;
+}
+
+export async function poseFile(manifestPath, entry, primary, createParents = false) {
+  const path = relativePoseFile(entry, primary);
+  return path === null ? null : rootedPath(dirname(resolve(manifestPath)), path, { createParents });
 }
 
 export function reportPath(path) {
@@ -76,9 +84,11 @@ export function browserMarkdown(log) {
   ].join("\n");
 }
 
-export function validateBrowserLog(log, manifestDigest, expected) {
-  requireValue(log?.formatVersion === 1 && Array.isArray(log.selected) && log.selected.length > 0 &&
+export function validateBrowserLog(log, manifestDigest, expected, seal) {
+  requireValue(log?.formatVersion === (seal?.final ? 2 : 1) && Array.isArray(log.selected) && log.selected.length > 0 &&
     Array.isArray(log.attempts) && log.manifestDigest === manifestDigest, "The browser log does not match this manifest.");
+  requireValue(!seal?.final || log.commit === seal.head && log.deployment === seal.deployment && log.sealDigest === seal.digest,
+    "The browser log does not match the final seal and deployment.");
   const selected = new Set(log.selected);
   requireValue(selected.size === log.selected.length && log.selected.every(key => expected.has(key)), "Invalid selection in the browser log.");
   for (const entry of log.attempts) {
@@ -88,4 +98,63 @@ export function validateBrowserLog(log, manifestDigest, expected) {
       (entry.status !== "failed" || stages.has(entry.stage)),
     "Invalid attempt in the browser log.");
   }
+}
+
+export async function readBrowserLog(path, manifestDigest, cases, seal) {
+  let log;
+  try {
+    const file = reportPath(path);
+    requireValue((await fileInfo(file))?.isFile(), "Use a regular browser attempt log.");
+    log = (await readJson(file)).value;
+  } catch {
+    requireValue(false, "Could not read the browser attempt log. Pass --browser-log <path.json>.");
+  }
+  validateBrowserLog(log, manifestDigest, new Map(cases.map(entry => [caseKey(entry), entry])), seal);
+  return log;
+}
+
+export const latestAttempts = log => new Map(log.attempts.map(row => [caseKey(row), row]));
+
+export function attemptFailure(entry, row, seal) {
+  if (!row) return "attempt_missing";
+  if (row.status === "failed") return "attempt_failed";
+  if (row.status === "skipped") return "attempt_skipped";
+  if (row.status !== "completed" || row.clipId !== entry.clipId || row.requestedProtocol !== entry.requestedProtocol ||
+      row.movement !== requestIdentity(entry.requestedProtocol).movement ||
+      !row.snapshot || typeof row.snapshot !== "object" || Array.isArray(row.snapshot) ||
+      typeof row.poseDigest !== "string" || !fileSha.test(row.poseDigest) || typeof row.build !== "string" || !fileSha.test(row.build) ||
+      row.commit !== seal.head || row.deployment !== seal.deployment) return "attempt_provenance_mismatch";
+  return null;
+}
+
+export function matchesPoseRequest(pose, entry, checkClipId = false) {
+  const { movement, requestedView } = requestIdentity(entry.requestedProtocol);
+  return pose.clip.movement === movement && pose.clip.requestedView === requestedView &&
+    (!checkClipId || /\.(?:mov|mp4)$/iu.test(pose.clip.fileName) && pose.clip.fileName.slice(0, -4) === entry.clipId);
+}
+
+export async function readPoseInput(path, parsePoseExport, expectedDigest) {
+  if (!path) return { failure: "unextracted" };
+  try {
+    const info = await fileInfo(path);
+    if (!info) return { failure: "pose_missing" };
+    if (!info.isFile()) return { failure: "pose_unreadable" };
+    const bytes = await readFile(path);
+    if (expectedDigest && digest(bytes) !== expectedDigest) return { failure: "pose_digest_mismatch" };
+    try {
+      const value = parseJsonBytes(bytes);
+      return { value, pose: parsePoseExport(value) };
+    } catch {
+      return { failure: "pose_invalid" };
+    }
+  } catch (error) {
+    return { failure: ["ENOENT", "ENOTDIR"].includes(error.code) ? "pose_missing" : "pose_unreadable" };
+  }
+}
+
+export async function readAttemptPose(entry, row, seal, path, parsePoseExport) {
+  const failure = attemptFailure(entry, row, seal);
+  if (failure) return { failure };
+  const input = await readPoseInput(await path(), parsePoseExport, row.poseDigest);
+  return input.pose && !matchesPoseRequest(input.pose, entry, true) ? { failure: "pose_mismatch" } : input;
 }

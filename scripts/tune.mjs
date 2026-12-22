@@ -13,6 +13,9 @@ const knownErrors = new Set([
   "Tuning requires explicit development or tuning splits.",
   "Expected an annotations.v1 manifest with at least one case.",
   "No cases match the requested tuning splits.",
+  "Invalid annotation split.",
+  "Annotation split conflicts with the catalog.",
+  "Held-out catalog IDs require an explicit held-out split.",
   "The requested movement differs from the pose export.",
   "Use a report stem of up to 64 letters, digits, underscores, or hyphens.",
   "Could not read the tuning annotation manifest.",
@@ -28,9 +31,7 @@ function args() {
   } catch {
     throw new Error(usage);
   }
-  const splits = values.splits === undefined ? allowedSplits : values.splits.flatMap(value => value.split(",")).map(part => part.trim());
-  if (splits.some(split => /^held[-_]out$/iu.test(split))) throw new Error("Held-out data is outside the tuning runner scope.");
-  if (splits.some(split => !allowedSplits.includes(split))) throw new Error("Tuning requires explicit development or tuning splits.");
+  const splits = values.splits === undefined ? allowedSplits : values.splits.flatMap(value => value.split(","));
   if (Boolean(values.synthetic) === Boolean(values.manifest) || (values.splits?.length ?? 0) > 1) throw new Error(usage);
   if (values.report !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(values.report)) {
     throw new Error("Use a report stem of up to 64 letters, digits, underscores, or hyphens.");
@@ -126,15 +127,20 @@ async function main() {
   try {
     const { buildTuningReport, formatTuningMarkdown, selectTuningCases, syntheticTuningCases } =
       await server.ssrLoadModule("/src/lib/benchmark/tune.ts");
-    const cases = synthetic ? syntheticTuningCases().filter(({ entry }) => splits.includes(entry.split))
-      : await loadCases(manifest, splits, selectTuningCases);
+    const { normalizeBenchmarkSplit } = await server.ssrLoadModule("/src/lib/benchmark/manifest.ts");
+    const selection = splits.map(normalizeBenchmarkSplit);
+    if (selection.includes("held-out")) throw new Error("Held-out data is outside the tuning runner scope.");
+    if (selection.some(split => !allowedSplits.includes(split))) throw new Error("Tuning requires explicit development or tuning splits.");
+    const cases = synthetic ? syntheticTuningCases().filter(({ entry }) => selection.includes(entry.split))
+      : await loadCases(manifest, selection, selectTuningCases);
     const report = buildTuningReport(cases);
     const markdown = formatTuningMarkdown(report);
     const json = `${JSON.stringify(report, null, 2)}\n`;
     if (stem) await writeReports(stem, json, markdown);
     else process.stdout.write(`${markdown}\n\`\`\`json\n${json}\`\`\`\n`);
     if (!report.parityPassed) {
-      process.stderr.write("Rep count or timing differed from the 12% baseline.\n");
+      process.stderr.write(report.aggregate[0].comparedCases === 0 ? "No eligible cases were compared.\n"
+        : "Rep count or timing differed from the 12% baseline.\n");
       process.exitCode = 1;
     }
   } finally {

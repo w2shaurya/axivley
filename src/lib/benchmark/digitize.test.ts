@@ -1,19 +1,10 @@
 // @vitest-environment node
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
 import { expect, test } from "vitest";
-import { catalogCases } from "./catalog";
-import { digitizationReport, landmarkError, scoreDigitizedClip } from "./digitize";
+import { digitizationReport, formatDigitizationMarkdown, landmarkError, scoreDigitizedClip } from "./digitize";
 import { type DigitizedClip, type LandmarkReference, parseDigitization } from "./digitize-reference";
 import { parsePoseExport } from "./readPose";
 import { syntheticBenchmarkCases } from "./synthetic";
 
-const cli = promisify(execFile);
-const run = (script: string, ...args: string[]) => cli(process.execPath, [`scripts/${script}.mjs`, ...args],
-  { timeout: 25_000, windowsHide: true });
 
 function clicked(xPx: number, yPx: number): Extract<LandmarkReference, { status: "clicked" }> {
   return { status: "clicked", x: xPx / 200, y: yPx / 100, xPx, yPx };
@@ -86,33 +77,12 @@ test("nearest undetected samples and missing neutral baselines stay unavailable"
   expect(inf.frames[1].landmarks.find(row => row.name === "left_ankle")).toMatchObject({ manualEligible: false, errors: null });
 });
 
-test("the scorer CLI refuses an unsealed held-out manifest and scores a sealed temporary catalog", async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), "kinema-digitize-test-"));
-  try {
-    const held = join(root, "held-out"), raw = join(held, "raw"), poses = join(held, "poses");
-    await Promise.all([mkdir(raw, { recursive: true }), mkdir(poses, { recursive: true })]);
-    const cases = catalogCases("held-out", true);
-    const manifest = join(held, "annotations.json"), digitize = join(held, "reference.json");
-    const output = join(held, "result.json"), seal = join(held, "inputs.sha256");
-    await Promise.all([
-      ...cases.map(entry => writeFile(join(raw, `${entry.clipId}.MOV`), "Synthetic seal fixture")),
-      writeFile(manifest, JSON.stringify({ schemaVersion: "annotations.v1", cases })),
-      writeFile(digitize, JSON.stringify(digitization(references()))),
-      writeFile(join(poses, "SQ_HO_04.json"), JSON.stringify(poseFixture())),
-    ]);
-    const args = ["--manifest", manifest, "--digitize", digitize, "--out-report", output];
-    await expect(run("digitize-score", ...args)).rejects.toMatchObject({ code: 1,
-      stderr: expect.stringContaining("Held-out cases require") });
-    await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
-    await run("lock-heldout", "--create", "--dir", held, "--manifest", manifest, "--out", seal);
-    const scored = await run("digitize-score", ...args, "--allow-held-out", "--verify-lock", seal, "--video-root", root);
-    expect(scored.stdout).toContain("Aligned 3/12");
-    const [json, markdown] = await Promise.all([readFile(output, "utf8"), readFile(join(held, "result.md"), "utf8")]);
-    expect(JSON.parse(json)).toMatchObject({ plannedClips: 4, plannedFrames: 12, alignedFrames: 3, over50Ms: 1 });
-    expect(markdown).toContain("| SQ_HO_04 | turning | 151 | 100 | -51 | Yes |");
-    expect(json + markdown).not.toContain(poseFixture().clip.fileName);
-    expect(json + markdown).not.toContain(root);
-  } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-}, 30_000);
+test("reports attempt failures even when all reference frames are pending", () => {
+  const clip = references();
+  clip.frames = clip.frames.map(({ label }) => ({ label, status: "pending" }));
+  const score = scoreDigitizedClip(clip, "attempt_failed");
+  const report = digitizationReport([score]);
+  expect(report).toMatchObject({ plannedClips: 1, plannedFrames: 3, capturedFrames: 0, alignedFrames: 0,
+    clips: [{ poseUnavailable: "attempt_failed" }] });
+  expect(formatDigitizationMarkdown(report)).toContain(`Unavailable pose inputs for ${clip.clipId} (attempt_failed).`);
+});

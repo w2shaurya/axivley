@@ -131,14 +131,18 @@ const movementFor = entry => entry.requestedProtocol.startsWith("squat-") ? "squ
 const validTime = value => Number.isSafeInteger(value) && value >= 0;
 const fileStamp = info => info && `${info.dev}/${info.ino}/${info.size}/${info.mtimeMs}/${info.ctimeMs}`;
 
-function expectedReference(entry, actualView, status) {
-  if (status === null || status === "uncertain" || status === "conflict") return { expectedEffectiveProtocol: null };
-  check(["front", "side"].includes(actualView), "Set front or side before choosing a view match.");
-  const task = movementFor(entry) === "squat" ? "squat" : "raise";
-  return { expectedEffectiveProtocol: `${task}-${actualView}` };
+function expectedReference(entry, actualView, status, expectedViewFor) {
+  if (status === null) return { expectedViewStatus: null, expectedEffectiveProtocol: null };
+  if (!actualView) {
+    check(status === "uncertain" || status === "conflict", "Set the actual view before choosing a view match.");
+    return { expectedViewStatus: status, expectedEffectiveProtocol: null };
+  }
+  const expected = expectedViewFor(entry.requestedProtocol, actualView);
+  check(status === expected.status, "The expected status conflicts with the actual view and requested protocol.");
+  return { expectedViewStatus: status, expectedEffectiveProtocol: expected.effective };
 }
 
-function annotationPatch(entry, body) {
+function annotationPatch(entry, body, expectedViewFor) {
   const { completeRepCount, reps, actualView, notes, partials, reviewed } = body;
   check(Object.keys(body).every(key => saveFields.includes(key)) &&
     (completeRepCount === null || validTime(completeRepCount)) && (reps === null || Array.isArray(reps)) &&
@@ -150,8 +154,9 @@ function annotationPatch(entry, body) {
   const result = { ...entry, completeRepCount, reps, actualView: actualView ?? undefined,
     blindLabeler: { notes, partials, reviewed } };
   if (Object.hasOwn(body, "expectedViewStatus")) {
-    result.expectedViewStatus = body.expectedViewStatus;
-    Object.assign(result, expectedReference(entry, actualView, body.expectedViewStatus));
+    Object.assign(result, expectedReference(entry, actualView, body.expectedViewStatus, expectedViewFor));
+  } else if ((entry.actualView ?? null) !== actualView) {
+    Object.assign(result, { expectedViewStatus: null, expectedEffectiveProtocol: null });
   }
   if (Object.hasOwn(body, "referenceQualityClass")) {
     check([null, "usable", "caution", "unusable"].includes(body.referenceQualityClass), "Invalid tracking quality.");
@@ -232,15 +237,18 @@ async function prepare(values, load) {
   const path = resolve(values.manifest);
   await rootedPath(dirname(path), subpath(dirname(path), path));
   await regularFile(path);
-  const [{ manifest, digest: revision }, raw, { parseAnnotationManifest }, schema] = await Promise.all([
+  const [{ manifest, digest: revision }, raw, { parseAnnotationManifest, expectedViewFor, normalizeBenchmarkSplit }, schema] = await Promise.all([
     readManifest(path, load), readJson(path), load("manifest"), load("digitize-reference"),
   ]);
   check(revision === digest(raw.bytes), "The manifest changed during startup.");
   validate(raw.value, parseAnnotationManifest, "Expected a valid annotations.v1 manifest.");
-  const entries = selectionOf(manifest.cases, values.splits);
+  const splits = values.splits.split(",").map(normalizeBenchmarkSplit);
+  check(new Set(splits).size === splits.length && splits.every(Boolean) &&
+    (!splits.includes("held-out") || splits.length === 1), "Select development and/or tuning, or held-out alone.");
+  const entries = selectionOf(manifest.cases, splits);
   check(entries.size, "No clips match the selected splits.");
   const digitize = await digitizeState(values["digitize-out"], path, entries, manifest.cases, schema);
-  return { path, revision, entries, digitize, schema, parseAnnotationManifest };
+  return { path, revision, entries, digitize, schema, parseAnnotationManifest, expectedViewFor };
 }
 
 async function saveAnnotations(state, entry, body) {
@@ -250,9 +258,15 @@ async function saveAnnotations(state, entry, body) {
     const current = await readJson(state.path);
     check(digest(current.bytes) === state.revision, "The manifest changed on disk. Restart the labeler.", 409);
     const match = row => row.clipId === entry.clipId && row.requestedProtocol === entry.requestedProtocol;
-    const change = annotationPatch(current.value.cases.find(match), body);
-    const next = { ...current.value, cases: current.value.cases.map(row => match(row) ? change : row) };
-    validate(next, state.parseAnnotationManifest, "The manifest rejected these labels. Check count and event order.");
+    const previous = current.value.cases.find(match);
+    const change = annotationPatch(previous, body, state.expectedViewFor);
+    const viewChanged = (previous.actualView ?? null) !== (change.actualView ?? null);
+    const next = { ...current.value, cases: current.value.cases.map(row => {
+      if (match(row)) return change;
+      if (!viewChanged || row.clipId !== entry.clipId) return row;
+      return { ...row, actualView: change.actualView, expectedViewStatus: null, expectedEffectiveProtocol: null };
+    }) };
+    validate(next, state.parseAnnotationManifest, "The manifest rejected these labels. Check view, count, and event order.");
     const bytes = jsonText(next);
     await atomicWrite(state.path, bytes);
     state.revision = digest(bytes);
@@ -353,14 +367,11 @@ async function main() {
       splits: { type: "string", default: "development,tuning" }, port: { type: "string", default: "4173" },
       "prefer-mp4": { type: "boolean" },
     } });
-    const splits = values.splits.split(",");
     check(values.manifest && values["video-root"] && /^\d{1,5}$/u.test(values.port) && Number(values.port) <= 65535,
       "Use --manifest <path> --video-root <path> and optionally --port <number>.");
-    check(new Set(splits).size === splits.length && splits.every(split => ["development", "tuning", "held-out"].includes(split)) &&
-      (!splits.includes("held-out") || splits.length === 1), "Select development and/or tuning, or held-out alone.");
     const root = resolve(values["video-root"]);
     check((await fileInfo(root))?.isDirectory(), "Choose a real video root directory.");
-    await start({ ...values, "video-root": root, port: Number(values.port), splits });
+    await start({ ...values, "video-root": root, port: Number(values.port) });
   } catch (error) {
     console.error(`Blind labeler: ${error instanceof RequestError ? error.message : "Check the local inputs and loopback port."}`);
     process.exitCode = 1;

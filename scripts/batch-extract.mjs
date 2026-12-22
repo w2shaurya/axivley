@@ -3,9 +3,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { browserAttempt } from "./batch-browser.mjs";
 import { findBrowser, productionOrigin, withBrowser } from "./browser-cdp.mjs";
-import { atomicWrite, CliError, digest, fileDigest, fileInfo, isMain, readJson, readManifest, requireValue, rootedPath,
+import { atomicWrite, CliError, deploymentCommit, digest, fileDigest, fileInfo, isMain, parseJsonBytes, readJson, readManifest, requireValue, rootedPath,
   runCli, splitDir, videoExtension, withBenchmarkModules } from "./benchmark-files.mjs";
-import { browserMarkdown, caseKey, checkOutputs, poseFile, primaryPaths, reportPath, splits,
+import { attemptFailure, browserMarkdown, caseKey, checkOutputs, latestAttempts, matchesPoseRequest, poseFile, primaryPaths, reportPath, requestIdentity,
   summarizeAttempts, validateBrowserLog, writeReports } from "./attempt-log.mjs";
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
 import { runParity } from "./parity.mjs";
@@ -35,13 +35,14 @@ async function findVideo(root, entry, preferMp4, seal) {
   return { path, source: mp4 ? "mp4" : "raw", sealedDigest };
 }
 
-async function planJobs(values, input, output, selected, load) {
+async function planJobs(values, input, output, selected, seal, load) {
   const { manifest, digest: manifestDigest } = input;
   const primary = primaryPaths(manifest.cases);
   const outputs = new Set();
   const manifestPath = resolve(values.manifest);
   const reportFiles = [output, output.replace(/\.json$/iu, ".md"), manifestPath];
   if (values["verify-lock"]) reportFiles.push(resolve(values["verify-lock"]));
+  if (seal?.digitize) reportFiles.push(resolve(values["video-root"], "held-out", seal.digitize));
   if (values.parity) reportFiles.push(output.replace(/\.json$/iu, ".parity.json"), output.replace(/\.json$/iu, ".parity.md"));
   requireValue(new Set(reportFiles.map(path => path.toLowerCase())).size === reportFiles.length,
     "The manifest and report outputs must have distinct paths.");
@@ -56,32 +57,34 @@ async function planJobs(values, input, output, selected, load) {
   const byKey = new Map(manifest.cases.map(entry => [caseKey(entry), entry]));
   const selection = selected.map(caseKey);
   const preferMp4 = Boolean(values["prefer-mp4"]);
-  let log = { formatVersion: 1, manifestDigest, deviceClass: "desktop", assetMode: "fresh browser context per request",
+  const final = seal?.final;
+  let log = { formatVersion: final ? 2 : 1, manifestDigest,
+    ...(final ? { commit: seal.head, deployment: seal.deployment, sealDigest: seal.digest } : {}),
+    deviceClass: "desktop", assetMode: "fresh browser context per request",
     preferMp4, selected: selection, attempts: [] };
   if (await fileInfo(output)) {
     requireValue(values["skip-existing"], "Attempt log already exists. Use --skip-existing or choose a new log.");
     log = (await readJson(output)).value;
-    validateBrowserLog(log, manifestDigest, byKey);
+    validateBrowserLog(log, manifestDigest, byKey, seal);
     requireValue(JSON.stringify(log.selected) === JSON.stringify(selection) && preferMp4 === log.preferMp4,
       "Resume with the same split selection and clip preference.");
   }
-  const previous = new Map(log.attempts.map(row => [caseKey(row), row]));
+  const previous = latestAttempts(log);
   const { parsePoseExport } = await load("readPose");
-  const { protocols, protocolHref } = await load("/src/lib/pose/protocols.ts");
+  const { protocolHref } = await load("/src/lib/pose/protocols.ts");
   const jobs = [];
   for (const entry of selected) {
     const pose = await poseFile(manifestPath, entry, primary);
     const info = pose && await fileInfo(pose);
     const row = previous.get(caseKey(entry));
-    if (info && values["skip-existing"] && row?.status === "completed" && row.snapshot && info.isFile() &&
+    const reusable = final ? !attemptFailure(entry, row, seal) : row?.status === "completed" && row.snapshot;
+    if (info && values["skip-existing"] && reusable && info.isFile() &&
       row.poseDigest === await fileDigest(pose)) continue;
     const status = !pose || info && !info.isFile() ? "failed" :
-      info && values["skip-existing"] && !row?.poseDigest ? "skipped" : null;
+      !final && info && values["skip-existing"] && !row?.poseDigest ? "skipped" : null;
     jobs.push({ entry, status, protocolUrl: protocolHref(entry.requestedProtocol), publish: async bytes => {
-      const poseData = parsePoseExport(JSON.parse(bytes.toString("utf8")));
-      const protocol = protocols[entry.requestedProtocol];
-      requireValue(poseData.clip.movement === protocol.movement && poseData.clip.requestedView === protocol.requestedView &&
-        poseData.clip.fileName.slice(0, -4) === entry.clipId, "Downloaded pose identity did not match the browser request.");
+      const poseData = parsePoseExport(parseJsonBytes(bytes));
+      requireValue(matchesPoseRequest(poseData, entry, true), "Downloaded pose identity did not match the browser request.");
       const destination = await poseFile(manifestPath, entry, primary, true);
       await atomicWrite(destination, bytes);
       return digest(bytes);
@@ -91,7 +94,7 @@ async function planJobs(values, input, output, selected, load) {
 }
 
 async function execute(values, selected, input, output, seal, load) {
-  const { log, jobs } = await planJobs(values, input, output, selected, load);
+  const { log, jobs } = await planJobs(values, input, output, selected, seal, load);
   const root = resolve(values["video-root"]);
   await mkdir(dirname(output), { recursive: true });
   const checkpoint = () => {
@@ -100,7 +103,9 @@ async function execute(values, selected, input, output, seal, load) {
   };
   const append = async ({ entry }, row) => {
     log.attempts.push({ clipId: entry.clipId, requestedProtocol: entry.requestedProtocol,
-      split: entry.split, caseRole: entry.caseRole, ...row });
+      split: entry.split, caseRole: entry.caseRole, ...row,
+      ...(seal?.final ? { movement: requestIdentity(entry.requestedProtocol).movement,
+        commit: deploymentCommit(row.deployment) || undefined } : {}) });
     await checkpoint();
   };
   const ready = [];
@@ -131,7 +136,7 @@ async function execute(values, selected, input, output, seal, load) {
               error: "The held-out video differs from its seal." });
             continue;
           }
-          const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path, job.publish);
+          const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path, job.publish, seal?.deployment);
           const error = outcome.stage === "download" && outcome.downloadFailures?.length
             ? `${stageError.download} Attempts: ${outcome.downloadFailures.join(", ")}.`
             : outcome.stage ? stageError[outcome.stage] : undefined;
@@ -149,13 +154,14 @@ async function execute(values, selected, input, output, seal, load) {
   console.log(`${log.totals.completedCases}/${selected.length} selected browser cases completed. ${log.attempts.length} logged attempt rows.`);
   if (selected.some(entry => final.get(caseKey(entry))?.status === "failed")) process.exitCode = 1;
   if (values.parity) {
-    const report = await runParity({ ...values, "browser-log": output }, load, { verified: true, input, log });
+    const report = await runParity({ ...values, "browser-log": output }, load, { seal, input, log });
     if (report.matching !== report.selected) process.exitCode = 1;
   }
 }
 
 const stageError = {
   setup: "Could not create an isolated browser session.", navigation: "The requested protocol did not load.",
+  build: "The browser loaded a different production deployment.",
   upload: "The local clip could not be selected.", decode: "Chromium could not decode a usable video.",
   model: "The local pose model did not start.", inference: "Pose extraction failed or timed out.",
   privacy: "The browser attempted a blocked request or app storage write.", scrape: "Browser result sections were unavailable.",
@@ -172,15 +178,16 @@ async function main() {
     parity: { type: "boolean" },
   } });
   requireValue(values.manifest && values["video-root"] && values["out-log"], "Use --manifest, --video-root, and --out-log.");
-  const selection = values.splits.split(",").map(value => value === "held_out" ? "held-out" : value);
-  requireValue(selection.every(split => splits.includes(split)) && new Set(selection).size === selection.length, "Invalid --splits list.");
-  if (selection.includes("held-out")) requireValue(values["allow-held-out"] && values["verify-lock"],
-    "Held-out selection requires --allow-held-out and --verify-lock.");
   await withBenchmarkModules(async load => {
+    const { normalizeBenchmarkSplit } = await load("manifest");
+    const selection = values.splits.split(",").map(normalizeBenchmarkSplit);
+    requireValue(selection.every(Boolean) && new Set(selection).size === selection.length, "Invalid --splits list.");
+    if (selection.includes("held-out")) requireValue(values["allow-held-out"] && values["verify-lock"],
+      "Held-out selection requires --allow-held-out and --verify-lock.");
     const input = await readManifest(resolve(values.manifest), load);
     const { manifest, digest: manifestDigest } = input;
     const seal = await requireHeldOutSeal(manifest.cases, values, manifestDigest, load);
-    requireValue(manifest.cases.every(entry => entry.split), "Give every case a split or a locked catalog clip ID.");
+    requireValue(manifest.cases.every(entry => entry.split), "Give each case a split.");
     const selected = manifest.cases.filter(entry => selection.includes(entry.split));
     requireValue(selected.length, "No cases match --splits.");
     const output = reportPath(values["out-log"]);

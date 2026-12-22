@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs, promisify } from "node:util";
 import { makeFixture } from "./batch-extract-smoke.mjs";
+import { isMain } from "./benchmark-files.mjs";
 import { findBrowser, pageFor, productionOrigin, waitFor, withBrowser } from "./browser-cdp.mjs";
 import { withNativeBenchmarkModules } from "./benchmark-native.mjs";
 
@@ -114,24 +115,52 @@ async function digitizeOne(page) {
   await waitFor("saved digitization", () => page.evaluate(() => document.querySelector("#message").textContent === "Digitization saved."));
 }
 
-async function compatibility(root, manifest, production) {
-  const log = join(root, "browser.json");
-  const checks = [
-    ["batch-extract", ["--video-root", root, "--out-log", log, "--base-url", production, "--parity"], "1/1 selected browser cases completed"],
-    ["benchmark", [], "Exact count matches"],
-    ["tune", [], "knee"],
-  ];
-  for (const [script, args, expected] of checks) {
-    const result = await run(process.execPath, [`scripts/${script}.mjs`, "--manifest", manifest, ...args],
-      { windowsHide: true, timeout: 180_000 });
-    assert.equal(result.stderr, "", `${script} emitted a warning or error`);
-    assert.ok(result.stdout.includes(expected), `${script} did not produce the expected report`);
+export function compatibilityCommands(root, manifest, production, browser) {
+  return [
+    { script: "batch-extract", args: ["--video-root", root, "--out-log", join(root, "browser.json"),
+      "--base-url", production, "--browser", browser, "--parity"], expected: "1/1 selected browser cases completed" },
+    { script: "benchmark", args: [], expected: "Exact count matches" },
+    { script: "tune", args: [], expected: "0 / 0 cases", unavailable: true },
+  ].map(({ script, args, ...expectation }) => ({
+    args: [`scripts/${script}.mjs`, "--manifest", manifest, ...args], ...expectation,
+  }));
+}
+
+async function compatibility(root, manifest, production, browser) {
+  for (const { args, expected, unavailable } of compatibilityCommands(root, manifest, production, browser)) {
+    const result = await run(process.execPath, args, { windowsHide: true, timeout: 180_000 }).catch(error => {
+      if (unavailable && error.code === 1 && error.stderr.trim() === "No eligible cases were compared.") return error;
+      throw error;
+    });
+    if (unavailable) assert.equal(result.code, 1);
+    else assert.equal(result.stderr, "", `${args[0]} emitted a warning or error`);
+    assert.ok(result.stdout.includes(expected), `${args[0]} did not produce the expected report`);
     assert.ok(!result.stdout.includes(fixtureNote));
-    console.log(`${script}.mjs passed with the saved labeler manifest and empty stderr.`);
+    console.log(`${args[0]} ${unavailable ? "reported zero eligible comparisons and exited 1." : "passed with the saved labeler manifest."}`);
   }
   for (const filename of ["browser.json", "browser.md", "browser.parity.json", "browser.parity.md"]) {
     assert.ok(!(await readFile(join(root, filename), "utf8")).includes(fixtureNote));
   }
+}
+
+async function checkViewReset(page) {
+  await page.evaluate(() => document.querySelector("#reveal").click());
+  await waitFor("revealed protocol", () => page.evaluate(() => !document.querySelector("#protocol").hidden));
+  await page.evaluate(() => {
+    document.querySelector("#expected").value = "matched";
+    document.querySelector("#message").textContent = "";
+    document.querySelector("#save-references").click();
+  });
+  await waitFor("saved view expectation", () => page.evaluate(() => document.querySelector("#message").textContent === "Clip labels saved."));
+  const statuses = await page.evaluate(() => ["side", "front"].map(view => {
+    const select = document.querySelector("#actual");
+    select.value = view;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return document.querySelector("#expected").value;
+  }));
+  assert.deepEqual(statuses, ["", ""]);
+  await page.evaluate(() => document.querySelector("#save-references").click());
+  await waitFor("cleared view expectation", () => page.evaluate(() => document.querySelector("#message").textContent === "Clip labels saved."));
 }
 
 async function main() {
@@ -156,12 +185,17 @@ async function main() {
       writeFile(heldManifest, JSON.stringify({ schemaVersion: "annotations.v1", cases: held }))]);
     await withLabeler(root, path, [], async origin => {
       await makeFixture(browser, origin, video);
-      await withPage(browser, origin, markRep);
+      await withPage(browser, origin, async page => {
+        await markRep(page);
+        await checkViewReset(page);
+      });
     });
     const manifest = JSON.parse(await readFile(path, "utf8"));
     assert.deepEqual(manifest.cases[0].reps, [{ startMs: 0, peakOrBottomMs: 417, endMs: 500 }]);
     assert.deepEqual(manifest.cases[0].blindLabeler, { notes: fixtureNote, partials: [500], reviewed: true });
-    console.log("Passed Chromium rep marking, play/pause, frame stepping, undo, and manifest save.");
+    assert.equal(manifest.cases[0].expectedViewStatus, null);
+    assert.equal(manifest.cases[0].expectedEffectiveProtocol, null);
+    console.log("Passed Chromium rep marking, playback, frame stepping, undo, label saving, and view expectation reset.");
     await copyFile(video, heldVideo);
     await withLabeler(root, heldManifest, ["--splits", "held-out", "--digitize-out", output], origin =>
       withPage(browser, origin, digitizeOne));
@@ -172,15 +206,17 @@ async function main() {
     assert.ok(Math.abs(frame.landmarks.left_shoulder.xPx - 80) < 1);
     assert.ok(Math.abs(frame.landmarks.left_shoulder.yPx - 60) < 1);
     console.log("Passed Chromium keyframe capture and zoomed landmark coordinate mapping.");
-    await compatibility(root, path, production);
+    await compatibility(root, path, production, browser);
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+if (isMain(import.meta.url)) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

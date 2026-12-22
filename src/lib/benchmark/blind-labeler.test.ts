@@ -9,6 +9,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { compatibilityCommands } from "../../../scripts/blind-labeler-smoke.mjs";
 import { catalogCases } from "./catalog";
 import { parseAnnotationManifest } from "./manifest";
 
@@ -152,6 +153,39 @@ test("redirected video and output directories fail containment", async () => {
   await expect(exec(process.execPath, ["scripts/blind-labeler.mjs", ...args, "--digitize-out", join(dir, "mp4", "d.json")]))
     .rejects.toMatchObject({ code: 1 });
 }, 20_000);
+
+test("actual-view corrections clear stale expectations on the primary and secondary rows", async () => {
+  const { args, manifest, clipId, annotations } = await fixture();
+  const primary = { ...annotations.cases[0], expectedViewStatus: "matched", expectedEffectiveProtocol: "squat-front" };
+  const secondary = { ...primary, requestedProtocol: "squat-side", caseRole: "cross-view", expectedViewStatus: "adapted" };
+  await writeFile(manifest, JSON.stringify({ ...annotations, cases: [primary, secondary] }));
+  const { origin } = await launch(args);
+  const { revision } = await status(origin);
+  const { expectedViewStatus, ...initial } = payload(clipId, revision);
+  const changed = { ...initial, actualView: "side" };
+  expect((await post(origin, "/api/annotations", { ...changed, expectedViewStatus })).status).toBe(400);
+  expect((await status(origin)).revision).toBe(revision);
+  expect((await post(origin, "/api/annotations", changed)).status).toBe(200);
+  expect(parseAnnotationManifest(JSON.parse(await readFile(manifest, "utf8"))).cases).toMatchObject([
+    { actualView: "side", expectedViewStatus: null, expectedEffectiveProtocol: null },
+    { actualView: "side", expectedViewStatus: null, expectedEffectiveProtocol: null },
+  ]);
+  const saved = await status(origin);
+  expect((await post(origin, "/api/annotations", { ...changed, revision: saved.revision, expectedViewStatus: "adapted" })).status).toBe(200);
+  expect(parseAnnotationManifest(JSON.parse(await readFile(manifest, "utf8"))).cases[0]).toMatchObject({
+    expectedViewStatus: "adapted", expectedEffectiveProtocol: "squat-side",
+  });
+}, 20_000);
+
+test("passes an explicit browser as one argument to the nested extraction CLI only", () => {
+  const browser = join("Test Browser", "chromium.exe");
+  const [batch, benchmark, tune] = compatibilityCommands(root, "manifest.json", "http://127.0.0.1:3000", browser);
+  const index = batch.args.indexOf("--browser");
+  expect(index).toBeGreaterThan(0);
+  expect(batch.args.slice(index, index + 3)).toEqual(["--browser", browser, "--parity"]);
+  expect(benchmark.args).not.toContain(browser);
+  expect(tune.args).not.toContain(browser);
+});
 
 test("digitization resumes validated clicks across restarts and refuses unrelated JSON losslessly", async () => {
   const { args, dir, clipId, manifest } = await fixture(true);

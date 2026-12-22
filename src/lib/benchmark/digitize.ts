@@ -7,7 +7,8 @@ import { type CapturedFrame, type DigitizedClip, type FrameReference, type Landm
 
 const minLength = defaultConfig.minLengthPx;
 export const maxAlignmentMs = 50;
-export type PoseUnavailable = "pose_path_missing" | "pose_missing" | "pose_unreadable" | "pose_invalid" | "pose_mismatch";
+export type PoseUnavailable = "pose_path_missing" | "pose_missing" | "pose_unreadable" | "pose_invalid" | "pose_mismatch" |
+  "pose_digest_mismatch" | "attempt_missing" | "attempt_failed" | "attempt_skipped" | "attempt_provenance_mismatch";
 
 type LandmarkErrors = { normalized: number; pixels: number; torsoPercent: number | null };
 type LandmarkRow = { name: LandmarkName; manualEligible: boolean; errors: LandmarkErrors | null };
@@ -150,6 +151,7 @@ export function scoreDigitizedClip(clip: DigitizedClip, input: PoseExtractionRes
   });
   const neutral = frames[0];
   return { clipId: clip.clipId, movement: clip.movement, actualView: clip.actualView,
+    ...(typeof input === "string" ? { poseUnavailable: input } : {}),
     frames: frames.map(({ frame, aligned, manual, pose }) => {
       const torso = clip.actualView === "side" && !clip.measuredSide ? null :
         torsoLength(manual, clip.actualView === "side" ? clip.measuredSide : null);
@@ -220,10 +222,12 @@ export function digitizationReport(clips: ClipScore[]) {
     over50Ms: frames.filter(frame => frame.alignment?.over50Ms).length, clips, errors: groupErrors(clips) };
 }
 
-export function formatDigitizationMarkdown(report: ReturnType<typeof digitizationReport>) {
+export function formatDigitizationMarkdown(report: ReturnType<typeof digitizationReport> &
+  { evaluation?: { commit: string; deployment: string } }) {
   const value = (n: number | null | undefined) => n == null ? "—" : Number(n.toFixed(4)).toString();
   const rows = report.clips.flatMap(clip => clip.frames.map(frame =>
     `| ${clip.clipId} | ${frame.label} | ${value(frame.manualTimestampMs)} | ${value(frame.alignment?.timestampMs)} | ${value(frame.alignment?.deltaMs)} | ${frame.alignment?.over50Ms ? "Yes" : frame.alignment ? "No" : "—"} | ${frame.reason ?? "—"} |`));
+  const unavailableInputs = report.clips.flatMap(clip => clip.poseUnavailable ? [`${clip.clipId} (${clip.poseUnavailable})`] : []);
   const errors = (kind: ErrorGroup["kind"], subset: "all" | "within50Ms") => report.errors.filter(group => group.kind === kind)
     .map(group => {
       const { n, mean, mae, medianAbs, maxAbs } = group[subset];
@@ -231,7 +235,9 @@ export function formatDigitizationMarkdown(report: ReturnType<typeof digitizatio
     });
   return [
     "## Manual digitization error", "",
+    ...(report.evaluation ? [`Evaluated commit ${report.evaluation.commit}. Production deployment ${report.evaluation.deployment}.`, ""] : []),
     `${report.capturedFrames}/${report.plannedFrames} frames captured across ${report.plannedClips} planned clips. ${report.alignedFrames} aligned, including ${report.over50Ms} more than 50 ms away.`, "",
+    ...(unavailableInputs.length ? [`Unavailable pose inputs for ${unavailableInputs.join(", ")}.`, ""] : []),
     "| Clip | Keyframe | Manual (ms) | Pose sample (ms) | Pose − manual (ms) | Over 50 ms | Unavailable reason |",
     "| --- | --- | ---: | ---: | ---: | --- | --- |", ...rows, "",
     "Landmark distances are unsigned. Geometry differences are pose minus manual.", "",

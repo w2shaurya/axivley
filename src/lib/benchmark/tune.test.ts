@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "@/lib/biomechanics/config";
-import { buildTuningReport, cutoffs, selectTuningCases, syntheticSensitivityCase, syntheticTuningCases } from "./tune";
+import { buildTuningReport, cutoffs, formatTuningMarkdown, selectTuningCases, syntheticSensitivityCase, syntheticTuningCases } from "./tune";
 
 describe("tuning split guard", () => {
   it.each(["held-out", "held_out"])("refuses %s even when it would be filtered out", split => {
@@ -24,6 +24,15 @@ describe("tuning split guard", () => {
 });
 
 describe("front squat tuning sweep", () => {
+  it("fails parity and reports zero comparisons for empty and entirely unavailable inputs", () => {
+    const { entry } = syntheticSensitivityCase();
+    for (const report of [buildTuningReport([]), buildTuningReport([{ entry, input: { failure: "unextracted" } }])]) {
+      expect(report.parityPassed).toBe(false);
+      expect(report.aggregate).toHaveLength(cutoffs.length);
+      expect(report.aggregate.every(row => row.comparedCases === 0 && row.parityCases === 0)).toBe(true);
+      expect(formatTuningMarkdown(report)).toContain("0 / 0 cases");
+    }
+  });
   it("retains exact rep count and events across every cutoff and pools primary cases only", () => {
     const report = buildTuningReport(syntheticTuningCases());
     expect(report.configVersion).toBe("8.4");

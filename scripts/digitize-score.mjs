@@ -1,31 +1,11 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { checkOutputs, poseFile, primaryPaths, reportPath, writeReports } from "./attempt-log.mjs";
+import { caseKey, checkOutputs, latestAttempts, matchesPoseRequest, poseFile, primaryPaths, readAttemptPose, readBrowserLog,
+  readPoseInput, relativePoseFile, reportPath, writeReports } from "./attempt-log.mjs";
 import { fileInfo, isMain, readJson, readManifest, requireValue, runCli } from "./benchmark-files.mjs";
 import { withNativeBenchmarkModules } from "./benchmark-native.mjs";
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
-
-async function readPose(path, entry, reference, parsePoseExport) {
-  if (!path) return "pose_path_missing";
-  let info, value;
-  try {
-    info = await fileInfo(path);
-    if (!info) return "pose_missing";
-    if (!info.isFile()) return "pose_unreadable";
-    ({ value } = await readJson(path));
-  } catch (error) {
-    return error instanceof SyntaxError ? "pose_invalid" : "pose_unreadable";
-  }
-  let pose;
-  try {
-    pose = parsePoseExport(value);
-  } catch {
-    return "pose_invalid";
-  }
-  const requestedView = entry.requestedProtocol.endsWith("-side") ? "side" : "front";
-  return pose.clip.movement === reference.movement && pose.clip.requestedView === requestedView ? pose : "pose_mismatch";
-}
 
 function selectReferences(input, cases, schema) {
   const primary = primaryPaths(cases);
@@ -62,30 +42,40 @@ async function reportOutput(value, inputs) {
 async function main() {
   const { values } = parseArgs({ options: {
     digitize: { type: "string" }, manifest: { type: "string" }, "out-report": { type: "string" },
-    "allow-held-out": { type: "boolean" }, "verify-lock": { type: "string" }, "video-root": { type: "string" },
+    "allow-held-out": { type: "boolean" }, "verify-lock": { type: "string" }, "video-root": { type: "string" }, "browser-log": { type: "string" },
   } });
   requireValue(values.digitize && values.manifest, "Use --digitize <path.json> and --manifest <path>.");
   await withNativeBenchmarkModules(async load => {
     const manifestPath = resolve(values.manifest);
     const { manifest, digest } = await readManifest(manifestPath, load);
-    await requireHeldOutSeal(manifest.cases, values, digest, load);
+    const seal = await requireHeldOutSeal(manifest.cases, values, digest, load, { requireFinal: true, digitizePath: values.digitize });
+    const attempts = seal ? latestAttempts(await readBrowserLog(values["browser-log"], digest, manifest.cases, seal)) : null;
     const [schema, scoring, { parsePoseExport }] = await Promise.all([load("digitize-reference"), load("digitize"), load("readPose")]);
     let input;
     try {
-      input = schema.parseDigitization((await readJson(resolve(values.digitize))).value);
+      input = seal ? seal.digitization : schema.parseDigitization((await readJson(resolve(values.digitize))).value);
     } catch {
       requireValue(false, "Could not read a valid kinema.digitize.v1 file.");
     }
     const jobs = selectReferences(input, manifest.cases, schema);
     const primary = primaryPaths(manifest.cases);
-    const paths = await Promise.all(jobs.map(({ entry }) => poseFile(manifestPath, entry, primary)));
-    const output = await reportOutput(values["out-report"], [manifestPath, values.digitize, values["verify-lock"], ...paths]);
+    const paths = manifest.cases.flatMap(entry => {
+      const path = relativePoseFile(entry, primary);
+      return path ? [resolve(dirname(manifestPath), path)] : [];
+    });
+    const output = await reportOutput(values["out-report"],
+      [manifestPath, values.digitize, values["verify-lock"], values["browser-log"], ...paths]);
     const clips = [];
-    for (const [index, { clip, entry }] of jobs.entries()) {
-      const pose = await readPose(paths[index], entry, clip, parsePoseExport);
-      clips.push(scoring.scoreDigitizedClip(clip, pose));
+    for (const { clip, entry } of jobs) {
+      const path = () => poseFile(manifestPath, entry, primary);
+      const result = seal ? await readAttemptPose(entry, attempts.get(caseKey(entry)), seal, path, parsePoseExport)
+        : await readPoseInput(await path(), parsePoseExport);
+      const failure = result.failure === "unextracted" ? "pose_path_missing" : result.failure;
+      clips.push(scoring.scoreDigitizedClip(clip, failure ??
+        (matchesPoseRequest(result.pose, entry) ? result.pose : "pose_mismatch")));
     }
-    const report = scoring.digitizationReport(clips);
+    const scored = scoring.digitizationReport(clips);
+    const report = seal ? { ...scored, evaluation: { commit: seal.head, deployment: seal.deployment } } : scored;
     const markdown = scoring.formatDigitizationMarkdown(report);
     if (output) {
       await mkdir(dirname(output), { recursive: true });

@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { digest, fileInfo, isMain, readJson, readManifest, requireValue, runCli, withBenchmarkModules } from "./benchmark-files.mjs";
-import { caseKey, checkOutputs, poseFile, primaryPaths, reportPath, validateBrowserLog, writeReports } from "./attempt-log.mjs";
+import { caseKey, checkOutputs, latestAttempts, poseFile, primaryPaths, readAttemptPose, reportPath, validateBrowserLog, writeReports } from "./attempt-log.mjs";
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
 
 const missing = reason => ({ status: "missing", reason });
@@ -28,23 +28,25 @@ async function compareCase(entry, row, posePath, parity) {
   }
 }
 
-export async function runParity(values, load, { verified = false, input, log } = {}) {
+export async function runParity(values, load, { seal: verifiedSeal, input, log } = {}) {
   const manifestPath = resolve(values.manifest);
   const { manifest, digest: manifestDigest } = input ?? await readManifest(manifestPath, load);
-  if (!verified) await requireHeldOutSeal(manifest.cases, values, manifestDigest, load);
+  const seal = verifiedSeal === undefined ? await requireHeldOutSeal(manifest.cases, values, manifestDigest, load) : verifiedSeal;
   const browserLogPath = reportPath(values["browser-log"]);
   const output = reportPath(values["out-report"] ?? browserLogPath.replace(/\.json$/iu, ".parity.json"));
   const destinations = [output, output.replace(/\.json$/iu, ".md")].map(path => path.toLowerCase());
   const inputs = [browserLogPath, browserLogPath.replace(/\.json$/iu, ".md"), manifestPath];
   if (values["verify-lock"]) inputs.push(resolve(values["verify-lock"]));
+  if (seal?.digitize) inputs.push(resolve(values["video-root"], "held-out", seal.digitize));
   requireValue(!inputs.some(path => destinations.includes(path.toLowerCase())), "Choose a separate parity report output.");
   await checkOutputs(output);
   const browserLog = log ?? (await readJson(browserLogPath)).value;
   const byKey = new Map(manifest.cases.map(entry => [caseKey(entry), entry]));
-  validateBrowserLog(browserLog, manifestDigest, byKey);
-  const rows = new Map(browserLog.attempts.map(entry => [caseKey(entry), entry]));
+  validateBrowserLog(browserLog, manifestDigest, byKey, seal);
+  const rows = latestAttempts(browserLog);
   const primary = primaryPaths(manifest.cases);
   const parity = await load("parity");
+  const { parsePoseExport } = seal?.final ? await load("readPose") : {};
   const paths = new Map();
   for (const entry of manifest.cases) {
     const path = await poseFile(manifestPath, entry, primary);
@@ -54,8 +56,19 @@ export async function runParity(values, load, { verified = false, input, log } =
   const pairs = [];
   for (const key of browserLog.selected) {
     const entry = byKey.get(key);
-    pairs.push({ clipId: entry.clipId, requestedProtocol: entry.requestedProtocol,
-      ...await compareCase(entry, rows.get(key), paths.get(key), parity) });
+    const row = rows.get(key);
+    const path = paths.get(key);
+    const comparison = seal?.final
+      ? await readAttemptPose(entry, row, seal, () => path, parsePoseExport).then(result => {
+        if (result.failure) return missing(result.failure);
+        try {
+          return parity.compareParity(row.snapshot, parity.replayParityCase(entry, result.value));
+        } catch {
+          return missing("pose_invalid");
+        }
+      })
+      : await compareCase(entry, row, path, parity);
+    pairs.push({ clipId: entry.clipId, requestedProtocol: entry.requestedProtocol, ...comparison });
   }
   const matching = pairs.filter(pair => pair.status === "match").length;
   const missingPairs = pairs.filter(pair => pair.status === "missing").length;

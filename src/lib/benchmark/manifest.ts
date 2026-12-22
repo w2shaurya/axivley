@@ -1,5 +1,6 @@
-import { protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
+import { protocolKeyFor, protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { Facing, MeasuredSide, ViewCheck } from "@/lib/biomechanics/types";
+import { catalogSplit } from "./catalog-slots";
 
 const tags = ["clean", "opposite_view", "uncertain_view", "static", "wide_stance"] as const;
 const splits = ["development", "tuning", "held-out"] as const;
@@ -41,6 +42,12 @@ export function oneOf<T>(value: unknown, values: readonly T[]): value is T {
   return values.some(candidate => candidate === value);
 }
 
+export function normalizeBenchmarkSplit(value: unknown) {
+  const split = typeof value === "string" ? value.trim().toLowerCase() : value;
+  if (split === "held_out") return "held-out";
+  return oneOf(split, splits) ? split : undefined;
+}
+
 export function isNonnegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
@@ -65,10 +72,23 @@ function validReferences(entry: Record<string, unknown>) {
     reps.every(isTiming) && reps.every((rep, index) => index === 0 || rep.startMs >= reps[index - 1].endMs);
 }
 
+export function expectedViewFor(request: ProtocolKey, actualView: NonNullable<BenchmarkCase["actualView"]>) {
+  const { movement, requestedView } = protocols[request];
+  if (actualView === "oblique" || actualView === "back") return { status: "uncertain", effective: null } as const;
+  if (requestedView === actualView) return { status: "matched", effective: request } as const;
+  if (movement === "arm-raise") return { status: "conflict", effective: null } as const;
+  return { status: "adapted", effective: protocolKeyFor(movement, actualView) } as const;
+}
+
 function validView(entry: Record<string, unknown>) {
-  const { requestedProtocol: request, expectedEffectiveProtocol: effective, expectedViewStatus: status } = entry;
+  const { requestedProtocol: request, expectedEffectiveProtocol: effective, expectedViewStatus: status, actualView } = entry;
   if (!oneOf(request, protocolKeys)) return false;
-  if (status === null || status === "uncertain") return effective === null;
+  if (status === null) return effective === null;
+  if (oneOf(actualView, actualViews)) {
+    const expected = expectedViewFor(request, actualView);
+    return status === expected.status && effective === expected.effective;
+  }
+  if (status === "uncertain") return effective === null;
   if (status === "conflict") return protocols[request].movement === "arm-raise" && effective === null;
   if (!oneOf(effective, protocolKeys) || protocols[request].movement !== protocols[effective].movement) return false;
   return status === (request === effective ? "matched" : "adapted");
@@ -104,13 +124,27 @@ function isCase(value: unknown): value is BenchmarkCase {
     (expectedFacingDirection === undefined || oneOf(expectedFacingDirection, ["left", "right", "unknown"]));
 }
 
-export function parseAnnotationManifest(input: unknown): AnnotationManifest {
+export function resolveCaseSplit(clipId: string, value: unknown, requireExplicit = false) {
+  const catalog = catalogSplit(clipId);
+  const split = normalizeBenchmarkSplit(value);
+  if (value !== undefined && !split) throw new Error("Invalid annotation split.");
+  if (split && catalog && split !== catalog) throw new Error("Annotation split conflicts with the catalog.");
+  if (catalog === "held-out" && !split) throw new Error("Held-out catalog IDs require an explicit held-out split.");
+  if (requireExplicit && !split) throw new Error("Tuning requires explicit development or tuning splits.");
+  return split ?? catalog;
+}
+
+export function parseAnnotationManifest(input: unknown, { requireExplicitSplit = false } = {}): AnnotationManifest {
   if (!isRecord(input) || input.schemaVersion !== "annotations.v1" || !Array.isArray(input.cases) || !input.cases.length) {
     throw new Error("Expected an annotations.v1 manifest with at least one case.");
   }
   const keys = new Set<string>();
   const groups = new Map<string, BenchmarkCase[]>();
-  const cases = input.cases.map((entry: unknown, index) => {
+  const cases = input.cases.map((raw: unknown, index) => {
+    if (!isRecord(raw) || typeof raw.clipId !== "string") throw new Error(`Invalid annotation case ${index + 1}.`);
+    const split = resolveCaseSplit(raw.clipId, raw.split, requireExplicitSplit);
+    const entry = { ...raw, ...(split === undefined ? {} : { split }),
+      ...(raw.actualView === null ? { actualView: undefined } : {}) };
     if (!isCase(entry)) throw new Error(`Invalid annotation case ${index + 1}.`);
     const key = `${entry.clipId}/${entry.requestedProtocol}`;
     if (keys.has(key)) throw new Error(`Duplicate clip and protocol in case ${index + 1}.`);
@@ -131,5 +165,9 @@ export function parseAnnotationManifest(input: unknown): AnnotationManifest {
       throw new Error("Each clip must have one primary or a request with no case role.");
     }
   }
-  return { schemaVersion: "annotations.v1", cases };
+  const clipSplits = new Map(cases.flatMap(entry => entry.split ? [[entry.clipId, entry.split] as const] : []));
+  return { schemaVersion: "annotations.v1", cases: cases.map(entry => {
+    const split = clipSplits.get(entry.clipId);
+    return split === entry.split ? entry : { ...entry, split };
+  }) };
 }

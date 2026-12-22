@@ -6,6 +6,7 @@ import { pageFor, waitFor } from "./browser-cdp.mjs";
 import { digest, requireValue } from "./benchmark-files.mjs";
 
 const clipSection = 'section[aria-labelledby="clip-title"]';
+const navigationTimeout = 60_000;
 const extractionTimeout = 10 * 60_000;
 
 function clickText(section, label) {
@@ -167,10 +168,10 @@ export async function runPoseDownloads(devtools, page, context, directory, origi
   return { stage: "download", downloadFailures };
 }
 
-export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish) {
+export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment) {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
-  let stage = "setup", context, sessionId, tempRoot, directory, rendered, snapshot, inference, build;
+  let stage = "setup", context, sessionId, tempRoot, directory, rendered, snapshot, inference, build, deployment;
   let browserResultMs, downloadFailures;
   try {
     tempRoot = await realpath(tmpdir());
@@ -186,10 +187,20 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     await page.send("Page.navigate", { url: `${origin}${protocolUrl}` });
     await waitFor("requested protocol", () => page.evaluate((selector, requested) =>
       document.querySelector(`${selector} select`)?.value === requested &&
-      Boolean(document.querySelector(`${selector} input[type="file"]`)), clipSection, request));
+      Boolean(document.querySelector(`${selector} input[type="file"]`)), clipSection, request).catch(error => {
+      if (error.message === "Runtime.evaluate timed out.") return false;
+      throw error;
+    }), navigationTimeout);
     const assets = await page.evaluate(() => [...document.scripts].map(script => script.getAttribute("src"))
       .filter(src => src?.startsWith("/_next/static/")).sort());
     requireValue(assets?.length, "The production build did not expose its script assets.");
+    if (expectedDeployment) {
+      stage = "build";
+      // Next's deployment attribute can disappear on hydration. Its script URLs retain the deployment ID.
+      requireValue(assets.every(src => new URL(src, origin).searchParams.get("dpl") === expectedDeployment),
+        "The browser opened a different production deployment.");
+      deployment = expectedDeployment;
+    }
     build = digest(JSON.stringify(assets));
 
     stage = "upload";
@@ -232,10 +243,10 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     stage = "export";
     const poseDigest = await publish(transfer.bytes);
     return { status: snapshot ? "completed" : "failed", ...(snapshot ? {} : { stage: "snapshot" }),
-      elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build,
+      elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build, deployment,
       ...(downloadFailures.length && { downloadFailures }) };
   } catch {
-    return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build,
+    return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build, deployment,
       ...(downloadFailures?.length && { downloadFailures }) };
   } finally {
     if (sessionId) devtools.unwatch(sessionId);

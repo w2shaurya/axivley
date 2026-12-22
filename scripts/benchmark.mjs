@@ -1,65 +1,48 @@
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createServer } from "vite";
+import { caseKey, latestAttempts, matchesPoseRequest, poseFile, primaryPaths, readAttemptPose, readBrowserLog,
+  readPoseInput, requestIdentity } from "./attempt-log.mjs";
+import { CliError, readManifest, requireValue, runCli, withBenchmarkModules } from "./benchmark-files.mjs";
+import { requireHeldOutSeal } from "./lock-heldout.mjs";
 
 const privateRoot = resolve("benchmarks/private");
 
-function within(root, target) {
-  const path = relative(root, target);
-  return path !== "" && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
-}
-
-async function readJson(path, errorMessage) {
-  try {
-    return JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/u, ""));
-  } catch {
-    throw new Error(errorMessage);
-  }
-}
-
-async function readPose(root, path, label) {
-  if (path === null) return { failure: "unextracted" };
-  const resolved = resolve(root, path);
-  if (!within(root, resolved)) throw new Error(`${label} must reference a pose export below the manifest directory.`);
-  let actual, contents;
-  try {
-    actual = await realpath(resolved);
-  } catch (error) {
-    return { failure: ["ENOENT", "ENOTDIR"].includes(error.code) ? "pose_missing" : "pose_unreadable" };
-  }
-  if (!within(root, actual)) throw new Error(`${label} must reference a pose export below the manifest directory.`);
-  try {
-    contents = await readFile(actual, "utf8");
-  } catch (error) {
-    return { failure: ["ENOENT", "ENOTDIR"].includes(error.code) ? "pose_missing" : "pose_unreadable" };
-  }
-  try {
-    return { pose: JSON.parse(contents.replace(/^\uFEFF/u, "")) };
-  } catch {
-    return { failure: "pose_invalid" };
-  }
-}
-
-async function readPrivateBenchmark(server, manifestPath) {
-  const [{ parseAnnotationManifest }, { buildBenchmarkReport, runBenchmarkCase, failedBenchmarkCase }] = await Promise.all([
-    server.ssrLoadModule("/src/lib/benchmark/manifest.ts"), server.ssrLoadModule("/src/lib/benchmark/run.ts"),
-  ]);
-  const manifest = parseAnnotationManifest(await readJson(manifestPath, "Could not read the benchmark manifest. Pass --manifest or create the private annotation template."));
-  const root = await realpath(dirname(manifestPath));
+async function readPrivateBenchmark(values, load) {
+  const manifestPath = resolve(values.manifest ?? join(privateRoot, "annotations.v1.json"));
+  const { manifest, digest } = await readManifest(manifestPath, load);
+  const seal = await requireHeldOutSeal(manifest.cases, values, digest, load, { requireFinal: true });
+  requireValue(!seal || !values.counterfactual, "Use --counterfactual only for exploratory replay.");
+  const attempts = seal ? latestAttempts(await readBrowserLog(values["browser-log"], digest, manifest.cases, seal)) : null;
+  const [{ buildBenchmarkReport, runParsedBenchmarkCase, failedBenchmarkCase }, { parsePoseExport }] =
+    await Promise.all([load("run"), load("readPose")]);
+  const primary = primaryPaths(manifest.cases);
   const clips = [];
-  const exports = new Map();
   for (const [index, entry] of manifest.cases.entries()) {
-    const label = `Case ${index + 1}`;
-    if (!exports.has(entry.posePath)) exports.set(entry.posePath, await readPose(root, entry.posePath, label));
-    const input = exports.get(entry.posePath);
+    const path = () => poseFile(manifestPath, entry, primary);
+    let source = seal ? "browser_attempt" : "request_export";
+    let input = seal ? await readAttemptPose(entry, attempts.get(caseKey(entry)), seal, path, parsePoseExport)
+      : await readPoseInput(await path(), parsePoseExport);
+    const primaryRequest = primary.get(entry.clipId);
+    if (!seal && values.counterfactual && input.failure === "pose_missing" && primaryRequest !== entry.requestedProtocol) {
+      const original = { ...entry, requestedProtocol: primaryRequest };
+      input = await readPoseInput(await poseFile(manifestPath, original, primary), parsePoseExport);
+      if (input.pose && !matchesPoseRequest(input.pose, original)) input = { failure: "pose_mismatch" };
+      source = "counterfactual";
+    }
+    if (input.pose && source === "request_export" && input.pose.clip.movement === requestIdentity(entry.requestedProtocol).movement &&
+        !matchesPoseRequest(input.pose, entry)) input = { failure: "pose_mismatch" };
     try {
-      clips.push(input.failure ? failedBenchmarkCase(entry, input.failure) : runBenchmarkCase(entry, input.pose));
+      clips.push(input.failure ? failedBenchmarkCase(entry, input.failure) : runParsedBenchmarkCase(entry, input.pose, source));
     } catch (error) {
-      throw new Error(`${label} could not run. ${error.message}`);
+      if (["The requested movement differs from the pose export.", "A reference repetition ends after the clip."].includes(error.message)) {
+        throw new CliError(`Case ${index + 1} could not run. ${error.message}`);
+      }
+      throw error;
     }
   }
-  return buildBenchmarkReport(clips);
+  const report = buildBenchmarkReport(clips);
+  return seal ? { ...report, evaluation: { commit: seal.head, deployment: seal.deployment } } : report;
 }
 
 async function saveReports(stem, report, markdown) {
@@ -70,7 +53,7 @@ async function saveReports(stem, report, markdown) {
     await writeFile(join(output, `${stem}.json`), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
     await writeFile(join(output, `${stem}.md`), markdown, { flag: "wx" });
   } catch {
-    throw new Error("Could not create the private reports. Choose a new report name and check the private report directory.");
+    throw new CliError("Could not create the private reports. Choose a new report name and check the private report directory.");
   }
 }
 
@@ -79,37 +62,26 @@ async function main() {
   try {
     ({ values } = parseArgs({ options: {
       synthetic: { type: "boolean" }, manifest: { type: "string" }, report: { type: "string" },
+      "allow-held-out": { type: "boolean" }, "verify-lock": { type: "string" }, "video-root": { type: "string" },
+      "browser-log": { type: "string" }, counterfactual: { type: "boolean" },
     } }));
   } catch {
-    throw new Error("Use benchmark -- [--synthetic | --manifest <path>] [--report <stem>].");
+    throw new CliError("Use benchmark -- [--synthetic | --manifest <path>] [--report <stem>].");
   }
-  if (values.synthetic && values.manifest) throw new Error("Choose either --synthetic or --manifest.");
+  requireValue(!values.synthetic || ![values.manifest, values.counterfactual, values["allow-held-out"], values["verify-lock"],
+    values["video-root"], values["browser-log"]].some(Boolean), "Use --synthetic without private input flags.");
   if (values.report !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(values.report)) {
-    throw new Error("Use letters, digits, underscores, or hyphens for the report name.");
+    throw new CliError("Use letters, digits, underscores, or hyphens for the report name.");
   }
-  const quiet = { info() {}, warn() {}, warnOnce() {}, error() {}, clearScreen() {}, hasErrorLogged() { return false; }, hasWarned: false };
-  const server = await createServer({
-    configFile: false, resolve: { tsconfigPaths: true }, server: { middlewareMode: true, watch: null, ws: false },
-    appType: "custom", customLogger: quiet,
-  });
-  try {
+  await withBenchmarkModules(async load => {
     const report = values.synthetic
-      ? (await server.ssrLoadModule("/src/lib/benchmark/synthetic.ts")).runSyntheticBenchmark()
-      : await readPrivateBenchmark(server, resolve(values.manifest ?? join(privateRoot, "annotations.v1.json")));
-    const { formatBenchmarkMarkdown } = await server.ssrLoadModule("/src/lib/benchmark/report.ts");
+      ? (await load("synthetic")).runSyntheticBenchmark()
+      : await readPrivateBenchmark(values, load);
+    const { formatBenchmarkMarkdown } = await load("report");
     const markdown = formatBenchmarkMarkdown(report);
     process.stdout.write(markdown);
     if (values.report) await saveReports(values.report, report, markdown);
-  } finally {
-    await server.close();
-  }
+  });
 }
 
-try {
-  await main();
-} catch (error) {
-  const message = error instanceof Error && !/[\\/]|[a-z]:/iu.test(error.message)
-    ? error.message : "Benchmark failed. Check the command, manifest, and local pose exports.";
-  process.stderr.write(`${message}\n`);
-  process.exitCode = 1;
-}
+await runCli(main, "Benchmark");

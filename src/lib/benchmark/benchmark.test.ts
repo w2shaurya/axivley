@@ -33,6 +33,23 @@ test("accepts an arm conflict with no effective protocol and keeps legacy arm ex
   expect(() => parseAnnotationManifest(manifest({ ...entry, requestedProtocol: "squat-front" }))).toThrow("Invalid annotation case 1");
 });
 
+test("validates known views while accepting blank draft references and the held-out alias", () => {
+  const known = { ...ready, actualView: "side" };
+  expect(() => parseAnnotationManifest(manifest(known))).toThrow("Invalid annotation case 1");
+  const draft = { ...known, expectedViewStatus: null, expectedEffectiveProtocol: null };
+  const held = { ...draft, clipId: "SQ_HO_01" };
+  expect(() => parseAnnotationManifest(manifest(held))).toThrow("explicit held-out split");
+  expect(() => parseAnnotationManifest(manifest({ ...held, split: "tuning" }))).toThrow("conflicts with the catalog");
+  expect(parseAnnotationManifest(manifest({ ...held, split: "held_out" })).cases[0].split).toBe("held-out");
+  expect(parseAnnotationManifest(manifest({ ...known, actualView: null })).cases[0].actualView).toBeUndefined();
+  const adapted = { ...known, expectedViewStatus: "adapted", expectedEffectiveProtocol: "squat-side" };
+  const arm = { ...known, requestedProtocol: "raise-front", expectedViewStatus: "conflict", expectedEffectiveProtocol: null };
+  const oblique = { ...draft, actualView: "oblique", expectedViewStatus: "uncertain" };
+  for (const entry of [adapted, arm, oblique]) expect(parseAnnotationManifest(manifest(entry)).cases[0]).toEqual(entry);
+  expect(() => parseAnnotationManifest(manifest({ ...arm, expectedViewStatus: "adapted", expectedEffectiveProtocol: "raise-side" })))
+    .toThrow("Invalid annotation case 1");
+});
+
 test("accepts optional annotations and unextracted cases, and validates roles and split membership", () => {
   const annotated = { ...ready, posePath: null, completeRepCount: 2, countEligible: true, caseRole: "primary",
     split: "held-out", condition: "cropped", actualView: "front", referenceQualityClass: "caution",
@@ -71,6 +88,35 @@ test("reports invalid pose data as a failure and rejects contradictory reference
   expect(runBenchmarkCase(ready, {})).toMatchObject({ outcome: "failed", failureReason: "pose_invalid", qualityStatus: null });
   expect(() => runBenchmarkCase({ ...ready, reps: [timing(10, 100, 100_000)] }, pose)).toThrow("ends after the clip");
   expect(() => runBenchmarkCase({ ...ready, requestedProtocol: "raise-front" }, pose)).toThrow("movement differs");
+});
+
+test("breaks down expected counts and refusals without changing pooled count or timing denominators", () => {
+  const fixtures = syntheticBenchmarkCases();
+  const counted = fixtures[0];
+  const refusal = fixtures[9];
+  const reports = [
+    runBenchmarkCase(counted.entry, counted.pose),
+    failedBenchmarkCase(counted.entry, "attempt_missing"),
+    runBenchmarkCase({ ...refusal.entry, completeRepCount: 3 }, refusal.pose),
+    failedBenchmarkCase(refusal.entry, "attempt_failed"),
+    runBenchmarkCase({ ...counted.entry, countEligible: false, completeRepCount: 1, reps: null }, counted.pose),
+  ];
+  const result = aggregateBenchmarks(reports);
+  expect(result.count).toEqual({ annotated: 3, matching: 1, rate: 1 / 3, scored: 1, unavailable: 2, mae: 0 });
+  expect(result.countByExpectation).toEqual({
+    expectedToCount: { cases: 2, matching: 1, annotated: 2, completed: 1, returned: 1, maeCases: 1, mae: 0 },
+    expectedToWithhold: { cases: 3, matching: 1, annotated: 3, completed: 2, returned: 1, maeCases: 1, mae: 2 },
+  });
+  expect(result.timing).toMatchObject({ annotatedCases: 2, coveredCases: 1, matched: 3, referenceReps: 6,
+    signedMs: { startMs: { mean: 0, median: 0 } } });
+  if (!("reps" in counted.entry)) throw new Error("Expected a timing fixture.");
+  const reps = counted.entry.reps.map(({ startMs, peakOrBottomMs, endMs }) =>
+    timing(startMs - 10, peakOrBottomMs + 20, endMs));
+  const report = buildBenchmarkReport([runBenchmarkCase({ ...counted.entry, reps }, counted.pose)]);
+  expect(report.aggregate.timing.signedMs).toEqual({
+    startMs: { mean: 10, median: 10 }, peakOrBottomMs: { mean: -20, median: -20 }, endMs: { mean: 0, median: 0 },
+  });
+  expect(formatBenchmarkMarkdown(report)).toContain("10 / -20 / 0 | 10 / 20 / 0");
 });
 
 test("pairs overlapping reps in order, skips extras, and scores signed ms and approximate frame errors", () => {

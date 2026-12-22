@@ -6,7 +6,7 @@ import type { MovementAnalysisResult, Side } from "@/lib/biomechanics/types";
 import { protocols } from "@/lib/pose/protocols";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
-import { isRecord, parseAnnotationManifest, type BenchmarkCase } from "./manifest";
+import { parseAnnotationManifest, resolveCaseSplit, type BenchmarkCase } from "./manifest";
 import { parsePoseExport } from "./readPose";
 import { syntheticBenchmarkCases } from "./synthetic";
 import { fixture } from "./synthetic-pose";
@@ -30,10 +30,7 @@ function assertTuningSplit(value: unknown): asserts value is TuningSplit {
 
 export function selectTuningCases(input: unknown, splits: readonly TuningSplit[]): TuningCase[] {
   splits.forEach(assertTuningSplit);
-  if (isRecord(input) && Array.isArray(input.cases)) {
-    for (const entry of input.cases) assertTuningSplit(isRecord(entry) ? entry.split : undefined);
-  }
-  const selected = parseAnnotationManifest(input).cases.flatMap(entry => {
+  const selected = parseAnnotationManifest(input, { requireExplicitSplit: true }).cases.flatMap(entry => {
     const { split } = entry;
     assertTuningSplit(split);
     return splits.includes(split) ? [{ ...entry, split }] : [];
@@ -134,14 +131,15 @@ function analyzeCase(entry: TuningCase, input: TuningInput) {
   const extraction = { ...pose, clip: { ...pose.clip, requestedView } };
   const quality = evaluatePoseQuality(extraction);
   const baseline = analyzePoseExtraction(extraction, quality);
-  return { ...identity, failure: null, view: baseline.viewCheck, qualityClass: quality.qualityStatus,
+  return { ...identity, failure: null, counterfactual: pose.clip.requestedView !== requestedView,
+    view: baseline.viewCheck, qualityClass: quality.qualityStatus,
     completeRepCount: baseline.completeRepCount,
     sweep: baseline.viewCheck.effectiveProtocol === "squat-front" && baseline.countEligible
       ? sweep(extraction, quality, baseline) : null };
 }
 
 export function buildTuningReport(cases: readonly { entry: TuningCase; input: TuningInput }[]) {
-  for (const { entry } of cases) assertTuningSplit(entry.split);
+  for (const { entry } of cases) assertTuningSplit(resolveCaseSplit(entry.clipId, entry.split, true));
   const primary = new Map<string, TuningCase>();
   for (const { entry } of cases) {
     if (entry.caseRole === "primary" || (entry.caseRole !== "cross-view" && !primary.has(entry.clipId))) primary.set(entry.clipId, entry);
@@ -154,7 +152,7 @@ export function buildTuningReport(cases: readonly { entry: TuningCase; input: Tu
       parityCases: swept.filter(row => row.countTimingMatch).length, ...summarize(pooled.flatMap(row => row.reps)) };
   });
   return { configVersion: defaultConfig.configVersion, rulesVersion: defaultAssessmentRules.rulesVersion, baselinePct, reviewPct,
-    parityPassed: aggregate.every(row => row.parityCases === row.comparedCases), aggregate, clips };
+    parityPassed: aggregate.every(row => row.comparedCases > 0 && row.parityCases === row.comparedCases), aggregate, clips };
 }
 
 type TuningReport = ReturnType<typeof buildTuningReport>;
@@ -177,7 +175,8 @@ export function formatTuningMarkdown(report: TuningReport) {
   for (const clip of report.clips) {
     const v = clip.view;
     const status = v?.status === "uncertain" ? `${v.status} / ${v.reason}` : v?.status;
-    lines.push(`| ${clip.clipId} | ${clip.split} | ${clip.requestedProtocol} / ${clip.requestedView} | ${clip.actualView ?? "—"} | ${clip.expectedViewStatus ?? "—"} / ${clip.expectedEffectiveProtocol ?? "—"} | ${v?.detectedView ?? "—"} | ${status ?? "—"} | ${v?.effectiveProtocol ?? "—"} | ${formatNumber(v?.torsoCoverage)} | ${formatNumber(v?.viewAgreement)} | ${formatNumber(v?.shoulderRatio)} | ${formatNumber(v?.hipRatio)} | ${clip.qualityClass ?? "—"} / ${clip.referenceQualityClass ?? "—"} | ${clip.completeRepCount ?? "—"} | ${clip.failure ?? "available"} |`);
+    const input = clip.failure ?? (clip.counterfactual ? "counterfactual replay" : "request export");
+    lines.push(`| ${clip.clipId} | ${clip.split} | ${clip.requestedProtocol} / ${clip.requestedView} | ${clip.actualView ?? "—"} | ${clip.expectedViewStatus ?? "—"} / ${clip.expectedEffectiveProtocol ?? "—"} | ${v?.detectedView ?? "—"} | ${status ?? "—"} | ${v?.effectiveProtocol ?? "—"} | ${formatNumber(v?.torsoCoverage)} | ${formatNumber(v?.viewAgreement)} | ${formatNumber(v?.shoulderRatio)} | ${formatNumber(v?.hipRatio)} | ${clip.qualityClass ?? "—"} / ${clip.referenceQualityClass ?? "—"} | ${clip.completeRepCount ?? "—"} | ${input} |`);
   }
   lines.push("", "## Pooled primary clip results", "", `${report.aggregate[0].primaryClips} primary front-squat clips. Parity includes all swept requests.`, "", header, divider);
   for (const row of report.aggregate) lines.push(`| ${row.cutoffPct} | ${metrics(row)} | ${row.parityCases} / ${row.comparedCases} cases |`);
