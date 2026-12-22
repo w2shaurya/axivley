@@ -59,7 +59,7 @@ describe("capture gates", () => {
     const direct = evaluate(clip);
     clip.clip.requestedView = "front";
     const result = evaluate(clip);
-    expect(result).toMatchObject({ rulesVersion: "8.4", status: direct.status, observations: direct.observations,
+    expect(result).toMatchObject({ rulesVersion: "8.5", status: direct.status, observations: direct.observations,
       suppressedCategories: direct.suppressedCategories });
     expect(result.captureGuidance).toContainEqual(expect.stringContaining(
       "You selected the front view. This clip shows a clear side view. Measurements use",
@@ -381,7 +381,7 @@ it("keeps input stable and uses versioned custom rules independent of the Day 3 
   const config = { ...defaultAssessmentRules, medialKneeOffsetPct: 20 };
   const result = evaluate(clip, analysis, config);
   expect(result).toEqual(evaluate(clip, analysis, config));
-  expect(result.rulesVersion).toBe("8.4");
+  expect(result.rulesVersion).toBe("8.5");
   expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
   expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")).toMatchObject({ severity: "review" });
   expect(analysis).toEqual(previous);

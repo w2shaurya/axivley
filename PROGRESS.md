@@ -442,3 +442,9 @@ The pinned-file check below exited 0. Verification used generated video, synthet
 ```powershell
 git -c core.safecrlf=false diff --exit-code 9fb5259 -- AGENTS.md ARCHITECTURE.md next.config.ts package.json package-lock.json src/app src/components src/lib/video src/lib/pose src/lib/biomechanics src/lib/assessment src/lib/investigation src/lib/history src/lib/benchmark/readPose.ts src/lib/benchmark/exportPose.ts src/lib/benchmark/digitize-reference.ts
 ```
+
+## 8D Batch 1 tuning
+
+Kinema 8.5 raises the front-squat knee measurement window from 12% to 15% filtered hip drop. Across seven development and tuning clips, the number of reps above the 10% medial-position review band fell from 10 left and 4 right to 3 left and 3 right. All 25 previously eligible reps kept both knee readings, and all seven clips kept their exact rep counts and event times. The later window cleared a false bilateral review on a slight-dip clip. The squat-entry cutoff stays at 12%.
+
+Visual review confirmed four complete reps in one development arm raise and a front view in one tuning squat requested as side view. The squat uses the adapted front protocol and retains its five-rep reference count. The Audit Pass 2 parser accepted all 25 annotation rows. Both version strings are now `8.5`, and the pose and History formats retain their `v1` schemas.

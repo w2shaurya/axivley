@@ -190,8 +190,8 @@ async function main() {
     assert.equal(log.attempts.length, 1);
     assert.equal(log.attempts[0].status, "completed");
     assert.equal(log.attempts[0].source, "mp4");
-    assert.equal(log.attempts[0].snapshot.configVersion, "8.4");
-    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.4");
+    assert.equal(log.attempts[0].snapshot.configVersion, "8.5");
+    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.5");
     assert.ok(log.attempts[0].rendered.quality && log.attempts[0].inference.requestedSamples > 0);
     assert.ok(["GPU", "CPU"].includes(log.attempts[0].inference.delegate) && log.attempts[0].inference.inferenceMs > 0);
     assert.equal(parity.comparable, 1);

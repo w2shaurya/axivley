@@ -3,7 +3,7 @@ import { lowVisibility } from "@/lib/pose/quality";
 export type CycleThresholds = Readonly<{ entry: number; returnBand: number }>;
 
 const settings = {
-  configVersion: "8.4",
+  configVersion: "8.5",
   minVisibility: lowVisibility,
   minLengthPx: 1e-6,
   maxGapMs: 150,
@@ -21,7 +21,7 @@ const settings = {
   baselineMs: 500,
   baselineQuantile: 0.1,
   squatPct: Object.freeze<CycleThresholds>({ entry: 12, returnBand: 5 }),
-  kneeOffsetMinHipDropPct: 12,
+  kneeOffsetMinHipDropPct: 15,
   armDeg: Object.freeze<CycleThresholds>({ entry: 35, returnBand: 15 }),
   minDurationMs: 500,
   debounceMs: 250,

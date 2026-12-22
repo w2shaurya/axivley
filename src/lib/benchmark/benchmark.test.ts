@@ -248,7 +248,7 @@ test("runs the synthetic benchmark deterministically through the export, view ga
   expect(report.aggregate).toMatchObject({ caseCount: 11, matches: { view: { matching: 11, annotated: 11 },
     measuredSide: { matching: 3, annotated: 3 }, facingDirection: { matching: 3, annotated: 3 } },
   count: { matching: 9, annotated: 9, mae: 0 }, timing: { matched: 21, unmatchedExpected: 0, unmatchedPredicted: 0 },
-  assessmentStatuses: { assessed: 7, capture_guidance_only: 3, limited: 1 }, totalHighlights: 234 });
+  assessmentStatuses: { assessed: 7, capture_guidance_only: 3, limited: 1 }, totalHighlights: 210 });
   expect(report.uniqueClips).toMatchObject({ caseCount: 7, count: { matching: 7, annotated: 7 },
     timing: { matched: 15, overlap: { mean: 1, weakMatches: 0 } } });
   for (const clip of report.clips) {

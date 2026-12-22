@@ -140,7 +140,7 @@ async function main() {
     else process.stdout.write(`${markdown}\n\`\`\`json\n${json}\`\`\`\n`);
     if (!report.parityPassed) {
       process.stderr.write(report.aggregate[0].comparedCases === 0 ? "No eligible cases were compared.\n"
-        : "Rep count or timing differed from the 12% baseline.\n");
+        : `Rep count or timing differed from the ${report.baselinePct}% baseline.\n`);
       process.exitCode = 1;
     }
   } finally {

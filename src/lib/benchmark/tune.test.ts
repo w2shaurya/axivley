@@ -35,16 +35,17 @@ describe("front squat tuning sweep", () => {
   });
   it("retains exact rep count and events across every cutoff and pools primary cases only", () => {
     const report = buildTuningReport(syntheticTuningCases());
-    expect(report.configVersion).toBe("8.4");
-    expect(report.rulesVersion).toBe("8.4");
+    expect(report.configVersion).toBe("8.5");
+    expect(report.rulesVersion).toBe("8.5");
     expect(defaultConfig.squatPct.entry).toBe(12);
-    expect(defaultConfig.kneeOffsetMinHipDropPct).toBe(12);
+    expect(defaultConfig.kneeOffsetMinHipDropPct).toBe(15);
+    expect(report.baselinePct).toBe(15);
     expect(report.parityPassed).toBe(true);
     expect(report.aggregate.map(row => row.cutoffPct)).toEqual([5, 8, 10, 12, 15, 20]);
     expect(report.aggregate.every(row => row.parityCases === 5 && row.comparedCases === 5 && row.primaryClips === 4)).toBe(true);
     for (const clip of report.clips) {
       if (!clip.sweep) continue;
-      const baseline = clip.sweep.find(row => row.cutoffPct === 12);
+      const baseline = clip.sweep.find(row => row.cutoffPct === report.baselinePct);
       for (const row of clip.sweep) {
         expect(row.repTimes).toEqual(baseline?.repTimes);
         expect(row.summary.left.completedReps).toBe(clip.completeRepCount);
@@ -77,7 +78,7 @@ describe("front squat tuning sweep", () => {
       expect(row.reps[0].right?.timestampMs).toBe(5000);
       expect(row.clipRuleChanges).toEqual(cutoff < 12 ? ["left"] : []);
       expect(row.changes.map(change => [change.side, change.ruleCrossing]))
-        .toEqual(cutoff === 12 ? [] : [["left", cutoff < 12 ? "above" : null]]);
+        .toEqual(cutoff === 15 ? [] : [["left", cutoff < 12 ? "above" : null]]);
     }
   });
 });

@@ -7,11 +7,11 @@ import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import { loadSampleSession } from "./session";
 import { hasSampleSelector } from "./source";
 
-it("runs generated landmarks through 8.4 and keeps the chart, investigation, and replay on the same sample grid", () => {
+it("runs generated landmarks through 8.5 and keeps the chart, investigation, and replay on the same sample grid", () => {
   const { result, quality, analysis, assessment, investigation } = loadSampleSession(17);
   expect(parsePoseExport(buildPoseExport(result, quality))).toEqual(result);
-  expect(analysis.configVersion).toBe("8.4");
-  expect(assessment.rulesVersion).toBe("8.4");
+  expect(analysis.configVersion).toBe("8.5");
+  expect(assessment.rulesVersion).toBe("8.5");
   expect(quality.qualityStatus).toBe("usable");
   expect(analysis.completeRepCount).toBe(3);
   expect(analysis.viewCheck.effectiveProtocol).toBe("squat-front");

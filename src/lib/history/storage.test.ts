@@ -45,7 +45,7 @@ describe("saved history", () => {
     expect(times.rows.map(row => Object.values(row.values)[0])).toEqual([200, null]);
     expect(localStorage.getItem(historyStorageKey)).toBe(raw);
   });
-  it("reads 8.1 and 8.2 alongside 8.4 and compares only matching measurement definitions", async () => {
+  it("reads 8.1 and 8.2 alongside 8.5 and compares only matching measurement definitions", async () => {
     const before = savedSession("before", {
       configVersion: "8.1", rulesVersion: "8.1", measuredSide: "none", facingDirection: "unknown",
       summaryMetrics: [
@@ -66,7 +66,7 @@ describe("saved history", () => {
     const assessment = assessMovementAnalysis(analysis, quality);
     const after = buildSavedSessionRecord({ id: "after", savedAtIso: "2026-12-19T12:00:00.000Z",
       note: "", clip: extraction.clip, quality, analysis, assessment });
-    expect(after).toMatchObject({ configVersion: "8.4", rulesVersion: "8.4", schemaVersion: "kinema.history.v1" });
+    expect(after).toMatchObject({ configVersion: "8.5", rulesVersion: "8.5", schemaVersion: "kinema.history.v1" });
     expect(await saveSessionRecord(after)).toEqual({ status: "ok" });
     const { sessions } = loadSavedSessions();
     expect(sessions).toEqual([before, after]);
@@ -77,7 +77,7 @@ describe("saved history", () => {
     expect(metric("hipDisplacement")?.delta).toBeCloseTo(2, 9);
     expect(metric("hipNeutralAlignment")).toMatchObject({ baseline: null, delta: null });
     expect(metric("hipLateralExcursion")).toMatchObject({ baseline: null, comparison: { units: "pp", value: 0 }, delta: null });
-    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.4.*rules version differs.*definitions differ/i);
+    expect(comparison.caveats.join(" ")).toMatch(/configuration version differs.*8\.1, 8\.5.*rules version differs.*definitions differ/i);
     expect(comparison.observationChanges.some(({ id }) => id === "front_squat_lateral_hip_shift")).toBe(false);
 
     const { groups } = buildLongitudinalSeries(sessions, "squat-front");

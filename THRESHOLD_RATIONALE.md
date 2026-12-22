@@ -1,6 +1,10 @@
-# Threshold rationale for Kinema 8.4
+# Threshold rationale for Kinema 8.5
 
-Kinema uses one video to count repetitions and describe projected movement. This inventory applies to biomechanics configuration and assessment rules `8.4`. Comparisons below use unrounded values. Review bands describe a recording and are provisional project heuristics. The NHS links in [DECISIONS.md](DECISIONS.md#day-5-movement-context) support symptom-referral wording only.
+Kinema uses one video to count repetitions and describe projected movement. This inventory applies to biomechanics configuration and assessment rules `8.5`. Comparisons below use unrounded values. Review bands describe a recording and are provisional project heuristics. The NHS links in [DECISIONS.md](DECISIONS.md#day-5-movement-context) support symptom-referral wording only.
+
+## Changes in 8.5
+
+The 8D Batch 1 sweep raised the minimum filtered hip drop for front-squat knee measurements from 12% to 15% of the standing hip-to-ankle span. Across seven development and tuning clips, crossings of the strict 10% medial-position band fell from 10 left and 4 right to 3 left and 3 right. All 25 previously eligible reps kept readings for both knees. The sweep preserved counts and exact rep timing in all seven clips and cleared a false bilateral review on a clip with a slight dip. Squat entry still uses 12% hip drop.
 
 ## Changes in 8.4
 
@@ -72,7 +76,7 @@ Rules generally require at least one complete rep and the relevant reliable meas
 
 | Rule and exact boundary | Purpose and evidence | Alternative and tuning evidence to collect |
 | --- | --- | --- |
-| Front-squat knee offset `>10%` of neutral pelvic width during filtered drop `≥12%` | Review each knee's largest reliable complete-rep medial position relative to its ankle. Highlight qualifying samples in complete reps. Day 8 used the existing entry threshold to keep standing transitions out of knee review. Two development clips supplied phase-window evidence. The 10% position band remains provisional and stance or projection can shift it. | Compare the phase window with an event-relative window and report manual position and trace reliability. Evaluate the review band separately from the phase gate. |
+| Front-squat knee offset `>10%` of neutral pelvic width during filtered drop `≥15%` | Review each knee's largest reliable complete-rep medial position relative to its ankle. Highlight qualifying samples in complete reps. The 8D Batch 1 sweep supported starting the measurement later in the descent. The 10% position band remains provisional and stance or projection can shift it. | Compare the phase window with an event-relative window and report manual position and trace reliability. Evaluate the review band separately from the phase gate. |
 | Front-squat hip offset magnitude `>10%` of neutral pelvic width | Use the largest reliable complete-rep hip-midpoint position relative to the ankle midpoint. The sign identifies the anatomical side. The revised 8.2 wording reflects position at a frame. Starting alignment can contribute to a large offset. | Compare position and change from neutral using repeat recordings and manual frontal digitization. |
 | Side-squat knee flexion `<60°`, `[60°, 100°)`, `≥100°` | Neutral descriptions summarize median peak projected flexion, where a straight leg is 0°. These provisional bands do not establish exercise targets. Perspective and selected side can move a reading across adjacent bands. | Report continuous projected flexion and assess band repeatability against manual side angles near both boundaries. |
 | Side-squat forward trunk angle `>45°` | Review the median of each reliable complete rep's most forward angle. Image vertical is 0° and forward is positive when facing is known. This project band describes visible inclination. Camera tilt and individual stance change the reading. | Compare continuous forward angle and a within-clip change measure. Use manual side frames to check bias and view sensitivity. |

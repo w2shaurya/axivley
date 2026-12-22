@@ -40,7 +40,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.4");
+  expect(result.configVersion).toBe("8.5");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);
@@ -50,7 +50,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
     expect(result.summaryMetrics.find(metric => metric.id === knee.id)?.value).toBeCloseTo(depthOffset);
   }
   expect(result.highlights.length > 0).toBe(depthOffset > 0);
-  expect(result.highlights.every(h => hipDrop.smoothed[h.frameIndex]! >= 12)).toBe(true);
+  expect(result.highlights.every(h => hipDrop.smoothed[h.frameIndex]! >= 15)).toBe(true);
 });
 
 test("an unresolved knee gap withholds both affected peaks only within the eligible squat phase", () => {
