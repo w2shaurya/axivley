@@ -25,7 +25,7 @@ function RepTiming({ rep, turningPoint, onJump }: { rep: Rep; turningPoint: stri
           className={`${buttonClass} min-w-0 flex-col gap-0 whitespace-nowrap px-1.5 py-1 text-xs @min-[34rem]:min-w-max`}
           onClick={() => onJump(timestampMs)}
         >
-          <span className="text-muted">{label}</span>
+          <span className="text-muted">{label}</span>{" "}
           <span className="font-mono tabular-nums">{formatTime(timestampMs)}</span>
         </button>
       ))}

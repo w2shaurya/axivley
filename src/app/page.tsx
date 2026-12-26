@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MovementPreview } from "@/components/home/movement-preview";
+import { SampleMovementPreview } from "@/components/home/movement-preview";
 import { ProtocolMatrix } from "@/components/home/protocol-matrix";
 import { brand } from "@/lib/brand";
 import { sampleHref } from "@/lib/sample/source";
@@ -19,7 +19,7 @@ export default function Home() {
             {brand.tagline}
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-            Analyze squats and overhead arm raises from a short video. Review individual repetitions, explore movement patterns, and see exactly where they occur.
+            Analyze squats and overhead arm raises from a short video. Review your reps and see how your movement changes.
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link href="/assess" className="primary-action inline-flex min-h-12 items-center justify-center rounded-control px-5 font-semibold">
@@ -31,7 +31,7 @@ export default function Home() {
           </div>
           <p className="mt-4 text-sm text-muted">Your video stays on your device.</p>
         </div>
-        <MovementPreview />
+        <SampleMovementPreview />
       </section>
 
       <ProtocolMatrix />

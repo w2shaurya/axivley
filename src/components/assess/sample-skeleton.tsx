@@ -1,15 +1,19 @@
 import { isInFrame } from "@/lib/pose/image-support";
+import { joints } from "@/lib/biomechanics/geometry";
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseFrame } from "@/lib/pose/types";
 import { poseConnections } from "./pose-overlay";
 
-export function SampleSkeleton({ frame, width, height, variant = "replay" }: {
+export function SampleSkeleton({ frame, width, height, variant = "replay", kneeSide }: {
   frame: PoseFrame | undefined; width: number; height: number; variant?: "preview" | "replay";
+  kneeSide?: keyof typeof joints;
 }) {
   const preview = variant === "preview";
   const points = frame?.detected ? frame.landmarks.map(point => isInFrame(point) && point.visibility >= lowVisibility
     ? { x: point.x * width, y: point.y * height } : null) : [];
   const leftShoulder = points[11], rightShoulder = points[12], leftEar = points[7], rightEar = points[8];
+  const knee = kneeSide && points[joints[kneeSide].knee];
+  const ankle = kneeSide && points[joints[kneeSide].ankle];
   const head = leftShoulder && rightShoulder && leftEar && rightEar
     ? { x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftEar.y + rightEar.y) / 2, shoulders: (leftShoulder.y + rightShoulder.y) / 2 }
     : null;
@@ -30,6 +34,11 @@ export function SampleSkeleton({ frame, width, height, variant = "replay" }: {
       <g fill="currentColor">
         {points.map((point, index) => index >= 11 && point ? <circle key={index} cx={point.x} cy={point.y} r={preview ? 10 : 7} /> : null)}
       </g>
+      {knee && ankle && <g className="text-ink" stroke="currentColor" fill="none">
+        <line x1={ankle.x} x2={ankle.x} y1={knee.y} y2={ankle.y} strokeWidth="4" strokeDasharray="10 9" opacity=".7" />
+        <circle cx={ankle.x} cy={ankle.y} r="13" strokeWidth="4" />
+        <circle cx={knee.x} cy={knee.y} r="19" strokeWidth="6" className="fill-panel" />
+      </g>}
     </svg>
   );
 }

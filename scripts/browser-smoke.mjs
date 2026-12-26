@@ -223,6 +223,7 @@ async function symptomFlow(devtools, page, width, check) {
   const prompt = `${intake} h3`;
   const ask = async text => waitFor(text, () => page.evaluate((selector, title) =>
     document.activeElement?.matches(selector) && document.activeElement.textContent === title, prompt, text));
+  if (width < 768) await page.click("nav button", "Menu");
   await page.click('nav a[href="/symptoms"]', "Explore symptoms");
   await page.see("symptom intake", "#symptom-intake-heading", "Symptom intake");
   await page.press(button, "Start intake");
@@ -273,6 +274,7 @@ async function symptomFlow(devtools, page, width, check) {
 }
 
 async function historyFlow(page, width, check) {
+  if (width < 768) await page.click("nav button", "Menu");
   await page.click('nav a[href="/history"]', "History");
   await page.see("empty History", "main", "No saved sessions.");
   await page.send("Page.reload");

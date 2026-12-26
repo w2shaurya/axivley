@@ -193,6 +193,17 @@ it.each(["squat", "arm-raise"] as const)("respects uncertain view gating for %s"
   }
 });
 
+it("includes each visible timing label and timestamp together in its accessible name", () => {
+  renderReview(fixture("squat", "front"));
+  const buttons = screen.getAllByRole("button", { name: /^Jump to rep / });
+  expect(buttons).toHaveLength(9);
+  for (const button of buttons) {
+    const visible = button.textContent!.replace(/\s+/gu, " ");
+    expect(visible).toMatch(/^(Start|Bottom|End) \d+\.\d{3} s$/u);
+    expect(button.getAttribute("aria-label")?.replace(/\s+/gu, " ")).toContain(visible);
+  }
+});
+
 it("jumps to exact repetition timestamps and tracks the active row", () => {
   const clip = fixture("arm-raise", "side");
   const analysis = run(clip);

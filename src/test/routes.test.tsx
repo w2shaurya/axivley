@@ -53,6 +53,30 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
   expect(within(screen.getByRole("contentinfo")).getByText(scope)).toBeTruthy();
 });
 
+test("The mobile menu toggles, returns focus on Escape and closes on navigation", () => {
+  const { rerender } = render(<AppShell>{null}</AppShell>);
+  const menu = screen.getByRole("button", { name: "Menu", expanded: false });
+  const links = screen.getByRole("list");
+  expect(menu.getAttribute("aria-controls")).toBe(links.id);
+  expect(links.classList.contains("hidden")).toBe(true);
+  fireEvent.click(menu);
+  expect(screen.getByRole("button", { name: "Close menu", expanded: true })).toBe(menu);
+  expect(links.classList.contains("hidden")).toBe(false);
+  const history = screen.getByRole("link", { name: "History" });
+  history.focus();
+  fireEvent.keyDown(history, { key: "Escape" });
+  expect(document.activeElement).toBe(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(menu);
+  fireEvent.click(menu);
+  expect(links.classList.contains("hidden")).toBe(true);
+  fireEvent.click(menu);
+  usePathname.mockReturnValue("/history");
+  rerender(<AppShell>{null}</AppShell>);
+  expect(screen.getByRole("button", { name: "Menu", expanded: false })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "History", current: "page" })).toBeTruthy();
+});
+
 test("Home links directly to the workspaces and every recording protocol", () => {
   render(<AppShell><Home /></AppShell>);
   const main = within(screen.getByRole("main"));
@@ -62,6 +86,14 @@ test("Home links directly to the workspaces and every recording protocol", () =>
   expect(preview.getByText("3 complete reps")).toBeTruthy();
   expect(preview.getByText(/Rep 1 · 2\.000 s/)).toBeTruthy();
   expect(preview.getByText("Knee position inside the ankle")).toBeTruthy();
+  expect(preview.getByText("Right knee and ankle")).toBeTruthy();
+  const diagram = preview.getByText("Right knee and ankle").closest("section")!;
+  const reference = diagram.querySelector("line[stroke-dasharray]")!;
+  expect(["x1", "y1", "x2", "y2"].map(attr => Number(reference.getAttribute(attr)))).toEqual([480, 760, 480, 900]);
+  const knee = diagram.querySelector('circle[cy="760"][r="19"]')!;
+  expect(Number(knee.getAttribute("cx"))).toBeCloseTo(498);
+  expect(diagram.querySelector('circle[cx="480"][cy="900"][r="13"]')).toBeTruthy();
+  expect(main.getByText("Analyze squats and overhead arm raises from a short video. Review your reps and see how your movement changes.")).toBeTruthy();
   expect(preview.getByRole("link").getAttribute("href")).toBe("/assess?sample=front-squat");
   const links = [
     ["Analyze a movement", "/assess"],
