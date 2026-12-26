@@ -1,5 +1,5 @@
 import { savedFrontSquat } from "@/lib/history/front-squat";
-import { directional, frontGuide, frontLabels, frontRows, positionIds } from "../assess/front-squat-presentation";
+import { directional, frontGuide, frontLabels, frontRows } from "../assess/front-squat-presentation";
 import { visibleSavedSession, type SavedSessionRecord } from "@/lib/history/record";
 import { DeleteControl, formatSavedTime, formatValue, numericClass } from "./history-ui";
 
@@ -20,34 +20,35 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
   const { label, color } = statuses[session.assessmentStatus];
   const savedAt = formatSavedTime(session.savedAtIso);
   const front = savedFrontSquat(session);
-  const metrics = front ? session.summaryMetrics.filter(metric => positionIds.includes(metric.id))
-    : session.summaryMetrics.filter(({ value }) => value !== null).slice(0, 3);
+  const metrics = session.summaryMetrics;
   return (
     <li className="grid min-w-0 gap-3 border-b border-line pb-4 last:border-0 last:pb-0">
       <div className="grid min-w-0 justify-items-start gap-1">
-        <h3 className="wrap-anywhere font-medium">{session.clipMeta.fileName}</h3>
         <time dateTime={session.savedAtIso} className={`${numericClass} text-xs text-muted`}>{savedAt}</time>
-        <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
-          <span className="rounded-control border border-line bg-canvas px-2 py-1">{session.protocol.label}</span>
-          <span className={`rounded-control border border-line bg-canvas px-2 py-1 ${color}`}>{label}</span>
+        <h3 className="font-semibold">{session.protocol.label}</h3>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <span className={color}>{label}</span>
         </div>
       </div>
       <p className="text-sm text-muted">{session.completeRepCount === null ? "Complete rep count unavailable" :
         <><span className={`${numericClass} text-ink`}>{session.completeRepCount}</span> complete {session.completeRepCount === 1 ? "rep" : "reps"}</>}</p>
-      {metrics.length > 0 && (
-        <dl className="grid gap-1 text-sm">
-          {metrics.map(({ id, label, value, units }) => <div key={id} className="flex justify-between gap-2">
-            <dt className="min-w-0 wrap-anywhere text-muted">{front ? frontLabels[id] : label}</dt>
-            <dd className={`${numericClass} min-w-0 wrap-anywhere text-right`}>{front ? directional(value, "%") : formatValue(value, units)}</dd>
-          </div>)}
-        </dl>
-      )}
+      <p className="wrap-anywhere text-sm text-muted">{session.clipMeta.fileName}</p>
       {session.note && <p className="whitespace-pre-wrap wrap-anywhere border-l-2 border-line pl-3 text-sm">{session.note}</p>}
       <details className="min-w-0 text-sm">
         <summary className="min-h-11 cursor-pointer rounded-control py-2 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
-          Observations and limitations
+          Measurements, observations and limitations
         </summary>
         <div className="grid gap-3 pt-1 text-muted">
+          {metrics.length > 0 && (
+            <dl className="grid gap-1 text-sm">
+              {metrics.map(({ id, label, value, units }) => <div key={id} className="flex justify-between gap-2">
+                <dt className="min-w-0 wrap-anywhere">{front ? frontLabels[id] ?? label : label}</dt>
+                <dd className={`${numericClass} min-w-0 wrap-anywhere text-right text-ink`}>
+                  {front && (units === "%" || units === "pp") ? directional(value, units) : formatValue(value, units)}
+                </dd>
+              </div>)}
+            </dl>
+          )}
           <p>Whole-pose tracking · {session.qualityStatus}</p>
           <p>Movement analysis · {session.analysisStatus.replaceAll("_", " ")}</p>
           {front && <>

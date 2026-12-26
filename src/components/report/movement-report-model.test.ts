@@ -80,7 +80,7 @@ it("prints global diagnostic messages separately from movement limitations", () 
     { label: "Whole-pose diagnostic", value: review.quality.messages[0] },
     { label: "Movement tracking", value: "Usable tracking" },
     { label: "Measured side", value: "right" },
-    { label: "Assessment", value: "assessed" },
+    { label: "Assessment", value: "Analysis complete" },
   ]));
   expect(report.limitations).not.toContain(review.quality.messages[0]);
 });

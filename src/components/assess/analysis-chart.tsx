@@ -4,7 +4,7 @@ import type { FrontSquatReview } from "@/lib/assessment/types";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea,
+  CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis, ZIndexLayer, usePlotArea,
 } from "recharts";
 import type { Rep } from "@/lib/biomechanics/types";
 import { chartEvents, formatMeasurement, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
@@ -12,6 +12,7 @@ import { initialPlaybackTime, type ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
 const traceColors = ["var(--kinema-overlay)", "var(--kinema-accent)", "var(--kinema-caution)", "var(--kinema-trace-slate)"];
+const patterns = [undefined, "9 4", "2 4", "10 3 2 3"];
 const axisText = { fill: "var(--kinema-muted)", fontSize: 11, fontFamily: "var(--kinema-font-mono)" };
 const height = 244;
 
@@ -77,18 +78,14 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
           ))}
           {selected.series.map((trace, index) => (
             <Line key={trace.id} dataKey={`${trace.id}-smoothed`} name={trace.label} type="linear"
-              stroke={traceColors[index]} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
+              stroke={traceColors[index]} strokeDasharray={patterns[index]} strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
           ))}
           {showRaw ? selected.series.map((trace, index) => (
             <Line key={`${trace.id}-raw`} dataKey={`${trace.id}-raw`} name={`${trace.label} (raw)`} type="linear"
-              stroke={traceColors[index]} strokeOpacity={0.85} strokeDasharray="3 3" dot={false}
+              stroke={traceColors[index]} strokeOpacity={0.55} strokeDasharray={patterns[index]} dot={false}
               connectNulls={false} isAnimationActive={false} />
           )) : null}
           <PlaybackCursor clock={clock} />
-          <Tooltip cursor={false} separator=" · " isAnimationActive={false}
-            labelFormatter={(label) => typeof label === "number" ? formatTime(label) : ""}
-            formatter={(value) => formatMeasurement(typeof value === "number" ? value : null, selected.unit)}
-            contentStyle={{ background: "var(--kinema-panel)", borderColor: "var(--kinema-muted)", fontSize: 12 }} />
           <PlotJump rows={selected.rows} durationMs={durationMs} onJump={onJump} />
         </LineChart>
       ) : null}
@@ -96,23 +93,45 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
   );
 }
 
-function SampleJump({ group, showRaw, onJump }: { group: ChartGroup; showRaw: boolean; onJump: ChartProps["onJump"] }) {
-  const [index, setIndex] = useState(0);
-  const row = group.rows[index];
+function SampleJump({ group, showRaw, onJump, clock }: Pick<ChartProps, "clock" | "onJump"> & {
+  group: ChartGroup;
+  showRaw: boolean;
+}) {
+  const timestamp = useSyncExternalStore(clock.subscribe, clock.read, initialPlaybackTime);
+  const [selection, setSelection] = useState<{ timestamp: number; index: number }>();
+  const row = selection?.timestamp === timestamp ? group.rows[selection.index] : nearestChartRow(group.rows, timestamp);
+  const index = group.rows.indexOf(row);
+  const exact = (value: number | null) => value === null ? "Unavailable" : `${value}${group.unit === "pp" ? " pp" : group.unit}`;
   const readout = group.series.map(({ id, label }) => {
     const smoothed = `${label} ${formatMeasurement(row[`${id}-smoothed`], group.unit)}`;
     return showRaw ? `${smoothed}, raw ${formatMeasurement(row[`${id}-raw`], group.unit)}` : smoothed;
   }).join(", ");
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="grid min-w-32 flex-1 gap-1 text-xs text-muted">
-        Chart sample <span className="font-mono text-ink tabular-nums">{formatTime(row.timestampMs)}</span>
-        <input type="range" min={0} max={Math.max(1, group.rows.length - 1)} value={index} disabled={group.rows.length < 2}
-          aria-label="Chart sample" aria-valuetext={`${formatTime(row.timestampMs)}, ${readout}`}
-          onChange={(event) => setIndex(event.currentTarget.valueAsNumber)}
-          className="w-full accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
-      </label>
-      <button type="button" className={buttonClass} onClick={() => onJump(row.timestampMs)}>Jump to sample</button>
+    <div className="grid min-w-0 gap-3">
+      <div role="group" aria-label="Chart sample values" className="grid gap-1 rounded-control bg-canvas p-3 text-xs">
+        <p className="font-mono tabular-nums">{formatTime(row.timestampMs)} ({row.timestampMs} ms)</p>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          {group.series.map(({ id, label }) => (
+            <div key={id} className="min-w-0">
+              <dt className="text-muted">{label}</dt>
+              <dd className="wrap-anywhere font-mono tabular-nums">
+                {exact(row[`${id}-smoothed`])}
+                {showRaw && ` · Raw ${exact(row[`${id}-raw`])}`}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="grid min-w-32 flex-1 gap-1 text-xs text-muted">
+          Chart sample <span className="font-mono text-ink tabular-nums">{formatTime(row.timestampMs)}</span>
+          <input type="range" min={0} max={Math.max(1, group.rows.length - 1)} value={index} disabled={group.rows.length < 2}
+            aria-label="Chart sample" aria-valuetext={`${formatTime(row.timestampMs)}, ${readout}`}
+            onChange={(event) => setSelection({ timestamp, index: event.currentTarget.valueAsNumber })}
+            className="w-full accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
+        </label>
+        <button type="button" className={buttonClass} onClick={() => onJump(row.timestampMs)}>Jump to sample</button>
+      </div>
     </div>
   );
 }
@@ -145,7 +164,10 @@ export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartPr
       <ul aria-label="Chart legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         {group.series.map((trace, index) => (
           <li key={trace.id} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-0.5 w-4" style={{ backgroundColor: traceColors[index] }} />{trace.label}
+            <svg aria-hidden="true" width="28" height="8">
+              <line x1="0" x2="28" y1="4" y2="4" strokeWidth="2" stroke={traceColors[index]} strokeDasharray={patterns[index]} />
+            </svg>
+            {trace.label}
           </li>
         ))}
         {plot.reps.length > 0 ? <li className="flex items-center gap-1.5">
@@ -156,7 +178,7 @@ export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartPr
         ? "Hip drop uses standing hip-to-ankle span. Knee and hip offsets use neutral pelvic width."
         : "Change from standing in percentage points. Positive means farther inward for the knee and farther left for the hips."}</p>}
       <ChartPlot {...plot} selected={group} highlights={visibleHighlights} showRaw={showRaw} onJump={onJump} />
-      <SampleJump key={group.unit} group={group} showRaw={showRaw} onJump={onJump} />
+      <SampleJump clock={plot.clock} key={group.unit} group={group} showRaw={showRaw} onJump={onJump} />
       {plot.front && chartEvents(plot.front, group.unit).map(event =>
         <button key={event.label} className={buttonClass} onClick={() => onJump(event.timestampMs)}>
           {event.label} · Rep {event.repIndex} at {formatTime(event.timestampMs)}

@@ -3,7 +3,7 @@ import { HistoryWorkspace } from "@/components/history/history-workspace";
 
 export const metadata: Metadata = {
   title: "History",
-  description: "Review, export, or delete summaries saved in this browser and compare sessions from the same recording protocol.",
+  description: "Review, export, or delete summaries saved in this browser and compare sessions with the same movement and camera angle.",
 };
 
 export default function HistoryPage() {

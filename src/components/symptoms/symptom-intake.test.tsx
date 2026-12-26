@@ -20,7 +20,7 @@ it("preserves a draft across map views, flags a screened answer, prints by conse
   const storage = vi.spyOn(Storage.prototype, "setItem");
   const print = vi.spyOn(window, "print").mockImplementation(() => {});
   render(<SymptomsPage />);
-  click("Start intake");
+  click("Get started");
   choice("Location", "Front of knee");
   choice("Side", "Right");
   choice("Intensity", "6");
@@ -54,7 +54,7 @@ it("preserves a draft across map views, flags a screened answer, prints by conse
   expect(document.querySelector(".print-document")).toBeNull();
   expect(screen.queryByText(note)).toBeNull();
   expect(screen.queryByRole("button", { name: "Print symptom summary" })).toBeNull();
-  click("Start intake");
+  click("Get started");
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Location" }).value).toBe("");
   expect(window.location.href).toBe(url);
   expect(storage).not.toHaveBeenCalled();
@@ -62,12 +62,19 @@ it("preserves a draft across map views, flags a screened answer, prints by conse
 
 it("holds the intake location across map filters and starts fresh when another region is selected", () => {
   render(<SymptomsPage />);
-  click("Start intake");
+  click("Get started");
   choice("Location", "Front of knee");
   choice("Side", "Right");
   click("Arm Raise checks");
   expect(screen.getByText(/Map selection · Front of knee/)).toBeTruthy();
-  fireEvent.click(within(screen.getByRole("group", { name: "Regions by name" })).getByRole("button", { name: "Front and outer shoulder" }));
+  fireEvent.click(within(screen.getByRole("group", { name: "Find a body area" })).getByRole("button", { name: "Front and outer shoulder" }));
+  expect(screen.getByRole("heading", { name: "Describe your symptoms" })).toBeTruthy();
+  click("Keep my answers");
+  expect(screen.getByText(/Map selection · Front of knee/)).toBeTruthy();
+  click("Previous");
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Side" }).value).toBe("Right");
+  fireEvent.click(within(screen.getByRole("group", { name: "Find a body area" })).getByRole("button", { name: "Front and outer shoulder" }));
+  click("Switch area");
   expect(screen.getByText(/Map selection · Front and outer shoulder/)).toBeTruthy();
   choice("Location", "Front and outer shoulder");
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Side" }).value).toBe("");

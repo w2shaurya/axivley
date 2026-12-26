@@ -51,7 +51,7 @@ export function DeleteControl({ label, accessibleLabel, open, busy, disabled, on
   return (
     <div className="grid min-w-0 justify-items-start gap-2">
       <button ref={trigger} type="button" aria-label={accessibleLabel} aria-expanded={open} disabled={disabled || busy}
-        className={buttonClass} onClick={() => onOpen(!open)}>{label}</button>
+        className="min-h-11 rounded-control px-2 text-sm text-muted hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50" onClick={() => onOpen(!open)}>{label}</button>
       {open && (
         <div role="group" aria-label={`Confirm ${label.toLowerCase()}`} className="grid gap-2 rounded-control border border-stop bg-canvas p-3">
           <p className="text-sm">{children}</p>

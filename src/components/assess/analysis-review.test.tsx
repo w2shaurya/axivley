@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { frontReviewFixture, fixture, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { frontReviewFixture, fixture, motion, obscure, run, shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
@@ -36,11 +36,15 @@ function renderReview(clip: PoseExtractionResult) {
   const assessment = assessMovementAnalysis(analysis, evaluatePoseQuality(clip));
   const view = render(<AnalysisReview analysis={analysis} assessment={assessment}
     durationMs={10100} clock={clock} onJump={onJump} />);
+  const technical = screen.getByText("Technical measurements and charts");
+  expect(technical.closest("details")?.open).toBe(false);
+  fireEvent.click(technical);
+  for (const explanation of screen.queryAllByText("What does this mean?")) fireEvent.click(explanation);
   return { ...view, clock, onJump };
 }
 
 function assessmentPanel() {
-  return within(screen.getByRole("region", { name: "Observations & Cues" }));
+  return within(screen.getByRole("region", { name: "Movement observations" }));
 }
 
 it.each(["front squat", "count-only squat", "front arm raise"] as const)("shows the single-limb count source for a %s", scenario => {
@@ -59,26 +63,44 @@ it.each(["front squat", "count-only squat", "front arm raise"] as const)("shows 
   expect(analysis).toMatchObject({ trackingSource: "right", countEligible: true, completeRepCount: 3 });
   const notice = /Rep count uses one (leg|arm)/u;
   expect(analysis.limitations).toEqual(expect.arrayContaining([expect.stringMatching(notice)]));
-  render(<AnalysisSummary analysis={analysis} />);
+  render(<AnalysisSummary analysis={analysis} assessment={assessMovementAnalysis(analysis, evaluatePoseQuality(input))} />);
   expect(screen.getByText("3 complete reps")).toBeTruthy();
+  if (scenario === "count-only squat") {
+    expect(analysis.movementQuality.reliabilityStatus).toBe("unusable");
+    expect(screen.getByText("Rep count only")).toBeTruthy();
+  }
   expect(within(screen.getByRole("list", { name: "Measurement limitations" })).getByText(notice)).toBeTruthy();
+});
+
+it("shows withheld shallow squat readings before the technical disclosure opens", () => {
+  const clip = shallowFrontSquat();
+  const analysis = run(clip);
+  const assessment = assessMovementAnalysis(analysis, evaluatePoseQuality(clip));
+  render(<AnalysisReview assessment={assessment} analysis={analysis} onJump={vi.fn()}
+    clock={createReplayClock()} durationMs={clip.clip.durationS * 1000} />);
+  const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  expect(summary.getByText("Limited analysis")).toBeTruthy();
+  expect(summary.getByRole("list", { name: "Measurement limitations" }).textContent).toMatch(/unavailable/i);
+  expect(screen.getByText("Technical measurements and charts").closest("details")?.open).toBe(false);
+  expect(screen.queryByRole("list", { name: "Movement observations" })).toBeNull();
 });
 
 it("renders front squat measurements and valid zero without presenting side measurements", async () => {
   const { onJump } = renderReview(fixture("squat", "front"));
   const summary = screen.getByRole("region", { name: "Movement analysis" });
-  expect(within(summary).getByRole("status").textContent).toBe("Assessed");
+  expect(within(summary).getByRole("status").textContent).toBe("Analysis complete");
   expect(within(summary).getByText("Squat — Front")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
-  expect(within(summary).getByText("Left knee median positional peak").nextElementSibling?.textContent).toBe("0.0%");
-  expect(within(summary).getByText("Right knee median change at positional peaks").nextElementSibling?.textContent).toBe("+15.0\u00a0pp");
-  expect(within(summary).getByText("Hip standing alignment").nextElementSibling?.textContent).toBe("0.0%");
-  expect(within(summary).getByText("Median of largest hip excursions from standing").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
+  const technical = within(screen.getByRole("region", { name: "Technical measurements" }));
+  expect(technical.getByText("Left knee median positional peak").nextElementSibling?.textContent).toBe("0.0%");
+  expect(technical.getByText("Right knee median change at positional peaks").nextElementSibling?.textContent).toBe("+15.0\u00a0pp");
+  expect(technical.getByText("Hip standing alignment").nextElementSibling?.textContent).toBe("0.0%");
+  expect(technical.getByText("Median of largest hip excursions from standing").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
   const rep = screen.getByRole("rowheader", { name: "Rep 1, complete" }).closest("tr")!;
   expect(within(rep).getByText("Right knee change from standing at positional peak").nextElementSibling?.textContent).toContain("+15.0\u00a0pp · Rep 1 at 2.000");
   expect(within(rep).getByText("Largest hip excursion from standing").nextElementSibling?.textContent).toContain("0.0\u00a0pp");
   const panel = assessmentPanel();
-  expect(panel.getByRole("status").textContent).toBe("Assessed");
+
   expect(panel.getAllByText("+15.0%")[0]).toBeTruthy();
   expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
   fireEvent.click(panel.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
@@ -94,11 +116,11 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
   const arm = fixture("arm-raise", "front");
   obscure(arm, [15]);
   const first = renderReview(arm);
-  expect(screen.getByText("Partial", { selector: "[role=status]" })).toBeTruthy();
+  expect(screen.getByText("Limited analysis", { selector: "[role=status]" })).toBeTruthy();
   expect(screen.getByText(/Wrist visibility was low/)).toBeTruthy();
   expect(screen.getAllByText("Left arm elevation from vertical").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Left upper-arm angle from torso").length).toBeGreaterThan(0);
-  expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
+  expect(screen.getByText("Limited analysis")).toBeTruthy();
   expect(assessmentPanel().getByText(scopeDisclaimer)).toBeTruthy();
   expect(assessmentPanel().getByText("156.0°")).toBeTruthy();
   expect(assessmentPanel().getByText(/Wrist visibility was reduced/)).toBeTruthy();
@@ -129,7 +151,7 @@ it.each([1, 5])("renders the review badge for %d of 5 eligible reps", affected =
 it("jumps to the peak forward trunk sample when it follows the squat bottom", () => {
   const clip = fixture("squat", "side", { lean: index => 55 * motion(index - 3) });
   const { onJump } = renderReview(clip);
-  expect(within(screen.getByRole("region", { name: "Movement analysis" }))
+  expect(within(screen.getByRole("region", { name: "Technical measurements" }))
     .getByText("Median of each rep’s largest trunk angle")).toBeTruthy();
   expect(assessmentPanel().getByText("Median of the most forward trunk angles")).toBeTruthy();
   expect(assessmentPanel().getByText("Peak forward trunk angle")).toBeTruthy();
@@ -153,7 +175,7 @@ it("distinguishes static recordings from partial-only clips", () => {
   expect(screen.getByText("0 complete reps")).toBeTruthy();
   expect(screen.getByText("No repetitions detected in this clip.")).toBeTruthy();
   expect(screen.getAllByText("Unavailable")).toHaveLength(7);
-  expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
+  expect(screen.getByText("Limited analysis")).toBeTruthy();
   expect(assessmentPanel().queryByRole("list", { name: "Movement observations" })).toBeNull();
   first.unmount();
 
@@ -172,9 +194,9 @@ it.each(["squat", "arm-raise"] as const)("respects uncertain view gating for %s"
   }
   renderReview(clip);
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
-  expect(summary.getByRole("status").textContent).toBe("Unable to assess");
+  expect(summary.getByRole("status").textContent).toBe(movement === "squat" ? "Rep count only" : "Unable to assess");
   const panel = assessmentPanel();
-  expect(panel.getByRole("status").textContent).toBe("Capture guidance only");
+
   expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
   expect(panel.getByText(/avoid a diagonal angle/)).toBeTruthy();
   expect(panel.queryByRole("list", { name: "Movement observations" })).toBeNull();
@@ -228,7 +250,7 @@ it("waits for a positive chart width and jumps to the same exact sample from plo
   const { container } = render(<AnalysisChart groups={groups} reps={analysis.reps} turningPoint="Bottom"
     highlights={groupReviewHighlights(analysis.highlights)} durationMs={10000} clock={createReplayClock()} onJump={onJump} />);
   setWidth(0);
-  expect(container.querySelector("svg")).toBeNull();
+  expect(container.querySelector("svg.recharts-surface")).toBeNull();
   setWidth(550);
   const plot = container.querySelector("rect.cursor-crosshair")!;
   expect(plot).toBeTruthy();
@@ -237,6 +259,12 @@ it("waits for a positive chart width and jumps to the same exact sample from plo
   fireEvent.change(screen.getByRole("slider", { name: "Chart sample" }), { target: { value: "60" } });
   fireEvent.click(screen.getByRole("button", { name: "Jump to sample" }));
   expect(onJump.mock.calls).toEqual([[2000], [2000]]);
+  const values = within(screen.getByRole("group", { name: "Chart sample values" }));
+  expect(values.getByText(/2000 ms/)).toBeTruthy();
+  expect(values.getByText(groups[0].series[0].label)).toBeTruthy();
+  const trace = groups[0].series[0];
+  expect(values.getAllByText(`${groups[0].rows[60][trace.id + "-smoothed"]}${groups[0].unit}`).length).toBeGreaterThan(0);
+  expect(container.querySelector(".recharts-tooltip-wrapper")).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "Show raw trace" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
   fireEvent.click(screen.getByRole("button", { name: "Depth and offsets (%)" }));
@@ -249,7 +277,9 @@ it("switches from positional percentages to neutral changes on a separate axis",
   const { container } = render(<AnalysisChart groups={buildChartGroups(analysis.series)} reps={analysis.reps} turningPoint="Bottom"
     highlights={groupReviewHighlights(analysis.highlights)} durationMs={10000} clock={createReplayClock()} onJump={vi.fn()} />);
   setWidth(550);
-  expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
+  const curves = container.querySelectorAll(".recharts-line-curve");
+  expect(curves).toHaveLength(4);
+  expect(new Set(Array.from(curves, curve => curve.getAttribute("stroke-dasharray"))).size).toBe(4);
   expect(screen.getByText(/Review highlights/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Changes from standing (pp)" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(3);
@@ -266,7 +296,7 @@ it("shows usable movement tracking and no squat guidance for a hidden wrist", ()
   obscure(input, [16]);
   renderReview(input);
   expect(screen.getByText("Squat tracking · right side · Usable")).toBeTruthy();
-  expect(assessmentPanel().getByRole("status").textContent).toBe("Assessed");
+  expect(screen.getByText("Analysis complete")).toBeTruthy();
   expect(assessmentPanel().queryByText("For your next recording")).toBeNull();
 });
 

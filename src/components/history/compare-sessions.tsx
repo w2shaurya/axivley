@@ -109,7 +109,7 @@ export function CompareSessions({ sessions }: { sessions: readonly SavedSessionR
             ) : <p className="text-muted">No changes in the reported observation labels.</p>}
           </div>
         </>
-      ) : <p className="text-sm text-muted">Choose two different sessions from the same protocol.</p>}
+      ) : <p className="text-sm text-muted">Choose two different sessions with the same movement and camera angle.</p>}
     </section>
   );
 }

@@ -107,13 +107,13 @@ export function SymptomIntake({ state, region, dispatch, heading }: {
 
   return (
     <section aria-labelledby="symptom-intake-heading" className="grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-4 sm:p-6">
-      <h2 id="symptom-intake-heading" tabIndex={-1} ref={heading} className="scroll-mt-4 text-lg font-semibold">Symptom intake</h2>
+      <h2 id="symptom-intake-heading" tabIndex={-1} ref={heading} className="scroll-mt-4 text-lg font-semibold">Describe your symptoms</h2>
       {status === "idle" ? <>
         <p className="text-sm text-muted">Record what you feel for a visit with a clinician. Your answers stay on this page until you clear them or leave.</p>
         <button ref={start} type="button" className={`justify-self-start ${controlClass}`} disabled={!region}
-          onClick={() => region && transition({ type: "start", region })}>Start intake</button>
+          onClick={() => region && transition({ type: "start", region })}>Get started</button>
       </> : <>
-        <p className="text-sm text-muted">Map selection · {state.region.name}. Selecting another region starts a new intake.</p>
+        <p className="text-sm text-muted">Map selection · {state.region.name}. Switching areas clears these answers.</p>
         <h3 ref={promptHeading} tabIndex={-1} className="scroll-mt-4 font-semibold focus-visible:outline-2 focus-visible:outline-accent">
           {status === "questions" ? currentPrompt(state).title : "Review your answers"}
         </h3>

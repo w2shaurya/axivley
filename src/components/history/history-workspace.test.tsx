@@ -24,7 +24,7 @@ function seed(...sessions: SavedSessionRecord[]) {
 }
 
 function chooseProtocol(value: string) {
-  fireEvent.change(screen.getByLabelText("Protocol"), { target: { value } });
+  fireEvent.change(screen.getByLabelText("Movement and camera angle"), { target: { value } });
 }
 
 beforeEach(() => localStorage.clear());
@@ -44,14 +44,15 @@ it("explains opt-in on an empty history and disables empty data actions", () => 
 it("shows a saved note, observations, limitations, and guidance to save a second matching session", () => {
   seed(baseline);
   render(<HistoryPage />);
+  expect(screen.getByText(/same movement and camera angle/)).toBeTruthy();
   const list = screen.getByRole("list", { name: "Saved session list" });
   expect(within(list).getByText("First set")).toBeTruthy();
   expect(within(list).getByText("Squat — Side")).toBeTruthy();
-  fireEvent.click(within(list).getByText("Observations and limitations"));
+  fireEvent.click(within(list).getByText("Measurements, observations and limitations"));
   expect(within(list).getByRole("list", { name: "Observations" }).textContent).toContain("Median peak flexion");
   expect(within(list).getByRole("list", { name: "Limitations" }).textContent).toContain("Only the near side");
   chooseProtocol("squat-side");
-  expect(screen.getByText(/Save a second session of the same protocol/)).toBeTruthy();
+  expect(screen.getByText(/Save another matching session/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
@@ -59,6 +60,7 @@ it("filters protocols, switches chart units, and compares both directions with e
   seed(later, savedSession("other-view", {}, "squat-front"), baseline);
   render(<HistoryPage />);
   expect(screen.queryByRole("region", { name: "Trends" })).toBeNull();
+  expect(screen.getByText(/same movement and camera angle/)).toBeTruthy();
   chooseProtocol("squat-side");
   const trends = screen.getByRole("region", { name: "Trends" });
   expect(await within(trends).findByRole("img", { name: "Saved measurements in °" })).toBeTruthy();

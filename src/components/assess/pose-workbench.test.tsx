@@ -42,9 +42,25 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   render(<PoseWorkbench />);
   fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
   const sample = within(await screen.findByRole("region", { name: "Squat replay" }));
+  expect(screen.getByRole("heading", { name: "Interactive example" })).toBeTruthy();
+  expect(screen.getAllByText("Synthetic sample demo")).toHaveLength(1);
+  expect(screen.getByText("3 complete reps")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Movement observations" }))
+    .getByText(/farther inward than it was while standing/).closest("details")).toBeNull();
+  expect(screen.queryByLabelText("Choose your video")).toBeNull();
+  const technical = screen.getByText("Technical measurements and charts");
+  const guided = screen.getByText("Explore possible recording factors");
+  expect(technical.closest("details")?.open).toBe(false);
+  expect(guided.closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
+  for (const disclosure of [technical, guided, screen.getByText("What does this mean?")]) {
+    fireEvent.click(disclosure);
+    expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
+    fireEvent.click(disclosure);
+    expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
+  }
+  fireEvent.click(guided);
   const investigation = within(screen.getByRole("region", { name: "Guided investigation" }));
-  expect(sample.getByText("Synthetic sample demo")).toBeTruthy();
-  expect(investigation.getByText("Synthetic sample demo")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Export Timestamped JSON" })).toBeNull();
   expect(readStorage).not.toHaveBeenCalled();
@@ -52,32 +68,41 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   fireEvent.click(investigation.getByRole("button", { name: /^Replay Rep 1, right knee offset/ }));
   expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
   fireEvent.click(investigation.getByRole("button", { name: "My stance or setup changed" }));
-  fireEvent.click(screen.getByRole("button", { name: "Print movement report" }));
+  fireEvent.click(guided);
+  fireEvent.click(screen.getByRole("button", { name: "Print summary" }));
   expect(print).toHaveBeenCalledOnce();
   const report = within(document.querySelector<HTMLElement>(".print-document")!);
   expect(report.getByRole("heading", { name: "Axivot movement report" })).toBeTruthy();
   expect(report.getByText("Synthetic sample demo")).toBeTruthy();
   expect(report.getByText("Starting setup changed")).toBeTruthy();
-  const picker = vi.spyOn(screen.getByLabelText("Choose your video"), "click");
-  fireEvent.click(screen.getByRole("button", { name: "Choose your own video" }));
-  expect(picker).toHaveBeenCalledOnce();
+  expect(report.getByText("Repetition timing")).toBeTruthy();
+  expect(report.getByText("Front squat positions and changes")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Analyze your own video" }));
+  expect(document.activeElement).toBe(screen.getByLabelText("Choose your video"));
   selectClip("replacement.mp4");
   expect(document.querySelector(".print-document")).toBeNull();
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Print movement report" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Print summary" })).toBeNull();
   expect(screen.getByLabelText("Video replay")).toBeTruthy();
 });
 
 it("drops a pending sample when it is cleared", async () => {
-  render(<PoseWorkbench />);
+  const { unmount } = render(<PoseWorkbench />);
   fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    unmount();
+    render(<PoseWorkbench />);
   });
   expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Recording checklist" })).toBeTruthy();
 });
+
+function startOver() {
+  const setup = screen.queryByText("Change video or camera angle")?.closest("details");
+  if (setup && !setup.open) fireEvent.click(setup.querySelector("summary")!);
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+}
 
 function chooseProtocol(key: "raise-side" | "squat-front") {
   fireEvent.change(screen.getByLabelText("Movement"), { target: { value: key === "raise-side" ? "arm-raise" : "squat" } });
@@ -123,7 +148,12 @@ function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front"
   render(<PoseWorkbench initialProtocolKey={protocol} />);
   selectClip();
   fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
-  return screen.findByRole("region", { name: "Guided investigation" });
+  return screen.findByText("Explore possible recording factors").then(disclosure => {
+    fireEvent.click(disclosure);
+    fireEvent.click(screen.getByText("Technical measurements and charts"));
+    fireEvent.click(screen.getByText("Change video or camera angle"));
+    return screen.getByRole("region", { name: "Guided investigation" });
+  });
 }
 
 it("renders knee evidence, seeks to its source frame, branches and clears the investigation on clip replacement", async () => {
@@ -145,16 +175,17 @@ it("renders knee evidence, seeks to its source frame, branches and clears the in
   selectClip("replacement.mp4");
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
-  const replacement = within(await screen.findByRole("region", { name: "Guided investigation" }));
+  fireEvent.click(await screen.findByText("Explore possible recording factors"));
+  const replacement = within(screen.getByRole("region", { name: "Guided investigation" }));
   expect(replacement.getByRole("button", { name: "Compare with a similar setup" })).toBeTruthy();
   expect(replacement.queryByRole("button", { name: /Change answer/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  startOver();
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
 });
 
 it("withholds and restores front-arm comparison throughout live review while preserving individual readings", async () => {
   const panel = within(await setupInvestigation(fixture("arm-raise", "front"), "raise-front"));
-  const standard = () => within(screen.getByRole("region", { name: "Movement analysis" }));
+  const standard = () => within(screen.getByRole("region", { name: "Technical measurements" }));
   expect(standard().getByText("Left arm elevation from vertical")).toBeTruthy();
   expect(standard().queryByText("Peak elevation difference")).toBeNull();
   fireEvent.click(panel.getByRole("button", { name: "Yes, out to the sides" }));
@@ -177,14 +208,14 @@ it("withholds and restores front-arm comparison throughout live review while pre
 it("pauses movement, focuses the symptom step, clears optional details and keeps saves, URLs and pose exports clean", async () => {
   const input = fixture("arm-raise", "front");
   const panel = within(await setupInvestigation(input, "raise-front"));
-  const exit = panel.getByRole("button", { name: "I felt pain or discomfort" });
+  const exit = screen.getByRole("button", { name: "I felt pain or discomfort" });
   exit.focus();
   expect(document.activeElement).toBe(exit);
   fireEvent.click(exit);
   expect(document.activeElement).toBe(panel.getByRole("heading", { name: "Movement review paused" }));
   expect(panel.queryByRole("button", { name: "Yes, out to the sides" })).toBeNull();
   expect(panel.queryByRole("button", { name: "Choose another recording" })).toBeNull();
-  expect(within(screen.getByRole("region", { name: "Observations & Cues" })).getByText("Movement prompts are paused.")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Movement observations" })).getByText("Movement prompts are paused.")).toBeTruthy();
   expect(screen.queryByText(/Raise and lower at an even pace/)).toBeNull();
   const note = panel.getByLabelText<HTMLTextAreaElement>("Discomfort note (optional)");
   const region = panel.getByLabelText<HTMLSelectElement>("Body region (optional)");
@@ -230,7 +261,8 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   const summary = await screen.findByRole("region", { name: "Movement analysis" });
   expect(summary.textContent).toContain("Squat — Front");
   expect(summary.textContent).toContain("3 complete reps");
-  const panel = screen.getByRole("region", { name: "Observations & Cues" });
+  fireEvent.click(screen.getByText("Change video or camera angle"));
+  const panel = screen.getByRole("region", { name: "Movement observations" });
   fireEvent.click(within(panel).getByRole("button", { name: /Jump to frame/ }));
   expect(seekToMs.mock.calls).toEqual([[2000]]);
   chooseProtocol("raise-side");
@@ -253,12 +285,12 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   expect(screen.getByText(/2 \/ 10 frames/).closest("[aria-live]")).toBeNull();
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Movement observations" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(pending.signal.aborted).toBe(true);
   await act(async () => finish(result));
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Movement observations" })).toBeNull();
 
   extractPose.mockResolvedValue(result);
   chooseProtocol("squat-front");
@@ -267,12 +299,12 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   selectClip("replacement.mp4");
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:first.mp4");
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Movement observations" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   await screen.findByRole("region", { name: "Movement analysis" });
-  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  startOver();
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
-  expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Movement observations" })).toBeNull();
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:replacement.mp4");
 });
 
@@ -297,7 +329,7 @@ it("locks a linked protocol during extraction and keeps that choice after cleari
   const pending = extractPose.mock.calls[0][0] as { protocol: PoseProtocol; signal: AbortSignal };
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  startOver();
   expect(pending.signal.aborted).toBe(true);
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:linked.mp4");
   expect(pickers.every(picker => !picker.matches(":disabled"))).toBe(true);
@@ -321,10 +353,12 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   const button = await screen.findByRole("button", { name: "Save to History" });
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  fireEvent.click(screen.getByText("Technical measurements and charts"));
+  fireEvent.click(screen.getByText("Change video or camera angle"));
   const diagnostics = within(screen.getByRole("region", { name: "Whole-pose tracking" }));
   expect(diagnostics.getByRole("status").textContent).toBe("Review tracking");
-  expect(summary.getByText("Squat tracking · right side · Usable")).toBeTruthy();
-  expect(summary.getByText("Assessed")).toBeTruthy();
+  expect(screen.getByText("Squat tracking · right side · Usable")).toBeTruthy();
+  expect(summary.getByText("Analysis complete")).toBeTruthy();
   fireEvent.click(diagnostics.getByRole("button", { name: "Export Timestamped JSON" }));
   expect(downloadPose).toHaveBeenCalledWith(sideClip, expect.objectContaining({ qualityStatus: "caution" }));
   expect(summary.getByText("Squat — Side")).toBeTruthy();
@@ -352,7 +386,7 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   fireEvent.click(await screen.findByRole("button", { name: "Save to History" }));
   await screen.findByText("Session saved in this browser.");
-  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  startOver();
   expect(screen.queryByRole("link", { name: "View history" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(loadSavedSessions().sessions).toHaveLength(2);
@@ -372,7 +406,7 @@ it("withholds paired results while a wrist is obscured", async () => {
   const input = fixture("arm-raise", "front");
   obscure(input, [15]);
   await setupInvestigation(input, "raise-front");
-  const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  const summary = within(screen.getByRole("region", { name: "Technical measurements" }));
   expect(summary.getByText("Left arm elevation from vertical")).toBeTruthy();
   expect(summary.queryByText("Peak elevation difference")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save to History" }));

@@ -177,6 +177,10 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await page.see("synthetic replay", "#sample-replay-title", "Squat replay");
   assert.ok(sawSampleLaunch(), "Sample launch URL was not observed");
   assert.equal(await page.evaluate(() => location.pathname + location.search), "/assess");
+  await page.see("interactive heading", "main h1", "Interactive example");
+  await waitFor("current sample", () => page.evaluate(() =>
+    document.querySelector('nav [aria-current="page"]')?.textContent.trim() === "Try an example"));
+  assert.equal(await page.evaluate(() => !!document.querySelector('input[type="file"]')), false);
   await check("sample launch");
 
   const timeline = 'section[aria-labelledby="sample-replay-title"] input[type="range"]';
@@ -187,12 +191,19 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await page.key("Home");
   await page.key("ArrowRight");
   await waitFor("keyboard scrub", () => page.evaluate(selector => document.querySelector(selector)?.value === "1", timeline));
+  await page.click("summary", "Technical measurements and charts");
   await page.click('[aria-label="Chart measurement unit"] button', "Changes from standing (pp)");
   await page.see("chart after unit switch", '[aria-label="Chart legend"]', "Right knee change from standing");
   await page.see("standing comparison", '[aria-label="Movement observations"]', "farther inward than it was while standing");
   await page.see("recurrence badge", '[aria-label="Repetition evidence"]', "3 of 3");
+  await page.see("chart values", '[aria-label="Chart sample values"]', "ms");
+  await waitFor("visible chart", () => page.evaluate(() => {
+    const svg = document.querySelector(".recharts-surface");
+    return svg && svg.getBoundingClientRect().width > 0 && svg.getBoundingClientRect().width <= svg.parentElement.clientWidth;
+  }));
   await check("replay, chart, and recurrence");
 
+  await page.click("summary", "Explore possible recording factors");
   await page.click("button", "Compare with a similar setup");
   await page.see("guided branch", "main", "Optional matched re-check");
   await page.click("button", "Play");
@@ -212,9 +223,17 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await assertLayout(page, width, "Assess");
   await check("guided branch and evidence alignment");
 
-  await checkPrintLayout(page, "Print movement report", "Axivot movement report", { needle: "Synthetic sample demo" });
-  await checkNativePreview(devtools, page, "Print movement report");
+  await page.click("summary", "Explore possible recording factors");
+  await page.click("summary", "Technical measurements and charts");
+  assert.equal(await page.evaluate(selector => document.querySelector(selector).value, timeline), "2000");
+  await checkPrintLayout(page, "Print summary", "Axivot movement report", { needle: "Synthetic sample demo" });
+  await checkNativePreview(devtools, page, "Print summary");
   await check("movement print rendering and native preview");
+  await page.click("button", "Analyze your own video");
+  await page.see("upload controls", 'input[type="file"]');
+  await waitFor("current upload", () => page.evaluate(() =>
+    document.querySelector('nav [aria-current="page"]')?.textContent.trim() === "Analyze a movement"));
+  await assertPrivateState(page);
 }
 
 async function symptomFlow(devtools, page, width, check) {
@@ -225,8 +244,8 @@ async function symptomFlow(devtools, page, width, check) {
     document.activeElement?.matches(selector) && document.activeElement.textContent === title, prompt, text));
   if (width < 768) await page.click("nav button", "Menu");
   await page.click('nav a[href="/symptoms"]', "Explore symptoms");
-  await page.see("symptom intake", "#symptom-intake-heading", "Symptom intake");
-  await page.press(button, "Start intake");
+  await page.see("symptom intake", "#symptom-intake-heading", "Describe your symptoms");
+  await page.press(button, "Get started");
   await ask("Where do you feel it?");
   await page.focus(`${intake} select`);
   await page.key("ArrowDown");
@@ -267,7 +286,7 @@ async function symptomFlow(devtools, page, width, check) {
 
   await page.press(button, "Clear intake");
   await waitFor("cleared intake focus", () => page.evaluate((selector, text) =>
-    document.activeElement?.textContent === "Start intake" && !document.querySelector(selector)?.textContent.includes(text), intake, note));
+    document.activeElement?.textContent === "Get started" && !document.querySelector(selector)?.textContent.includes(text), intake, note));
   assert.equal(await page.evaluate(() => location.pathname + location.search + location.hash), "/symptoms");
   await assertPrivateState(page);
   await check("intake clear and privacy");

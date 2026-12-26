@@ -53,6 +53,23 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
   expect(within(screen.getByRole("contentinfo")).getByText(scope)).toBeTruthy();
 });
 
+test("the sample route marks the example active until the user switches to upload", async () => {
+  usePathname.mockReturnValue("/assess");
+  const query = "sample=front-squat";
+  useSearchParams.mockReturnValue(new URLSearchParams(query));
+  window.history.replaceState(null, "", "/assess?" + query);
+  render(<AppShell><AssessPage /></AppShell>);
+  expect(screen.getByRole("heading", { name: "Interactive example" })).toBeTruthy();
+  expect(screen.queryByLabelText("Choose your video")).toBeNull();
+  const action = await screen.findByRole("button", { name: "Analyze your own video" });
+  expect(window.location.search).toBe("");
+  expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Try an example");
+  fireEvent.click(action);
+  expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Analyze a movement");
+  expect(screen.getByLabelText("Choose your video")).toBeTruthy();
+  window.history.replaceState(null, "", "/");
+});
+
 test("The mobile menu toggles, returns focus on Escape and closes on navigation", () => {
   const { rerender } = render(<AppShell>{null}</AppShell>);
   const menu = screen.getByRole("button", { name: "Menu", expanded: false });
