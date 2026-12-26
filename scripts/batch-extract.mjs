@@ -85,7 +85,7 @@ async function planJobs(values, input, output, selected, seal, load) {
     const info = pose && await fileInfo(pose);
     const row = previous.get(caseKey(entry));
     const reusable = final ? !attemptFailure(entry, row, seal) : row?.status === "completed" && row.snapshot;
-    if (info && values["skip-existing"] && reusable && info.isFile() &&
+    if (info && values["skip-existing"] && reusable && (!values["decoder-diagnostics"] || row.decoderDiagnostics) && info.isFile() &&
       row.poseDigest === await fileDigest(pose)) continue;
     const status = !pose || info && !info.isFile() ? "failed" :
       !final && info && values["skip-existing"] && !row?.poseDigest ? "skipped" : null;
@@ -140,7 +140,7 @@ async function execute(values, selected, input, output, seal, load) {
           const job = ready[index];
           const { path, identity } = job.video;
           const outcome = await browserAttempt(devtools, origin, job.protocolUrl, job.entry.requestedProtocol, path,
-            bytes => job.publish(bytes, identity.sourceFileName), seal?.deployment);
+            bytes => job.publish(bytes, identity.sourceFileName), seal?.deployment, values["decoder-diagnostics"]);
           const error = outcome.stage === "download" && outcome.downloadFailures?.length
             ? `${stageError.download} Attempts: ${outcome.downloadFailures.join(", ")}.`
             : outcome.stage ? stageError[outcome.stage] : undefined;
@@ -179,7 +179,7 @@ async function main() {
     "base-url": { type: "string", default: "http://127.0.0.1:3000" }, browser: { type: "string" },
     splits: { type: "string", default: "development,tuning" }, "prefer-mp4": { type: "boolean" },
     "skip-existing": { type: "boolean" }, "allow-held-out": { type: "boolean" }, "verify-lock": { type: "string" },
-    parity: { type: "boolean" },
+    parity: { type: "boolean" }, "decoder-diagnostics": { type: "boolean" },
   } });
   requireValue(values.manifest && values["video-root"] && values["out-log"], "Use --manifest, --video-root, and --out-log.");
   await withBenchmarkModules(async load => {
@@ -191,6 +191,7 @@ async function main() {
     const input = await readManifest(resolve(values.manifest), load);
     const { manifest, digest: manifestDigest } = input;
     const seal = await requireHeldOutSeal(manifest.cases, values, manifestDigest, load);
+    requireValue(!seal || !values["decoder-diagnostics"], "Use --decoder-diagnostics only for development or tuning.");
     requireValue(manifest.cases.every(entry => entry.split), "Give each case a split.");
     const selected = manifest.cases.filter(entry => selection.includes(entry.split));
     requireValue(selected.length, "No cases match --splits.");

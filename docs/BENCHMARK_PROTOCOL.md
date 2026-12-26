@@ -204,6 +204,12 @@ node scripts/parity.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideo
 
 Omit `--digitize` when creating a final seal for count and timing only. For a rehearsal on disposable data, omit `--final`, `--base-url`, and `--digitize` to create a v1 draft seal for extraction or parity. Official scoring requires the final seal and its bound browser log. A missing, failed, skipped, or incomplete latest attempt leaves the request unavailable even when a pose export exists. Final replay checks the request and recording identity as well as the export checksum. The browser log records the selected video basename and SHA-256. Post-extraction seal verification and both scorers report the SHA-256 of the attempt log they read. Final resume retries failed or stale requests.
 
+### Decoder diagnostics
+
+For development or tuning, add `--decoder-diagnostics` to `scripts/batch-extract.mjs` and use a fresh attempt log. The JSON log records the requested inference time, the media clock after the seek, the callback’s presentation time and presentation minus request, all in milliseconds. The summary counts equal consecutive presentation times and samples with missing timestamps.
+
+The paused decoder can finish a seek before Chromium delivers a frame callback. The probe uses only metadata received during that seek. A missing, late or unsupported callback leaves the presentation time and difference null. A callback reports a frame sent for presentation, so it cannot establish which pixels the model read. Inference uses the requested grid and the pose export keeps its existing format.
+
 ## 7. Blind video labeling and manual digitization
 
 Run the labeler before extraction and before sealing held-out inputs. Use a local Chromium browser with decoded frame timestamp support and the checkout’s Node 26 runtime. The server prints its `127.0.0.1` address. It serves the selected videos and reference labels from the manifest. Pose exports, predictions, and attempt logs stay out of the labeler.

@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { runPoseDownloads } from "../../../scripts/batch-browser.mjs";
+import { saveReports } from "../../../scripts/benchmark.mjs";
 import { findVideo } from "../../../scripts/batch-extract.mjs";
 import { catalogCases, scaffoldManifest } from "./catalog";
 import { compareParity, replayParityCase } from "./parity";
@@ -25,6 +26,39 @@ function cli(script: string, ...args: string[]) {
 async function json(path: string, data: unknown) {
   await writeFile(path, JSON.stringify(data));
 }
+
+test("report output accepts case-only canonical differences on Windows", async () => {
+  const root = await realpath(temp);
+  await mkdir(join(root, "Reports"));
+  if (process.platform !== "win32") {
+    await symlink(join(root, "Reports"), join(root, "reports"), "dir");
+    await expect(saveReports("case", {}, "", root)).rejects.toThrow("private reports");
+    return;
+  }
+  await saveReports("case", {}, "ok", root);
+  expect(await readFile(join(root, "Reports", "case.md"), "utf8")).toBe("ok");
+});
+
+test.each(["private", "reports"])("refuses a redirected %s directory", async name => {
+  const root = join(temp, "private");
+  const outside = join(temp, "outside");
+  await mkdir(outside);
+  if (name === "reports") await mkdir(root);
+  await symlink(outside, name === "private" ? root : join(root, "reports"),
+    process.platform === "win32" ? "junction" : "dir");
+  await expect(saveReports("escape", {}, "", root)).rejects.toThrow("private reports");
+  expect(await readdir(outside)).toEqual([]);
+});
+
+test("refuses report traversal and preserves existing files", async () => {
+  await expect(saveReports("../escape", {}, "", temp)).rejects.toThrow("report name");
+  await saveReports("saved", { value: 1 }, "original", temp);
+  const path = join(temp, "reports", "saved.json");
+  const original = await readFile(path);
+  await expect(saveReports("saved", { value: 2 }, "replacement", temp)).rejects.toThrow("private reports");
+  expect(await readFile(path)).toEqual(original);
+  expect(await readFile(join(temp, "reports", "saved.md"), "utf8")).toBe("original");
+});
 
 test.each(["cdp_timeout", "no_start", "canceled", "incomplete", "unreadable"] as const)(
   "recovers from %s in the same review and reads the finalized file without a terminal event", async reason => {

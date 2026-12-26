@@ -1,5 +1,6 @@
 import type { PoseLandmarker, PoseLandmarkerResult } from "@mediapipe/tasks-vision";
 import { dependencies } from "../../../package.json";
+import { observeDecoder } from "@/lib/video/decoder-diagnostics";
 import { createVideoDecoder, readClipMetadata, releaseVideoDecoder, seekVideoFrame } from "@/lib/video/local-video";
 import { defaultSampleFps, getSampleSchedule } from "@/lib/video/sample-schedule";
 import type { PoseExtractionResult, PoseFrame, PoseLandmarkPoint, PoseProtocol } from "./types";
@@ -100,10 +101,13 @@ async function runExtraction({
     const observedMediaTimesS: (number | null)[] = [];
     let repeatedMediaTimeCount = 0;
     let inferenceMs = 0;
+    const diagnostics = observeDecoder(video);
 
     for (let index = 0; index < schedule.count; index++) {
       const { timeS, timestampMs } = schedule.at(index);
+      const record = diagnostics?.beforeSeek(timestampMs);
       const observedTimeS = await seekVideoFrame(video, timeS, signal);
+      record?.(observedTimeS);
       signal.throwIfAborted();
       if (observedTimeS !== null && observedTimeS === observedMediaTimesS.at(-1)) repeatedMediaTimeCount++;
       observedMediaTimesS.push(observedTimeS);
@@ -116,6 +120,7 @@ async function runExtraction({
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
     signal.throwIfAborted();
+    diagnostics?.finish();
     return {
       clip: { ...clip, ...protocol, sampleFps, sampledFrameCount: frames.length },
       model: {

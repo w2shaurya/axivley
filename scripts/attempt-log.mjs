@@ -73,6 +73,10 @@ export function browserMarkdown(log) {
   const { selectedCases, selectedClips, attemptedCases, attemptedClips, completedCases, completedClips,
     failedAttemptsByStage, skippedCases } = log.totals;
   const failures = Object.entries(failedAttemptsByStage).map(([stage, count]) => `${stage} ${count}`).join(", ");
+  const decoderRows = log.attempts.filter(row => row.decoderDiagnostics).map(row => {
+    const { samples, repeatedPresentedFrameCount, missingPresentationTimestampCount } = row.decoderDiagnostics;
+    return `| ${row.clipId} | ${row.requestedProtocol} | ${samples.length} | ${repeatedPresentedFrameCount} | ${missingPresentationTimestampCount} |`;
+  });
   return [
     "# Browser extraction attempts", "",
     `Completed ${completedCases} of ${attemptedCases} attempted requests across ${completedClips} of ${attemptedClips} attempted clips.`,
@@ -81,6 +85,11 @@ export function browserMarkdown(log) {
     "| --- | --- | --- | --- | --- | ---: |",
     ...log.attempts.map(row => `| ${row.clipId} | ${row.split} | ${row.requestedProtocol} | ${row.status} | ${row.stage ?? "—"} | ${row.elapsedMs ?? "—"} |`),
     "",
+    ...(decoderRows.length ? [
+      "## Decoder diagnostics", "",
+      "| Clip | Requested protocol | Samples | Repeated presentations | Missing timestamps |",
+      "| --- | --- | ---: | ---: | ---: |", ...decoderRows, "",
+    ] : []),
   ].join("\n");
 }
 

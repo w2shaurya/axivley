@@ -1,9 +1,9 @@
 import { mkdir, realpath, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { caseKey, latestAttempts, matchesPoseRequest, poseFile, primaryPaths, readAttemptPose, readBrowserLog,
   readPoseInput, requestIdentity } from "./attempt-log.mjs";
-import { CliError, readManifest, requireValue, runCli, withBenchmarkModules } from "./benchmark-files.mjs";
+import { CliError, isMain, readManifest, requireValue, rootedPath, runCli, withBenchmarkModules } from "./benchmark-files.mjs";
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
 
 const privateRoot = resolve("benchmarks/private");
@@ -55,11 +55,18 @@ async function readPrivateBenchmark(values, load) {
     attemptLogSha256: browserLog.attemptLogSha256 } } : report;
 }
 
-async function saveReports(stem, report, markdown) {
-  const output = join(privateRoot, "reports");
+function validateReportName(stem) {
+  requireValue(/^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(stem), "Use letters, digits, underscores, or hyphens for the report name.");
+}
+
+export async function saveReports(stem, report, markdown, root = privateRoot) {
+  validateReportName(stem);
   try {
+    await mkdir(root, { recursive: true });
+    const output = await rootedPath(root, "reports");
     await mkdir(output, { recursive: true });
-    if (await realpath(output) !== output) throw new Error("Report directory resolves elsewhere.");
+    // Native relative paths ignore case on Windows and preserve it on POSIX.
+    if (relative(output, await realpath(output)) !== "") throw new Error("Report directory resolves elsewhere.");
     await writeFile(join(output, `${stem}.json`), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
     await writeFile(join(output, `${stem}.md`), markdown, { flag: "wx" });
   } catch {
@@ -80,9 +87,7 @@ async function main() {
   }
   requireValue(!values.synthetic || ![values.manifest, values.counterfactual, values["allow-held-out"], values["verify-lock"],
     values["video-root"], values["browser-log"]].some(Boolean), "Use --synthetic without private input flags.");
-  if (values.report !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(values.report)) {
-    throw new CliError("Use letters, digits, underscores, or hyphens for the report name.");
-  }
+  if (values.report !== undefined) validateReportName(values.report);
   await withBenchmarkModules(async load => {
     const report = values.synthetic
       ? (await load("synthetic")).runSyntheticBenchmark()
@@ -94,4 +99,4 @@ async function main() {
   });
 }
 
-await runCli(main, "Benchmark");
+if (isMain(import.meta.url)) await runCli(main, "Benchmark");

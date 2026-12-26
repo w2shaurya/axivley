@@ -171,7 +171,7 @@ export async function runPoseDownloads(devtools, page, context, directory, origi
   return { stage: "download", downloadFailures };
 }
 
-export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment) {
+export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment, diagnostics = false) {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   let stage = "setup", context, sessionId, tempRoot, directory, rendered, snapshot, inference, build, deployment;
@@ -187,6 +187,11 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     await Promise.all(["Page.enable", "DOM.enable", "DOMStorage.enable", "Network.enable", "Fetch.enable"]
       .map(method => page.send(method)));
     stage = "navigation";
+    if (diagnostics) {
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "window.__kinemaBenchmarkDecoder = value => { window.__kinemaDecoderResult = value; };",
+      });
+    }
     await page.send("Page.navigate", { url: `${origin}${protocolUrl}` });
     await waitFor("requested protocol", () => page.evaluate((selector, requested) =>
       document.querySelector(`${selector} select`)?.value === requested &&
@@ -236,6 +241,9 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     const exact = await page.evaluate(completedSnapshot).catch(() => null);
     snapshot = exact?.snapshot;
     inference = exact?.inference;
+    const decoderDiagnostics = diagnostics ? await page.evaluate(() => window.__kinemaDecoderResult) : undefined;
+    requireValue(!diagnostics || decoderDiagnostics?.samples.length === inference?.requestedSamples,
+      "Decoder diagnostics were unavailable.");
     stage = "download";
     const transfer = await runPoseDownloads(devtools, page, context, directory, origin, privateRun);
     downloadFailures = transfer.downloadFailures;
@@ -247,6 +255,7 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     const poseDigest = await publish(transfer.bytes);
     return { status: snapshot ? "completed" : "failed", ...(snapshot ? {} : { stage: "snapshot" }),
       elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build, deployment,
+      ...(decoderDiagnostics && { decoderDiagnostics }),
       ...(downloadFailures.length && { downloadFailures }) };
   } catch {
     return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build, deployment,
