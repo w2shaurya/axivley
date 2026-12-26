@@ -17,6 +17,61 @@ function refine(smoothed: Sample[], raw = smoothed, timestampsMs = smoothed.map(
   return { confirmed, refined };
 }
 
+test.each([["slow", 150], ["standard", 100], ["fast", 75]] as const)(
+  "refines a %s squat on a %i ms grid without changing its count or bottom", (_, interval) => {
+    const trace = [...wave.slice(0, 9), 20, 25, 20, ...wave.slice(10)];
+    const { confirmed, refined } = refine(trace, trace, trace.map((_, i) => i * interval));
+    expect(confirmed).toMatchObject([{ status: "complete", startMs: 7 * interval, endMs: 14 * interval,
+      peakOrBottomMs: 10 * interval }]);
+    expect(refined).toEqual([{ ...confirmed[0], startMs: interval, endMs: 19 * interval, durationMs: 18 * interval }]);
+  },
+);
+
+test("follows a gradual departure back to standing but stops at a preparation hold", () => {
+  const ramp = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+  const trace = [0, 0, 0, ...ramp, ...wave.slice(7)];
+  expect(refine(trace).refined[0].startMs).toBe(100);
+  const held = [0, 0, 0, 1, 3, 3, 3, ...ramp.slice(6), ...wave.slice(7)];
+  const { confirmed, refined } = refine(held);
+  expect(refined[0].startMs).toBe(confirmed[0].startMs);
+});
+
+test("keeps a standing pause between two independently refined squats", () => {
+  const { confirmed, refined } = refine([...wave, ...wave]);
+  expect(refined).toEqual([
+    { ...confirmed[0], startMs: 100, endMs: 1700, durationMs: 1600 },
+    { ...confirmed[1], startMs: 2000, endMs: 3600, durationMs: 1600 },
+  ]);
+});
+
+test("preserves the earlier middle sample of an even bottom plateau", () => {
+  const trace = [...wave.slice(0, 9), 25, 25, 25, 25, ...wave.slice(10)];
+  const { confirmed, refined } = refine(trace);
+  expect(confirmed[0].peakOrBottomMs).toBe(1000);
+  expect(refined).toEqual([{ ...confirmed[0], startMs: 100, endMs: 2000, durationMs: 1900 }]);
+});
+
+test("ignores shallow excursions and an unfinished descent below entry", () => {
+  const trace = [0, 0, 0, 6, 9, 11.9, 11.9, 10, 7, 5, 0, 0, 6, 8, 10, 11.9, 11.9, 11.9];
+  expect(refine(trace)).toEqual({ confirmed: [], refined: [] });
+});
+
+test("skips an opening half squat and preserves a qualifying closing partial", () => {
+  const { confirmed, refined } = refine([...wave.slice(9), ...wave, ...wave.slice(0, 12), 6]);
+  expect(confirmed).toMatchObject([
+    { status: "complete", peakOrBottomMs: 1900 },
+    { status: "partial", startMs: 3600, peakOrBottomMs: 3800, endMs: 4100 },
+  ]);
+  expect(refined).toEqual([{ ...confirmed[0], startMs: 1100, endMs: 2700, durationMs: 1600 }, confirmed[1]]);
+});
+
+test("uses actual irregular sample times for both boundaries and duration", () => {
+  const times = [0, 64, 210, 288, 386, 506, 600, 743, 800, 930, 1052, 1150, 1250, 1370, 1480, 1580, 1690, 1777, 1904];
+  const { confirmed, refined } = refine(wave, wave, times);
+  expect(confirmed[0]).toMatchObject({ startMs: 743, peakOrBottomMs: 930, endMs: 1250 });
+  expect(refined).toEqual([{ ...confirmed[0], startMs: 64, endMs: 1777, durationMs: 1713 }]);
+});
+
 test("refines only the boundaries of a confirmed squat at the nearest settled samples", () => {
   const { confirmed, refined } = refine(wave);
   expect(confirmed[0]).toMatchObject({ startMs: 700, endMs: 1200, durationMs: 500 });
@@ -35,6 +90,11 @@ test("falls back independently at a missing raw sample and at a discontinuous ti
   const times = wave.map((_, i) => i * 100 + (i >= 15 ? 200 : 0));
   expect(refine(wave, raw).refined[0]).toMatchObject({ startMs: 700, endMs: 1700 });
   expect(refine(wave, wave, times).refined[0]).toMatchObject({ startMs: 100, endMs: 1200 });
+  raw[4] = wave[4];
+  raw[13] = null;
+  expect(refine(wave, raw).refined[0]).toMatchObject({ startMs: 100, endMs: 1200 });
+  const gap = wave.map((_, i) => i * 100 + (i >= 7 ? 51 : 0));
+  expect(refine(wave, wave, gap).refined[0]).toMatchObject({ startMs: 751, endMs: 1751 });
 });
 
 test("keeps confirmed times when neutral is absent or the movement is partial", () => {

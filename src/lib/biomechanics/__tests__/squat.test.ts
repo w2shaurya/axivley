@@ -1,14 +1,42 @@
 // @vitest-environment node
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { parsePoseExport } from "@/lib/benchmark/readPose";
 import { motionRadiusFrames } from "@/lib/benchmark/synthetic-pose";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { defaultConfig } from "../config";
+import * as cycles from "../cycles";
 import { squat } from "../squat";
 import type { Context, PixelFrame } from "../types";
 import { centers, fixture, frontSquatOffsets, motion, obscure, run } from "./fixtures";
+
+test.each(["front", "side"] as const)("preserves %s squat measurements, highlights and assessments after refinement", view => {
+  const clip = view === "front"
+    ? frontSquatOffsets({ hip: i => i >= 24 && i <= 31 ? 35 : 12 * motion(i), knee: i => 15 * motion(i) })
+    : fixture("squat", "side");
+  const refined = reviewExtraction(clip);
+  const original = vi.spyOn(cycles, "refineSquatBoundaries").mockImplementation(reps => [...reps]);
+  try {
+    const confirmed = reviewExtraction(clip);
+    const { analysis, assessment } = refined;
+    expect(analysis.completeRepCount).toBe(3);
+    expect(analysis.reps[0].startMs).toBeLessThan(confirmed.analysis.reps[0].startMs);
+    expect(analysis.reps[0].endMs).toBeGreaterThan(confirmed.analysis.reps[0].endMs);
+    expect(analysis.reps.map(rep => rep.peakOrBottomMs)).toEqual(confirmed.analysis.reps.map(rep => rep.peakOrBottomMs));
+    expect(analysis.summaryMetrics).toEqual(confirmed.analysis.summaryMetrics);
+    expect(analysis.highlights).toEqual(confirmed.analysis.highlights);
+    expect(assessment.observations.length).toBeGreaterThan(0);
+    expect(assessment).toEqual(confirmed.assessment);
+    if (view === "front") {
+      expect(analysis.highlights.length).toBeGreaterThan(0);
+      expect(analysis.summaryMetrics.find(metric => metric.id === "hipDisplacement")?.repValues[0].value).toBeCloseTo(12);
+    }
+  } finally {
+    original.mockRestore();
+  }
+});
 
 test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-left, mirrored=%s", mirror => {
   const result = run(fixture("squat", "front", { mirror, shift: 12 }));

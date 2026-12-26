@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { frontReviewFixture, frontSquatOffsets, obscure } from "@/lib/biomechanics/__tests__/fixtures";
+import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
 import { events, parseAnnotationManifest, type BenchmarkCase, type RepTiming } from "./manifest";
 import { parsePoseExport } from "./readPose";
+import { replayParityCase } from "./parity";
 import { formatBenchmarkMarkdown } from "./report";
 import { aggregateBenchmarks, buildBenchmarkReport, failedBenchmarkCase, runBenchmarkCase, scoreBenchmarkCase } from "./run";
 import { runSyntheticBenchmark, syntheticBenchmarkCases, verifySyntheticBenchmark } from "./synthetic";
@@ -364,6 +366,22 @@ test("keeps unknown labels, explicitly ineligible references, and verified zeros
   expect(aggregateBenchmarks([blocked]).confusion.effectiveProtocol).toMatchObject({
     matching: 0, annotated: 1, matrix: { none: { unavailable: 1 } },
   });
+});
+
+test("matches live review and offline replay on refined intervals, measurements and evidence", () => {
+  const input = frontReviewFixture();
+  const { analysis, assessment, quality } = reviewExtraction(input);
+  const pose = JSON.parse(JSON.stringify(buildPoseExport(input, quality)));
+  const replay = replayParityCase(ready, pose);
+  expect(replay.reps).toEqual(analysis.reps);
+  expect(replay.reps[0]).toMatchObject(timing(800, 2000, 3200));
+  expect(replay.summaryMetrics).toEqual(analysis.summaryMetrics);
+  expect(replay.frontSquat).toEqual(assessment.frontSquat);
+  expect(replay.observations.length).toBeGreaterThan(0);
+  expect(assessment.observations).toMatchObject(replay.observations);
+  const scored = runBenchmarkCase({ ...ready, reps: analysis.reps }, pose);
+  expect(scored.reps).toEqual(analysis.reps);
+  expect(scored.timing).toMatchObject({ unmatchedExpected: 0, unmatchedPredicted: 0, predictedReps: 3 });
 });
 
 test("replay beginning at the bottom ignores the opening half rep and scores the next two full cycles", () => {

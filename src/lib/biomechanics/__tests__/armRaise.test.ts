@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
+import { defaultConfig } from "../config";
+import { detectCycles } from "../cycles";
 import { centers, fixture, motion, obscure, run, setVisibility } from "./fixtures";
+
+test.each(["front", "side"] as const)("keeps confirmed %s arm intervals without squat refinement", view => {
+  const result = run(fixture("arm-raise", view));
+  const trace = result.series.find(series => series.id === (view === "front" ? "meanElevation" : "rightArmElevation"))!;
+  const confirmed = detectCycles(trace.smoothed, trace.timestampsMs, 0, defaultConfig.armDeg, defaultConfig, trace.raw);
+  expect(confirmed).toHaveLength(3);
+  expect(result.reps).toEqual(confirmed);
+});
 
 test("single-arm fallback does not stitch a left-only cycle to a right-only cycle", () => {
   const input = fixture("arm-raise", "front", { count: 210 });
