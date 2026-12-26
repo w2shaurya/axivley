@@ -26,9 +26,9 @@ function reliablePair(ctx: Context, source: TrackingSource) {
 /** Fixed counting reference for an uncertain view, using unsigned hip/ankle visibility and paired coverage. */
 export function countingSource(ctx: Context, frames: PoseFrame[]): TrackingSource {
   if (reliablePair(ctx, "bilateral")) return "bilateral";
-  const preferred = selectSide(frames, ctx.config.minVisibility, "leg");
   const left = reliablePair(ctx, "left"), right = reliablePair(ctx, "right");
   if (left !== right) return left ? "left" : "right";
+  const preferred = selectSide(frames, ctx.config.minVisibility, "leg");
   return preferred === "none" ? "bilateral" : preferred;
 }
 

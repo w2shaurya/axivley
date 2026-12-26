@@ -217,6 +217,15 @@ test("official scoring binds every request and digitization file to a final seal
     code: 1, stderr: expect.stringContaining("does not match the final seal and deployment"),
   });
   await json(log, browserLog);
+  const snapshot = completed[0].snapshot;
+  const legacy = { ...snapshot, configVersion: "8.5", rulesVersion: "8.5", movementQuality: undefined,
+    measuredSide: undefined, facingDirection: undefined, trackingSource: undefined, analysisStatus: undefined, analysisReasons: undefined };
+  for (const [replacement, accepted] of [[legacy, true], [{ ...snapshot, measuredSide: undefined }, false]] as const) {
+    await json(log, { ...browserLog, attempts: attempts.map(row => key(row) === key(completed[0]) ? { ...row, snapshot: replacement } : row) });
+    const output = await cli("benchmark", [...countArgs, ...flags]);
+    expect(output.stdout.includes("Exact count matches 6/6")).toBe(accepted);
+  }
+  await json(log, browserLog);
   const valid = await cli("benchmark", [...countArgs, ...flags]);
   expect(valid.stdout).toMatch(/\| SQ_HO_01 \| cross-view \| squat-side \| squat-front \| adapted .* Browser attempt \|/u);
   expect(valid.stdout).toContain("Exact count matches 6/6");

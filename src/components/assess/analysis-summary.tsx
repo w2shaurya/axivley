@@ -46,6 +46,10 @@ export function AnalysisSummary({ analysis, sourceLabel }: { analysis: MovementA
       chips.push(analysis.facingDirection === "unknown" ? "Facing unclear" : `Facing ${analysis.facingDirection} on screen`);
     }
   }
+  const { scope, trackingQualityClass } = analysis.movementQuality;
+  const tracking = { usable: "Usable", caution: "Review", unusable: "Unusable" }[trackingQualityClass];
+  const source = scope.kind === "squat-front" ? "both sides" : scope.kind === "squat-side" ? scope.side + " side" : null;
+  chips.push(source ? `Squat tracking · ${source} · ${tracking}` : `Movement tracking · ${tracking}`);
   chips.push(`Config ${analysis.configVersion}`);
   const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice));
 

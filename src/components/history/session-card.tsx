@@ -44,6 +44,8 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
           Observations and limitations
         </summary>
         <div className="grid gap-3 pt-1 text-muted">
+          <p>Whole-pose tracking · {session.qualityStatus}</p>
+          <p>Movement analysis · {session.analysisStatus.replaceAll("_", " ")}</p>
           {session.observations.length ? (
             <ul aria-label="Observations" className="space-y-2">
               {session.observations.map(({ id, title, severity, evidence }) => <li key={id} className="wrap-anywhere">

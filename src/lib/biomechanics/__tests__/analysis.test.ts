@@ -61,7 +61,7 @@ test("adapted side squat uses a single visible hip and ankle throughout", () => 
   clip.clip.requestedView = "front";
   obscure(clip, [26, 28]);
   const result = run(clip);
-  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "partial",
+  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "assessed",
     viewCheck: { status: "adapted", effectiveView: "side" } });
   expect(result.series.some(trace => trace.id === "kneeFlexion")).toBe(true);
   expect(result.reps.map(r => r.peakOrBottomMs)).toEqual([2000, 5000, 8000]);

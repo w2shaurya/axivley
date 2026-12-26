@@ -74,7 +74,15 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
     session: [
       { label: "Requested protocol", value: protocols[requested].label },
       { label: "Effective protocol", value: effective ? protocols[effective].label : "Unable to assess view-specific measurements" },
-      { label: "Tracking", value: qualityLabels[quality.qualityStatus] },
+      { label: "Whole-pose tracking", value: qualityLabels[quality.qualityStatus] },
+      ...(quality.messages.length ? [{ label: "Whole-pose diagnostic", value: quality.messages.join(" ") }] : []),
+      { label: "Movement tracking", value: qualityLabels[analysis.movementQuality.trackingQualityClass] },
+      { label: "Movement analysis", value: analysis.assessmentStatus.replaceAll("_", " ") },
+      { label: "Assessment", value: assessment.status.replaceAll("_", " ") },
+      ...(analysis.viewCheck.effectiveView === "side" ? [
+        { label: "Measured side", value: analysis.measuredSide },
+        { label: "Facing on screen", value: analysis.facingDirection },
+      ] : []),
       { label: "Pose coverage", value: percent(quality.poseCoverageRatio) },
       { label: "Near frame edge", value: percent(quality.cropRiskRatio) },
       { label: "Longest tracking gap", value: formatMeasurement(quality.maxGapMs, "ms") },
@@ -100,7 +108,7 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
     })),
     comparisonNotice,
     limitations: [...new Set([assessment.scopeDisclaimer,
-      "Camera angle and what stays in frame affect these measurements.", ...quality.messages, ...analysis.limitations])],
+      "Camera angle and what stays in frame affect these measurements.", ...analysis.limitations])],
     captureGuidance: paused ? [] : assessment.captureGuidance,
     investigation: summarizeInvestigation(investigation, request.note),
   };

@@ -115,10 +115,22 @@ export async function readBrowserLog(path, manifestDigest, cases, seal) {
 
 export const latestAttempts = log => new Map(log.attempts.map(row => [caseKey(row), row]));
 
+function validMovementSnapshot(snapshot) {
+  const { movementQuality, analysisStatus, analysisReasons, measuredSide, facingDirection, trackingSource } = snapshot;
+  const classes = ["usable", "caution", "unusable"];
+  return ["left", "right", "none"].includes(measuredSide) && ["left", "right", "unknown"].includes(facingDirection) &&
+    ["left", "right", "bilateral", "none"].includes(trackingSource) &&
+    ["assessed", "partial", "unable_to_assess"].includes(analysisStatus) && Array.isArray(analysisReasons) &&
+    classes.includes(movementQuality?.trackingQualityClass) && classes.includes(movementQuality?.reliabilityStatus) &&
+    ["squat-side", "squat-front", "squat-count-only", "arm-raise", "unresolved"].includes(movementQuality?.scope?.kind) &&
+    Array.isArray(movementQuality.reasons) && Array.isArray(movementQuality.messages);
+}
+
 function completedSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
   const { configVersion, rulesVersion, quality, viewCheck, assessmentStatus, countEligible, completeRepCount,
     partialRepCount, reps, summaryMetrics, observations } = snapshot;
+  if ((configVersion === "8.6" || rulesVersion === "8.6") && !validMovementSnapshot(snapshot)) return false;
   return typeof configVersion === "string" && Boolean(configVersion) && typeof rulesVersion === "string" && Boolean(rulesVersion) &&
     ["usable", "caution", "unusable"].includes(quality?.qualityStatus) &&
     ["matched", "adapted", "conflict", "uncertain"].includes(viewCheck?.status) &&

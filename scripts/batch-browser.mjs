@@ -64,6 +64,8 @@ function completedSnapshot() {
       snapshot: {
         configVersion, rulesVersion: assessment.rulesVersion,
         quality: { qualityStatus, reasons, poseCoverageRatio, cropRiskRatio, maxGapMs },
+        measuredSide: analysis.measuredSide, facingDirection: analysis.facingDirection, trackingSource: analysis.trackingSource,
+        movementQuality: analysis.movementQuality, analysisStatus: analysis.assessmentStatus, analysisReasons: analysis.reasons,
         viewCheck, countEligible, completeRepCount, partialRepCount: reps.filter(rep => rep.status === "partial").length,
         reps, summaryMetrics, assessmentStatus: assessment.status,
         observations: assessment.observations.map(({ id, title, severity, evidence, recurrence, jumpTarget }) => ({

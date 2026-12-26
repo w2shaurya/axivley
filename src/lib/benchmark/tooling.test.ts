@@ -268,3 +268,17 @@ test.each(["held-out", "held_out"])("batch extraction rejects an unsealed %s man
     .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Held-out cases require") });
   await expect(readFile(out)).rejects.toMatchObject({ code: "ENOENT" });
 }, 30_000);
+
+test("parity rejects side, facing, source, status or movement-quality drift", () => {
+  const { entry, pose } = syntheticBenchmarkCases()[2];
+  const replay = replayParityCase(entry, pose);
+  expect(replay).toMatchObject({ measuredSide: "right", facingDirection: "right", trackingSource: "right", analysisStatus: "assessed" });
+  for (const [field, value] of Object.entries({ measuredSide: "left", facingDirection: "unknown", trackingSource: "none",
+    analysisStatus: "partial", analysisReasons: ["incomplete_measurement"] })) {
+    expect(compareParity({ ...replay, [field]: value }, replay)).toEqual({ status: "different", fields: [field] });
+  }
+  const changed = structuredClone(replay);
+  changed.movementQuality.trackingQualityClass = "caution";
+  expect(compareParity(changed, replay)).toEqual({ status: "different", fields: ["movementQuality.trackingQualityClass"] });
+  expect(compareParity({ configVersion: "8.5", rulesVersion: "8.5" }, replay)).toEqual({ status: "missing", reason: "version_mismatch" });
+});

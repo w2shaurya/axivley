@@ -77,9 +77,12 @@ function Diagnostics({ result, quality, protocolLabel }: Extract<Complete, { sou
   if (result.timing) metrics.push(["Repeated media-clock samples", String(result.timing.repeatedMediaTimeCount)]);
   return (
     <section aria-labelledby="diagnostics-title" className="min-w-0 rounded-panel border border-line bg-panel p-5">
-      <h2 id="diagnostics-title" className="font-semibold">Tracking quality</h2>
+      <h2 id="diagnostics-title" className="font-semibold">Whole-pose tracking</h2>
       <p className={`mt-2 text-sm font-medium ${tone}`} role="status">
         {quality.qualityStatus === "usable" ? "Usable tracking" : quality.qualityStatus === "caution" ? "Review tracking" : "Unable to assess"}
+      </p>
+      <p className="mt-2 text-sm text-muted">
+        These checks cover the whole pose. Each measurement depends on the joints it uses.
       </p>
       <p className="mt-2 text-sm text-muted">Requested view: {protocolLabel}</p>
       <p className="mt-1 font-mono text-xs text-muted tabular-nums">{clip.widthPx} × {clip.heightPx} px · {clip.sampleFps} FPS sampling</p>

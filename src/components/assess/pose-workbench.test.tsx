@@ -268,6 +268,7 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   }));
   const sideClip = fixture("squat", "side");
   sideClip.clip.requestedView = "front";
+  obscure(sideClip, [15, 25]);
   extractPose.mockResolvedValue(sideClip);
   render(<PoseWorkbench />);
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
@@ -275,6 +276,12 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
   const button = await screen.findByRole("button", { name: "Save to History" });
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
+  const diagnostics = within(screen.getByRole("region", { name: "Whole-pose tracking" }));
+  expect(diagnostics.getByRole("status").textContent).toBe("Review tracking");
+  expect(summary.getByText("Squat tracking · right side · Usable")).toBeTruthy();
+  expect(summary.getByText("Assessed")).toBeTruthy();
+  fireEvent.click(diagnostics.getByRole("button", { name: "Export Timestamped JSON" }));
+  expect(downloadPose).toHaveBeenCalledWith(sideClip, expect.objectContaining({ qualityStatus: "caution" }));
   expect(summary.getByText("Squat — Side")).toBeTruthy();
   expect(summary.getByText(/This clip shows a clear side view\. Measurements use Squat — Side/)).toBeTruthy();
   expect(screen.getByLabelText<HTMLSelectElement>("Movement and requested view").value).toBe("squat-front");
@@ -287,6 +294,7 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   expect((await screen.findByRole("link", { name: "View history" })).getAttribute("href")).toBe("/history");
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(loadSavedSessions().sessions).toEqual([expect.objectContaining({
+    qualityStatus: "caution", analysisStatus: "assessed", assessmentStatus: "assessed",
     note: "First set", protocol: { movement: "squat", requestedView: "side", label: "Squat — Side" },
   })]);
 

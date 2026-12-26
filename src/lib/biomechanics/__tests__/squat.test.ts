@@ -40,7 +40,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.5");
+  expect(result.configVersion).toBe("8.6");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);
@@ -233,7 +233,9 @@ test("near side alone controls drop and timing despite far leg occlusion and dis
   expect(after.completeRepCount).toBe(3);
   expect(after.reps).toEqual(before.reps);
   expect(after.series[0]).toEqual(before.series[0]);
-  expect(after.reasons).toContain("low_visibility");
+  expect(evaluatePoseQuality(clip).reasons).toContain("low_visibility");
+  expect(after.reasons).toEqual([]);
+  expect(after.assessmentStatus).toBe("assessed");
 });
 
 test("summaries use complete-rep median, range and population SD in percentage points", () => {

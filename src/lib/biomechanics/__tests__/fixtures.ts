@@ -44,3 +44,9 @@ export function obscure(input: PoseExtractionResult, indices: number[], start = 
     if (frame.detected) for (const index of indices) frame.landmarks[index].visibility = 0.1;
   }
 }
+
+export function setVisibility(input: PoseExtractionResult, indices: number[], visibility: number) {
+  for (const frame of input.frames) {
+    if (frame.detected) for (const index of indices) frame.landmarks[index].visibility = visibility;
+  }
+}

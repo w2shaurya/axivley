@@ -1,5 +1,5 @@
 export type AssessmentRulesConfig = Readonly<{
-  rulesVersion: "8.5";
+  rulesVersion: "8.6";
   minimumCompleteReps: 1;
   minimumDepthReps: 2;
   medialKneeOffsetPct: number;
@@ -14,7 +14,7 @@ export type AssessmentRulesConfig = Readonly<{
 }>;
 
 export const defaultAssessmentRules: AssessmentRulesConfig = Object.freeze({
-  rulesVersion: "8.5",
+  rulesVersion: "8.6",
   minimumCompleteReps: 1,
   minimumDepthReps: 2,
   medialKneeOffsetPct: 10,

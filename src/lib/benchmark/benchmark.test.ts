@@ -286,3 +286,39 @@ test.each(["category", "count", "timing", "missing timing", "failure"] as const)
       .toThrow("Synthetic benchmark failed");
   },
 );
+
+test("replays the 8.5 pose v1 contract while scoring movement tracking separately", () => {
+  const { clip, model, frames } = fixture("squat", "side");
+  for (const frame of frames) {
+    for (const point of frame.landmarks) point.visibility = 0.75;
+    for (const index of [12, 24, 26, 28]) frame.landmarks[index].visibility = 1;
+    frame.landmarks[16].visibility = 0.25;
+  }
+  const legacy = { schemaVersion: "kinema.pose.v1", clip, model, frames, quality: {
+    qualityStatus: "caution", reasons: ["low_visibility"], messages: ["One or more core landmarks had low visibility."],
+    poseCoverageRatio: 1, cropRiskRatio: 0, maxGapMs: 0,
+    keyLandmarkVisibility: [11, 12, 15, 16, 23, 24, 25, 26, 27, 28].map(landmarkIndex => ({
+      landmarkIndex, meanVisibility: frames[0].landmarks[landmarkIndex].visibility,
+      lowVisibilityFrameCount: landmarkIndex === 16 ? frames.length : 0,
+    })),
+  } };
+  const original = structuredClone(legacy);
+  const parsed = parsePoseExport(legacy);
+  expect(buildPoseExport(parsed, evaluatePoseQuality(parsed))).toStrictEqual(original);
+  const result = runBenchmarkCase({ ...ready, requestedProtocol: "squat-side", expectedEffectiveProtocol: "squat-side",
+    referenceQualityClass: "usable" }, legacy);
+  expect(result).toMatchObject({ qualityStatus: "caution", trackingQualityClass: "usable", measuredSide: "right",
+    analysisStatus: "assessed", assessmentStatus: "assessed" });
+  const report = buildBenchmarkReport([result]);
+  expect(report.aggregate.quality).toMatchObject({ predicted: { usable: 1 }, classes: { matching: 1 }, acceptance: { matching: 1 } });
+  expect(formatBenchmarkMarkdown(report)).toContain("caution whole-pose tracking. usable movement tracking.");
+  expect(legacy).toEqual(original);
+});
+
+test("movement tracking rejects a failed primary trace even if whole-pose tracking passes", () => {
+  const input = fixture("squat", "front");
+  for (const frame of input.frames.slice(45, 120)) frame.landmarks[23].visibility = frame.landmarks[24].visibility = 0.1;
+  const clip = runBenchmarkCase({ ...ready, referenceQualityClass: "unusable" }, buildPoseExport(input, evaluatePoseQuality(input)));
+  expect(clip).toMatchObject({ qualityStatus: "usable", trackingQualityClass: "unusable", countEligible: false });
+  expect(buildBenchmarkReport([clip]).aggregate.quality.acceptance.matrix).toEqual({ rejected: { rejected: 1 } });
+});

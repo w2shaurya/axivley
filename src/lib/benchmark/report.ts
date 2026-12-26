@@ -27,7 +27,7 @@ function summary(title: string, result: Aggregate) {
       return `- ${key} matches ${match.matching}/${match.annotated}. Reference coverage ${match.annotated}/${caseCount}.`;
     }),
     ...Object.entries(result.assessmentStatuses).map(([status, n]) => `- ${status} assessments ${n}/${caseCount}.`),
-    ...Object.entries(quality.predicted).map(([status, n]) => `- ${status} tracking results ${n}/${caseCount}.`),
+    ...Object.entries(quality.predicted).map(([status, n]) => `- ${status} movement tracking results ${n}/${caseCount}.`),
     `- Review observations ${reviews} and highlighted samples ${result.totalHighlights} across ${caseCount} cases.`,
     `- Exact count matches ${count.matching}/${count.annotated}. Count MAE ${number(count.mae)} reps with coverage ${count.scored}/${count.annotated}. Unavailable ${count.unavailable}/${count.annotated}. Count reference coverage ${count.annotated}/${caseCount}.`,
     `- Timing reference coverage ${timing.annotatedCases}/${caseCount}. Prediction coverage ${timing.coveredCases}/${timing.annotatedCases}. Matched ${timing.matched}/${timing.referenceReps} reference reps and ${timing.matched}/${timing.predictedReps} predicted reps. Missed ${timing.unmatchedExpected}/${timing.referenceReps}. Extra ${timing.unmatchedPredicted}/${timing.predictedReps}.`,
@@ -46,8 +46,8 @@ function summary(title: string, result: Aggregate) {
     "",
     ...confusionTable("View status", result.confusion.view),
     ...confusionTable("Effective protocol", result.confusion.effectiveProtocol),
-    ...confusionTable("Tracking quality class", quality.classes),
-    ...confusionTable("Tracking acceptance", quality.acceptance),
+    ...confusionTable("Movement tracking quality class", quality.classes),
+    ...confusionTable("Movement tracking acceptance", quality.acceptance),
   ];
 }
 
@@ -56,8 +56,8 @@ function caseDetails(clip: BenchmarkReport["clips"][number]) {
   if (clip.outcome === "failed") lines.push(`Input failed (${clip.failureReason}).`);
   else {
     const { quality } = clip;
-    lines.push(`Config ${clip.configVersion}, rules ${clip.rulesVersion}. ${clip.qualityStatus} tracking. ${clip.analysisStatus} analysis.`,
-      `Pose coverage ${number(quality.poseCoverageRatio * 100)}%. Crop risk ${number(quality.cropRiskRatio * 100)}%. Maximum gap ${quality.maxGapMs} ms. Quality reasons ${quality.reasons.join(", ") || "—"}.`);
+    lines.push(`Config ${clip.configVersion}, rules ${clip.rulesVersion}. ${clip.qualityStatus} whole-pose tracking. ${clip.trackingQualityClass} movement tracking. ${clip.analysisStatus} analysis.`,
+      `Pose coverage ${number(quality.poseCoverageRatio * 100)}%. Crop risk ${number(quality.cropRiskRatio * 100)}%. Maximum gap ${quality.maxGapMs} ms. Whole-pose reasons ${quality.reasons.join(", ") || "—"}. Movement reasons ${clip.movementQuality.reasons.join(", ") || "—"}.`);
   }
   lines.push(`Reference count ${clip.expectedCount ?? "—"}. Count error ${clip.countError ?? "—"}.`);
   if (clip.timing) {

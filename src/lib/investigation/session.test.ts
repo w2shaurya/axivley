@@ -203,3 +203,10 @@ it("terminates every offered path, and offers stop and symptom pause on every ac
   starts.forEach(state => walk(state));
   expect([...visited]).toEqual(["capture_setup", "timing_setup", "knee_setup", "arm_plane", "arm_visibility"]);
 });
+
+it("does not divert a squat review to recording setup for a hidden far wrist", () => {
+  const input = fixture("squat", "side");
+  const control = start(input);
+  obscure(input, [15]);
+  expect(start(input)).toEqual(control);
+});

@@ -61,7 +61,10 @@ describe("evaluatePoseQuality", () => {
     const result = fixture();
     result.frames = result.frames.map((_, index) => detectedFrame(index, { visibility: 0.2 }));
     const quality = evaluatePoseQuality(result);
-    expect(quality.reasons).toContain("low_visibility");
+    expect(quality.reasons).toEqual(["low_visibility"]);
+    expect(quality.messages).toEqual(["One or more core landmarks had low visibility."]);
+    expect(Object.keys(quality).sort()).toEqual(["cropRiskRatio", "keyLandmarkVisibility", "maxGapMs",
+      "messages", "poseCoverageRatio", "qualityStatus", "reasons"]);
     expect(quality.keyLandmarkVisibility[0]).toMatchObject({ landmarkIndex: 11, lowVisibilityFrameCount: 10 });
     expect(quality.keyLandmarkVisibility[0].meanVisibility).toBeCloseTo(0.2);
   });

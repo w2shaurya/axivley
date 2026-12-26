@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { centers, fixture, motion, obscure, run } from "./fixtures";
+import { centers, fixture, motion, obscure, run, setVisibility } from "./fixtures";
 
 test("single-arm fallback does not stitch a left-only cycle to a right-only cycle", () => {
   const input = fixture("arm-raise", "front", { count: 210 });
@@ -164,4 +164,17 @@ test("clamps only bounded traces and selects an observed peak near a missing ove
   expect(arm.smoothed.filter(value => value !== null).every(value => value >= 0 && value <= 180)).toBe(true);
   expect(arm.raw[290]).toBeGreaterThan(0);
   expect(result.summaryMetrics[0].repValues[0].timestampMs).not.toBe(2000);
+});
+
+test("side arm raises still use elbow and wrist visibility to choose the arm", () => {
+  const input = fixture("arm-raise", "side");
+  setVisibility(input, [11, 13, 15, 23, 25, 27], 0.90);
+  setVisibility(input, [12, 14, 16, 24, 26, 28], 0.96);
+  expect(run(input).measuredSide).toBe("right");
+  for (const index of [14, 16]) {
+    setVisibility(input, [14, 16], 0.96);
+    setVisibility(input, [index], 0.25);
+    expect(run(input)).toMatchObject({ measuredSide: "left", movementQuality: { scope: { kind: "arm-raise" },
+      trackingQualityClass: index === 14 ? "usable" : "caution" } });
+  }
 });

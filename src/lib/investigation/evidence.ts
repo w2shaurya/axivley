@@ -124,7 +124,7 @@ function capture(analysis: MovementAnalysisResult, quality: PoseQualitySummary, 
     return { reason: "The torso view was diagonal or changed too much to establish a clear camera angle.",
       correction: cameraAngle(analysis), target: "file" as const };
   }
-  return { reason: analysis.limitations[0] ?? "The recording did not support a reliable movement trace.",
+  return { reason: analysis.movementQuality.messages.at(-1) ?? analysis.limitations[0] ?? "The recording did not support a reliable movement trace.",
     correction: assessment.captureGuidance[0] ?? cameraAngle(analysis), target: "file" as const };
 }
 

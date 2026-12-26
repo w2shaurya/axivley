@@ -8,6 +8,8 @@ const cropCaution = 0.1;
 const longGapMs = 1000;
 const cautionGapMs = 300;
 
+export const trackingThresholds = Object.freeze({ coverageMinimum, coverageCaution, cautionGapMs, longGapMs });
+
 const messages = {
   no_pose: "No pose was detected in this clip.",
   low_coverage: "Tracking was missing from part of the clip.",
@@ -16,7 +18,7 @@ const messages = {
   detection_gap: "Tracking dropped out for a stretch of the clip.",
 } as const;
 
-type QualityReason = keyof typeof messages;
+export type QualityReason = keyof typeof messages;
 export type PoseQualitySummary = {
   qualityStatus: "usable" | "caution" | "unusable";
   reasons: QualityReason[];

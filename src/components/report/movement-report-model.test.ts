@@ -68,3 +68,19 @@ it("uses only pause guidance by default and includes a note only for that print 
   expect(movementReport(input, { ...request, note: "include" }).investigation.note).toBe("private pause note");
   expect(movementReport(input, request).captureGuidance).toEqual([]);
 });
+
+it("prints global diagnostic messages separately from movement limitations", () => {
+  const input = fixture("squat", "side");
+  for (const frame of input.frames) frame.landmarks[15].visibility = 0.1;
+  const review = reviewExtraction(input);
+  const investigation = startInvestigation(1, review.analysis, review.assessment, review.quality);
+  const report = movementReport({ ...review, source: "local", investigation }, request);
+  expect(report.session).toEqual(expect.arrayContaining([
+    { label: "Whole-pose tracking", value: "Review tracking" },
+    { label: "Whole-pose diagnostic", value: review.quality.messages[0] },
+    { label: "Movement tracking", value: "Usable tracking" },
+    { label: "Measured side", value: "right" },
+    { label: "Assessment", value: "assessed" },
+  ]));
+  expect(report.limitations).not.toContain(review.quality.messages[0]);
+});

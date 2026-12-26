@@ -75,7 +75,7 @@ describe("capture gates", () => {
     const direct = evaluate(clip);
     clip.clip.requestedView = "front";
     const result = evaluate(clip);
-    expect(result).toMatchObject({ rulesVersion: "8.5", status: direct.status, observations: direct.observations,
+    expect(result).toMatchObject({ rulesVersion: "8.6", status: direct.status, observations: direct.observations,
       suppressedCategories: direct.suppressedCategories });
     expect(result.captureGuidance).toContainEqual(expect.stringContaining(
       "You selected the front view. This clip shows a clear side view. Measurements use",
@@ -397,7 +397,7 @@ it("keeps input stable and uses versioned custom rules independent of the Day 3 
   const config = { ...defaultAssessmentRules, medialKneeOffsetPct: 20 };
   const result = evaluate(clip, analysis, config);
   expect(result).toEqual(evaluate(clip, analysis, config));
-  expect(result.rulesVersion).toBe("8.5");
+  expect(result.rulesVersion).toBe("8.6");
   expect(observation(result, "front_squat_knee_medial_offset")).toMatchObject({ severity: "neutral" });
   expect(observation(evaluate(clip, analysis), "front_squat_knee_medial_offset")).toMatchObject({ severity: "review" });
   expect(analysis).toEqual(previous);
@@ -418,4 +418,11 @@ it("blocks the scope wording outside the disclaimer along with diagnostic, risk,
   const blocked = [allowedScope, "This suggests patellofemoral pain", "High risk of injury", "Movement fault",
     "Weak glutes", "Tight hip flexors", "Underactive quadriceps"];
   expect(blocked.filter(forbiddenCopy)).toEqual(blocked);
+});
+
+it.each(["front", "side"] as const)("keeps wrist-only warnings out of %s squat guidance", view => {
+  const clip = fixture("squat", view);
+  obscure(clip, [13, 14, 15, 16]);
+  expect(evaluatePoseQuality(clip).qualityStatus).toBe("caution");
+  expect(evaluate(clip)).toMatchObject({ status: "assessed", captureGuidance: [] });
 });

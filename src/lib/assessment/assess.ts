@@ -1,4 +1,4 @@
-import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import type { MovementAnalysisResult, MovementQualityReason } from "@/lib/biomechanics/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { assessArmRaise } from "./arm-raise";
 import { defaultAssessmentRules, type AssessmentRulesConfig } from "./config";
@@ -7,7 +7,7 @@ import type { AssessmentRuleId, MovementAssessmentResult, SuppressedCategory } f
 
 const scopeDisclaimer = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
-const trackingTips = {
+const trackingTips: Partial<Record<MovementQualityReason, string>> = {
   no_pose: "Keep your whole body in frame and record in even light with a plain background.",
   low_coverage: "Keep your whole body in frame from the first position through the last rep.",
   frame_edge: "Move the camera farther back so your hands and feet stay in frame throughout the movement.",
@@ -55,9 +55,14 @@ function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualit
       tips.push(`Set the camera ${angle} and avoid a diagonal angle.`);
     }
   }
-  if (quality.qualityStatus !== "usable") {
-    tips.push(...quality.reasons.map(reason => trackingTips[reason]));
-    if (!quality.reasons.length) tips.push("Keep your whole body in frame and record in brighter, even light.");
+  const tracking = quality.qualityStatus === "unusable" ? quality.reasons : analysis.movementQuality.reasons;
+  for (const reason of tracking) {
+    const tip = trackingTips[reason];
+    if (tip) tips.push(tip);
+    if (reason === "required_joint_low_visibility" || reason === "required_chain_low_coverage" || reason === "required_chain_gap") {
+      tips.push(isSide ? "Keep your near shoulder, hip, knee and ankle visible throughout the squat."
+        : "Keep both shoulders, hips, knees and ankles visible throughout the squat.");
+    }
   }
   if (reasons.includes("no_measured_side")) tips.push("Keep your near shoulder, hip, knee and ankle visible in profile.");
   if (reasons.includes("insufficient_trace")) tips.push("Keep the moving joints in frame for the entire repetition.");
@@ -109,7 +114,8 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
   config: AssessmentRulesConfig = defaultAssessmentRules): MovementAssessmentResult {
   const { rulesVersion, minimumCompleteReps } = config;
   const captureGuidance = assessabilityTips(analysis, quality);
-  if (analysis.assessmentStatus === "unable_to_assess" || quality.qualityStatus === "unusable" ||
+  if (analysis.assessmentStatus === "unable_to_assess" || analysis.movementQuality.reliabilityStatus === "unusable" ||
+    quality.qualityStatus === "unusable" ||
     analysis.viewCheck.metricEligibility !== "protocol" || !analysis.countEligible) {
     return captureOnly(analysis, rulesVersion, captureGuidance);
   }
@@ -128,7 +134,7 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
   const results = evaluate({ analysis, reps }, config);
   const observations = results.flatMap(result => result.outcome === "observation" ? [result.observation] : []);
   const suppressed = results.flatMap(result => result.outcome !== "within_band" && result.suppression ? [result.suppression] : []);
-  const limited = analysis.assessmentStatus === "partial" || quality.qualityStatus === "caution" ||
+  const limited = analysis.assessmentStatus === "partial" || analysis.movementQuality.reliabilityStatus === "caution" ||
     suppressed.some(item => item.reason !== "too_few_reps");
   return {
     rulesVersion, status: limited ? "limited" : "assessed", headline: limited ? "Some measurements are limited" : "Movement observations are ready",

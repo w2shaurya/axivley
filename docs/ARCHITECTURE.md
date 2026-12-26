@@ -29,7 +29,9 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 
 ## Movement review
 
-`PoseWorkbench` evaluates tracking quality and calls `analyzePoseExtraction` when extraction completes. It passes those two results to the pure `assessMovementAnalysis` rules. The analysis keeps the intended arm plane and requested view alongside the torso view check. A confirmed opposite view can change the squat protocol. An arm conflict leaves no effective protocol and shows task confirmation or retake guidance. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
+Browser review and offline replay call `reviewExtraction`. Whole-pose diagnostics come from `evaluatePoseQuality` and remain part of `kinema.pose.v1`. Within `analyzePoseExtraction`, `movementQuality.ts` checks support for the joints the movement uses. The measurement functions and `assessMovementAnalysis` then decide which readings and observations each rep supports.
+
+The analysis keeps the intended arm plane and requested view alongside the torso view check. A confirmed opposite view can change the squat protocol. An arm conflict leaves no effective protocol and shows task confirmation or retake guidance. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
 
 The synthetic front squat supplies generated landmarks to the same review functions. The sample loader brings in the fixture on demand. Its SVG draws the nearest pose frame and publishes play and seek times to the same clock used by local replay, charts, and evidence buttons. The workbench marks the source explicitly and starts the sample investigation without reading History. History saving and local capture diagnostics appear only for local clips.
 
@@ -46,6 +48,8 @@ Evidence buttons use the workbench’s existing seek handler. The same compariso
 The symptom exit pauses the investigation and hides recording suggestions and movement cues in the standard review. Region selection shows existing educational guidance. The optional note stays in React state with the current review, and the link opens `/symptoms` without passing answers. Replacing or clearing the clip discards the investigation, as does restarting extraction.
 
 ## Local session history
+
+In `kinema.history.v1`, `qualityStatus` describes the whole pose. `analysisStatus` and `assessmentStatus` describe the movement review. History saves these outcomes without the per-joint support data. Earlier sessions keep the decisions recorded by their original versions.
 
 After a review completes, Save to History writes one `kinema.history.v1` summary per run to this origin’s `localStorage`. The summary includes the clip basename and dimensions, protocol, result statuses and versions, measurement summaries, rep timings, observation summaries and limitations, and an optional note. A capture-only arm result uses the requested protocol when the view gate blocks analysis. The live review holds the recurrence rows and jump evidence. History saves omit video, object URLs, frame images, and landmark samples. The separate `kinema.pose.v1` export keeps the original extraction request and requested timestamps.
 
@@ -73,4 +77,4 @@ The home page presents the measurements available in each view, recording guidan
 
 `npm run benchmark` reads a local `annotations.v1` manifest or runs committed synthetic cases. The Node entry point validates pose exports and calls the same quality, biomechanics, and assessment code as the browser. Optional reference counts and events drive the accuracy metrics. The benchmark uses no decoder or model runtime. Reports use anonymized clip IDs, and the private input and report directory is ignored by Git. [Validation](VALIDATION.md) describes the inputs and metrics.
 
-`scripts/tune.mjs` replays synthetic cases or explicitly labeled development and tuning exports. Its pure benchmark helper varies the minimum hip drop for the eligible squat phase and checks rep times against the configured baseline, 15% in version `8.5`. A held-out or untagged case stops validation before any pose export opens. [Validation](VALIDATION.md#8d-prep-tuning-and-browser-checks) records the commands and report units.
+`scripts/tune.mjs` replays synthetic cases or explicitly labeled development and tuning exports. Its pure benchmark helper varies the minimum hip drop for the eligible squat phase and checks rep times against the configured baseline, 15% in version `8.6`. A held-out or untagged case stops validation before any pose export opens. [Validation](VALIDATION.md#8d-prep-tuning-and-browser-checks) records the commands and report units.

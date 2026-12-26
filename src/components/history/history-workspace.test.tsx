@@ -142,3 +142,14 @@ it("keeps history and save copy free of clinical, fault, risk, and improvement c
     expect(readFileSync(file, "utf8"), file).not.toMatch(blocked);
   }
 });
+
+it("keeps whole-pose caution distinct from the saved assessment across versions", () => {
+  seed(savedSession("older", { configVersion: "8.5", rulesVersion: "8.5", qualityStatus: "caution",
+    analysisStatus: "partial", assessmentStatus: "limited" }),
+    savedSession("current", { configVersion: "8.6", rulesVersion: "8.6", qualityStatus: "caution" }));
+  render(<HistoryPage />);
+  const list = within(screen.getByRole("list", { name: "Saved session list" }));
+  expect(list.getAllByText("Whole-pose tracking · caution")).toHaveLength(2);
+  expect(list.getByText("Movement analysis · assessed")).toBeTruthy();
+  expect(list.getByText("Movement analysis · partial")).toBeTruthy();
+});

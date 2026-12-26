@@ -1,6 +1,6 @@
 # Kinema movement measurements
 
-Configuration `8.4` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
+Configuration `8.6` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
 
 ## Coordinates and landmarks
 
@@ -37,7 +37,17 @@ At least 75% of usable torso samples must meet both ratio thresholds for the med
 
 The arm protocol records the intended plane, frontal for a raise out to the sides and sagittal for a forward raise. Camera orientation comes from the torso checks. A confirmed opposite view yields `adapted` for a squat and `conflict` for an arm raise. The squat uses the detected protocol. The arm raise retains the request and withholds counting and measurements. An oblique view, low torso coverage, insufficient agreement or ambiguous arm facing yields `uncertain` and leaves the effective protocol unset.
 
-For a confirmed side view, average visibility across the shoulder, elbow, wrist, hip, knee and ankle of each anatomical side over detected frames. Use the higher-scoring side for the whole recording. A tie or a winning mean below 0.5 leaves `measuredSide` at `none`. The engine makes no side-to-side comparisons in side view.
+For a confirmed side squat, score each side using the shoulder, hip, knee and ankle. For a side arm raise, include the elbow and wrist too. Sum the visibility of those landmarks across detected frames and divide by the number of detected frames times the number of landmarks. Missing, nonfinite or out-of-frame points contribute zero. The higher mean selects one anatomical side for the whole recording. A difference smaller than `Number.EPSILON` or a winning mean below 0.5 leaves `measuredSide` at `none`. The counting fallback uses only the hip and ankle.
+
+### Movement tracking
+
+Whole-pose diagnostics cover both shoulders, wrists, hips, knees and ankles. Analysis stops if no pose is detected, pose coverage falls below 80% or a detection gap reaches 1,000 ms. Coverage below 95%, a gap of at least 300 ms or a frame-edge warning still limit an otherwise usable recording.
+
+For a squat, check the four joints on the selected side or all eight joints in front view. Front-view tracking still covers both sides when the count uses one leg. An uncertain view uses the hips and ankles of the counting source for timing only. The torso view check still needs both shoulders and hips.
+
+Each required point must be inside the image with finite visibility at or above `minVisibility` (0.5). Average its visibility over detected frames as in side selection. For each point and the whole group, divide the supported sample count by all scheduled samples, including misses. A group needs all its points in the same frame. Measure each gap from the first unsupported timestamp to the next supported timestamp or the clip end. These checks use raw samples before interpolation.
+
+Any joint mean below 0.5, simultaneous support below 95% or a group gap of at least 300 ms gives a tracking caution. A missing knee can withhold flexion while leaving a reliable hip trace for counting. A failed primary trace blocks counting. A missing standing reference blocks measurement even when tracking is clear.
 
 For facing, compare nose X with the selected ear X and foot-index X with the selected heel X. Substitute the shoulder or ankle if the corresponding reference is missing. Each cue must span at least 5% of the selected shoulder-to-hip distance. Each frame contributes at most one vote. Conflicting cues count against agreement and frames without usable cues abstain. At least five frames must support the winning direction, with at least 75% agreement among voting and conflicting frames. Otherwise facing is unknown and signed trunk measurements remain unavailable.
 
@@ -52,7 +62,7 @@ Each series retains its original `raw` values, `smoothed` values and `timestamps
 
 ## Neutral reference and repetitions
 
-Squats use hip Y. Arm raises use the mean of the two projected elevations in front view, requiring both, or the selected elevation in side view. At least 80% of the raw primary trace must be present. A Day 2 `unusable` result blocks counting and measurement.
+Squats use hip Y. Arm raises use the mean of the two projected elevations in front view, requiring both, or the selected elevation in side view. At least 80% of the raw primary trace must be present. An `unusable` whole-pose result blocks counting and measurement.
 
 Compute the 10th percentile of valid primary samples by linear interpolation between sorted values. Use the first 500 ms as neutral if they contain at least two valid samples, their range fits the return band and their maximum is within that band above the percentile. For this preliminary squat check the band is 5% of the median vertical hip-to-ankle span over available samples. Otherwise use samples at or below the percentile. Take medians over the selected neutral frames for the references below.
 

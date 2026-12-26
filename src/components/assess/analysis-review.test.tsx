@@ -249,3 +249,12 @@ it("switches from positional percentages to neutral changes on a separate axis",
   fireEvent.click(screen.getByRole("checkbox", { name: "Show raw trace" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(6);
 });
+
+it("shows usable movement tracking and no squat guidance for a hidden wrist", () => {
+  const input = fixture("squat", "side");
+  obscure(input, [16]);
+  renderReview(input);
+  expect(screen.getByText("Squat tracking · right side · Usable")).toBeTruthy();
+  expect(assessmentPanel().getByRole("status").textContent).toBe("Assessed");
+  expect(assessmentPanel().queryByText("For your next recording")).toBeNull();
+});
