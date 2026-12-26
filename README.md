@@ -2,6 +2,10 @@
 
 Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.6`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
 
+For complete squats, version 8.6 looks for the start of the descent and the return to standing after it confirms the rep. Replay and timing comparisons use those refined times. Measurements and highlights use the original confirmed interval.
+
+The 8.6 timing results come from development work on 12 previously labeled clips. Independent evaluation awaits fresh Batch 2B recordings. [Development results and limits](docs/VALIDATION.md#version-86-development-improvements)
+
 | Route | What you can do |
 |---|---|
 | `/` | Choose a recording protocol, check your camera setup, or open the sample session. |
@@ -42,7 +46,7 @@ For a recorded benchmark, assign clips to the catalog and use the loopback label
 
 ## Project references
 
-- [Batch 2 results](docs/evaluation/BATCH_2_RESULTS.md) cover 24 held-out squat clips from the same participant in two sessions separated by a break of about five minutes and a setup reset. The evaluation recorded 39 neutral observations and 14 reviews. See [limitations](docs/evaluation/LIMITATIONS.md) and [error analysis](docs/evaluation/ERROR_ANALYSIS.md) for scope and failure modes.
+- [Frozen 8.5 Batch 2 results](docs/evaluation/BATCH_2_RESULTS.md) cover 24 held-out squat clips from the same participant in two sessions separated by a break of about five minutes and a setup reset. The evaluation recorded 39 neutral observations and 14 reviews. See [limitations](docs/evaluation/LIMITATIONS.md) and [error analysis](docs/evaluation/ERROR_ANALYSIS.md) for scope and failure modes.
 
 - [Methodology](docs/METHODOLOGY.md) covers measurement units, coordinate conventions, filtering, and quality checks.
 - [Assessment rules](docs/ASSESSMENT_RULES.md) lists the conditions for observations and cues, with provisional thresholds.

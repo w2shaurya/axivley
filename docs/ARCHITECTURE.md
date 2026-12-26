@@ -31,6 +31,8 @@ Run `npm run setup:mediapipe` to regenerate the ignored assets under `public/med
 
 Browser review and offline replay call `reviewExtraction`. Whole-pose diagnostics come from `evaluatePoseQuality` and remain part of `kinema.pose.v1`. Within `analyzePoseExtraction`, `movementQuality.ts` checks support for the joints the movement uses. The measurement functions and `assessMovementAnalysis` then decide which readings and observations each rep supports.
 
+For squats, `squat.ts` computes measurements and highlights on the intervals from `detectCycles`. It then calls `refineSquatBoundaries` in `cycles.ts` for the times returned to replay and the benchmark. Assessment uses the measured values and their evidence frames. [Squat timing](METHODOLOGY.md#timing-for-complete-squats)
+
 The analysis keeps the intended arm plane and requested view alongside the torso view check. A confirmed opposite view can change the squat protocol. An arm conflict leaves no effective protocol and shows task confirmation or retake guidance. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
 
 The synthetic front squat supplies generated landmarks to the same review functions. The sample loader brings in the fixture on demand. Its SVG draws the nearest pose frame and publishes play and seek times to the same clock used by local replay, charts, and evidence buttons. The workbench marks the source explicitly and starts the sample investigation without reading History. History saving and local capture diagnostics appear only for local clips.

@@ -62,7 +62,13 @@ Freeze the labeling instructions and catalog before running held-out predictions
 
 Batch 2 remains the historical held-out evaluation of v8.5. For v8.6, the 12 timed Batch 2 squat clips and their 36 annotated repetitions serve as development data only. Independent evaluation of v8.6 requires fresh recordings and blind labels in Batch 2B.
 
-The private development manifest uses `SQ_TIMING_V86_*` aliases to keep the original catalog IDs reserved for held-out scoring. Each case records its source clip ID and pose checksum. Replay the copied exports with `node scripts/benchmark.mjs --manifest benchmarks/private/dev-timing-v86/annotations.v1.json`. Phase A (`4207702`) matched the frozen v8.5 report (`c565bb2`) on all 36 timing pairs, with no missed or extra reps. Start, bottom and end MAE were 549.0, 43.7 and 385.1 ms. Mean temporal IoU was 0.6645 and the minimum was 0.556.
+The private development manifest uses `SQ_TIMING_V86_*` aliases to keep the original catalog IDs reserved for held-out scoring. Each case records its source clip ID and pose checksum. Run `node scripts/benchmark.mjs --manifest <development-manifest>` on the copied exports. Phase A (`4207702`) matched the frozen v8.5 report (`c565bb2`) on all 36 timing pairs, with no missed or extra reps. Start, bottom and end MAE were 549.0, 43.7 and 385.1 ms. Mean temporal IoU was 0.6645 and the minimum was 0.556.
+
+Phase B used the same references to evaluate Candidate C. Score start and end against the [refined squat intervals](METHODOLOGY.md#timing-for-complete-squats). Count and bottom come from cycle confirmation. Measurements, highlights and assessment evidence use the original intervals. Phase B matched all 36 reps. Start, bottom and end MAE were 185.1, 43.7 and 138.8 ms. Mean temporal IoU was 0.8871. [Development results and limitations](VALIDATION.md#version-86-development-improvements)
+
+### Planned Batch 2B evaluation
+
+Use a fresh catalog for the 12 primary clips, balanced across front and side, and four supplemental challenge clips. Keep the recordings and labels out of development and tuning. Seal the new inputs and evaluated build before scoring. Report the challenge cases separately from the primary results. The historical Batch 2 catalog and report stay frozen.
 
 ## 2. Blind reference labeling
 

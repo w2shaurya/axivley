@@ -85,11 +85,15 @@ For an uncertain view, squat counting can still use bilateral midpoints when the
 
 ### Timing for complete squats
 
-After confirmation, search backward from the start and forward from the end for the first three-sample window where hip motion settles. The search stops at a missing hip sample, a gap over 150 ms, a neighboring rep or a new excursion above 5% hip drop.
+The 12% entry and 5% return thresholds confirm the squat. The 500 ms minimum duration and 250 ms spacing apply to these original times. Once the detector confirms a complete squat, Candidate C (the guarded hybrid) combines a local slope check with a test for settled standing. It can extend either end of the interval independently.
+
+Search backward from the confirmed start and forward from the confirmed end for the first three-sample window where hip motion settles. Stop at a missing raw or filtered hip sample, a gap over 150 ms, a neighboring rep or a new excursion above 5% hip drop.
 
 Read the window from the rep outward. Divide the first drop minus the last by elapsed seconds. Continue while this rate exceeds 2 percentage points per second. At the first slower window, require an absolute rate of at most 2, a median within 2.5 percentage points of standing and a range of at most 0.5 percentage points. The center must be at least three samples from the confirmed boundary. The drop from that boundary to the center must equal or exceed the larger of 0.5 percentage points and three times the median absolute deviation in the window.
 
-Use the center timestamp for replay and timing comparisons. Keep the confirmed boundary if the search fails. If two reps would share a sample, keep both facing boundaries. Measurements and highlights use the original confirmed intervals. The bottom, count and partial reps retain their original timing and classification.
+Use the center timestamp for replay and timing comparisons. Keep the confirmed boundary if the search fails. If two reps would share a sample, restore the earlier rep’s end and the later rep’s start. Recalculate duration from the resulting times. Counts, bottom timestamps, partial reps and arm raises retain the detector’s results.
+
+Calculate measurements and highlights on the original confirmed intervals. For example, a lateral hip shift before the confirmed start can appear in replay without changing the measured peak. The 15% hip-drop cutoff for knee measurements and the [assessment thresholds](ASSESSMENT_RULES.md) stay the same.
 
 ### Front view
 

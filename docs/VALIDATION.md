@@ -1,4 +1,6 @@
-# Kinema Day 8 validation
+# Kinema validation
+
+## Day 8 checks
 
 Day 8 checks the deterministic pose-to-assessment pipeline, confirmed camera view changes, and the phase used for front squat knee offset. The comparison ran the same inputs with baseline `f39665e` (measurement `3a.1`, rules `4.1`) and Day 8 (measurement and rules `8.1`). The two real clips are development recordings from one person.
 
@@ -142,7 +144,9 @@ Use one matrix per pipeline and movement. Report labeled request cases and exact
 | Pipeline | Movement | Condition | Stage | Reason | Affected / attempted | Reference or result still available |
 | --- | --- | --- | --- | --- | ---: | --- |
 
-## Batch 2 — Held-out squats (v8.5, `c565bb2`)
+## Frozen 8.5 held-out evaluation
+
+### Batch 2 — Held-out squats (v8.5, `c565bb2`)
 
 The squat-only fallback covered 24 clips from the same participant in two sessions separated by a break of about five minutes and a setup reset. One rater completed prediction-blinded intra-rater repeat labeling. Passes A and B matched on 77/108 timestamps exactly and 98/108 within 34 ms. The mean absolute difference was 16.1 ms. The rater adjudicated 10 differences of at least 66 ms before unblinding. Independent multi-rater agreement was not measured.
 
@@ -175,3 +179,24 @@ Manual digitization aligned 12/12 frames at 0 ms. After unblinding, a separate a
 | Side hip drop (pp) | 1.90 | 1.90 |
 
 [Batch 2 results](evaluation/BATCH_2_RESULTS.md) · [Limitations](evaluation/LIMITATIONS.md) · [Error analysis](evaluation/ERROR_ANALYSIS.md)
+
+## Version 8.6 development improvements
+
+Both phases used the same 12 timed Batch 2 clips and 36 labeled squats for development. The team had already seen the labels and errors when choosing the boundary method. These clips count only as development data for 8.6.
+
+Phase A (`4207702`) added movement-specific tracking checks, distinguished knee and hip positions from changes since standing, and reported the triggering rep alongside the clip median. The timing replay reproduced the frozen 8.5 results. Phase B (`a8f7d3d`) applied [Candidate C](METHODOLOGY.md#timing-for-complete-squats) after cycle confirmation. Both runs matched all 36 reps with no misses or extras.
+
+| Development metric | Phase A | Phase B |
+| --- | ---: | ---: |
+| Start mean absolute error (ms) | 549.0 | 185.1 |
+| Bottom mean absolute error (ms) | 43.7 | 43.7 |
+| End mean absolute error (ms) | 385.1 | 138.8 |
+| Mean temporal intersection over union (IoU) | 0.6645 | 0.8871 |
+
+Start error still averaged more than 200 ms in three overlapping groups. Mean absolute error was 253.8 ms for side views (18 reps), 361.2 ms for standard clips (6 reps) and 244.2 ms for slower clips (6 reps).
+
+The filtered bottom stayed 43.7 ms late on average. The earlier [raw hip-drop comparison](evaluation/ERROR_ANALYSIS.md) found a mean signed lag of 30.75 ms. The cause remains open. A paused seek can finish before a frame callback arrives. Even when a callback supplies a presentation timestamp, it cannot establish which pixels the model read. Offline replay uses requested sample times.
+
+## Planned independent Batch 2B evaluation
+
+Independent held-out validation of 8.6 requires fresh recordings and blind labels. The plan calls for 12 primary squat clips balanced across front and side views and four supplemental challenge clips. Freeze the build, catalog and labeling instructions before inspecting predictions. Report the primary and challenge results separately, including count coverage, refusals, missed and extra reps, timing errors and overlap. [Benchmark protocol](BENCHMARK_PROTOCOL.md)
