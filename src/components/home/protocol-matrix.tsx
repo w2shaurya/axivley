@@ -4,7 +4,7 @@ import { protocolHref, protocolKeys, protocols, type ProtocolKey } from "@/lib/p
 const measurements = {
   "squat-front": {
     scale: "Hip drop · % of standing hip-to-ankle span",
-    detail: "Downward hip drop is positive. Knee offset and hip shift are percentages of standing pelvic width. Positive means inward for the knee and toward your left for the hips.",
+    detail: "Knee and hip positions use % of neutral pelvic width. Changes from standing use percentage points (pp). Positive means inward for the knee and toward your left for the hips.",
     withheld: "Knee flexion.",
   },
   "squat-side": {

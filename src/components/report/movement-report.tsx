@@ -19,6 +19,7 @@ export function MovementReport({ input, request }: { input: Parameters<typeof mo
       <section className="report-section">
         <h2>Movement measurements</h2>
         {report.comparisonNotice && <p>{report.comparisonNotice}</p>}
+        {report.front && <p>{report.front.guide}</p>}
         {report.metrics.length ? <ReportRows rows={report.metrics.map(({ label, value, status, convention }) => ({
           label, value: `${value}${status === "partial" ? " · Partial" : ""} · ${convention}`,
         }))} /> : <p>No movement measurements are available for this view and tracking.</p>}
@@ -35,12 +36,22 @@ export function MovementReport({ input, request }: { input: Parameters<typeof mo
           </tr>)}</tbody>
         </table>}
       </section>
+      {report.front && <section className="report-section">
+        <h2>Front squat positions and changes</h2>
+        <ReportRows rows={report.front.rows} />
+        <p>Each comparison describes one frame. Position may change direction elsewhere in the rep.</p>
+        {report.front.reps.map(rep => <section key={rep.repIndex}>
+          <h3>Rep {rep.repIndex}</h3>
+          <ReportRows rows={rep.rows} />
+        </section>)}
+      </section>}
       <section className="report-section">
         <h2>Review findings</h2>
         {!report.findings.length && <p>No review findings are shown for the available measurements.</p>}
         {report.findings.map(finding => <section key={finding.id}>
           <h3>{finding.title}</h3>
           <p>{finding.detail}</p>
+          {finding.cue && <p>{finding.cue}</p>}
           <ReportRows rows={finding.readings} />
           {finding.recurrence.length > 0 && <ul>{finding.recurrence.map(text => <li key={text}>{text}</li>)}</ul>}
           {finding.jump && <p>Evidence frame · {finding.jump}</p>}

@@ -13,7 +13,7 @@ it("prints the shallow squat count with both knee readings unavailable", () => {
   const investigation = startInvestigation(1, review.analysis, review.assessment, review.quality);
   const report = movementReport({ ...review, source: "local", investigation }, request);
   expect(report.session).toContainEqual({ label: "Complete reps", value: "1" });
-  for (const label of ["Left knee offset", "Right knee offset"]) {
+  for (const label of ["Left knee median positional peak", "Right knee median positional peak"]) {
     expect(report.metrics).toContainEqual(expect.objectContaining({ label, status: "unavailable", value: "Unavailable" }));
   }
   expect(report.findings.some(finding => finding.id === "front_squat_knee_medial_offset")).toBe(false);
@@ -32,8 +32,8 @@ it("annotates the synthetic report with actual versions, measurements, recurrenc
     { label: "Measurement configuration", value: session.analysis.configVersion },
     { label: "Assessment rules", value: session.assessment.rulesVersion },
   ]));
-  expect(report.metrics.map(({ value }) => value)).toEqual(expect.arrayContaining(["15.0%", "15.0\u00a0pp"]));
-  expect(report.findings[0].recurrence.join(" ")).toMatch(/3 of 3 eligible reps affected.*2000 ms/);
+  expect(report.metrics.map(({ value }) => value)).toEqual(expect.arrayContaining(["+15.0%", "+15.0\u00a0pp"]));
+  expect(report.findings[0].recurrence.join(" ")).toMatch(/3 of 3 eligible reps above the review range.*2000 ms/);
   expect(report.findings[0].jump).toContain("2000 ms");
   expect(report.reps[0].start).toContain(`${session.analysis.reps[0].startMs} ms`);
 });

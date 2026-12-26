@@ -1,3 +1,4 @@
+import { currentFrontSquat, legacyFrontSquat } from "@/lib/history/history-fixture.test-support";
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -70,7 +71,7 @@ it("filters protocols, switches chart units, and compares both directions with e
   expect(baselinePicker.value).toBe("baseline");
   expect(comparisonPicker.value).toBe("later");
   expect(within(compare).getByRole("cell", { name: "+6.4°" })).toBeTruthy();
-  expect(within(compare).getByRole("cell", { name: "-3.2%" })).toBeTruthy();
+  expect(within(compare).getByRole("cell", { name: /-3.2\s+pp/ })).toBeTruthy();
   expect(within(compare).getByText(/measured side differs/i)).toBeTruthy();
   expect(within(compare).getByText(/limited assessment/i)).toBeTruthy();
   expect(within(compare).getByText(/Baseline Neutral.*Comparison Review/)).toBeTruthy();
@@ -152,4 +153,13 @@ it("keeps whole-pose caution distinct from the saved assessment across versions"
   expect(list.getAllByText("Whole-pose tracking · caution")).toHaveLength(2);
   expect(list.getByText("Movement analysis · assessed")).toBeTruthy();
   expect(list.getByText("Movement analysis · partial")).toBeTruthy();
+});
+
+it("shows saved front squat event times and a percentage-point comparison", () => {
+  seed(legacyFrontSquat(), currentFrontSquat());
+  render(<HistoryPage />);
+  chooseProtocol("squat-front");
+  expect(screen.getAllByText(/\+10.8% · Rep 1 at 2.000/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/-4.0\s+pp · Rep 2 at 5.400/).length).toBeGreaterThan(0);
+  expect(screen.getByRole("cell", { name: /-5.5\s+pp/ })).toBeTruthy();
 });

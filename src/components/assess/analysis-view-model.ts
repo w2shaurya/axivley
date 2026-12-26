@@ -3,11 +3,12 @@ import type { Highlight, MovementAnalysisResult, Rep, Series, SummaryMetric } fr
 export type ChartRow = Record<string, number | null> & { timestampMs: number };
 export type ChartGroup = { unit: Series["units"]; label: string; series: Series[]; rows: ChartRow[] };
 
-const chartUnits = [["°", "Joint angles (°)"], ["%", "Depth and offsets (%)"], ["pp", "Changes from neutral (pp)"]] as const;
+const chartUnits = [["°", "Joint angles (°)"], ["%", "Depth and offsets (%)"], ["pp", "Changes from standing (pp)"]] as const;
 
 export function buildChartGroups(series: Series[]): ChartGroup[] {
   return chartUnits.flatMap(([unit, label]) => {
-    const traces = series.filter((trace) => trace.units === unit && trace.smoothed.some(Number.isFinite));
+    const traces = series.filter((trace) => trace.units === unit && trace.smoothed.some(Number.isFinite))
+      .map(trace => ({ ...trace, label: trace.label.replace("from neutral", "from standing").replace("Hip excursion", "Hip change") }));
     if (!traces.length) return [];
 
     const rowsByTime = new Map<number, ChartRow>();
@@ -93,4 +94,16 @@ export function formatTime(timestampMs: number) {
 
 export function turningPointLabel(movement: MovementAnalysisResult["movement"]) {
   return movement === "squat" ? "Bottom" : "Peak";
+}
+
+export function chartEvents(front: import("@/lib/assessment/types").FrontSquatReview, unit: Series["units"]) {
+  const events = [];
+  for (const [name, review] of [["Left knee", front.knees.left], ["Right knee", front.knees.right], ["Hip", front.hip]] as const) {
+    const peak = review.trigger;
+    if (!peak) continue;
+    if (unit === "%") events.push({ ...peak, label: name + " review peak" });
+    if (unit === "pp" && peak.change.status === "available") events.push({ ...peak, label: name + " change at review peak" });
+  }
+  if (unit === "pp" && front.hip.maxExcursion) events.push({ ...front.hip.maxExcursion, label: "Largest hip excursion" });
+  return events;
 }

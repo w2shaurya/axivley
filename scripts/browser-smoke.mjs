@@ -187,8 +187,9 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await page.key("Home");
   await page.key("ArrowRight");
   await waitFor("keyboard scrub", () => page.evaluate(selector => document.querySelector(selector)?.value === "1", timeline));
-  await page.click('[aria-label="Chart measurement unit"] button', "Changes from neutral (pp)");
-  await page.see("chart after unit switch", '[aria-label="Chart legend"]', "Right knee change from neutral");
+  await page.click('[aria-label="Chart measurement unit"] button', "Changes from standing (pp)");
+  await page.see("chart after unit switch", '[aria-label="Chart legend"]', "Right knee change from standing");
+  await page.see("standing comparison", '[aria-label="Movement observations"]', "farther inward than it was while standing");
   await page.see("recurrence badge", '[aria-label="Repetition evidence"]', "3 of 3");
   await check("replay, chart, and recurrence");
 

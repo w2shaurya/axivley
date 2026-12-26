@@ -62,6 +62,7 @@ export type Decision =
 export type InvestigationState = {
   runId: number;
   revision: number;
+  hip?: import("../assessment/types").FrontSquatReview["hip"];
   observations: readonly AssessmentObservation[];
   evidence: Evidence;
   completeRepCount: number | null;

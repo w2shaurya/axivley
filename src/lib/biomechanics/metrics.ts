@@ -38,3 +38,13 @@ export function peaks(trace: Series, reps: Rep[], convention: string, absolute =
   });
   return summarize(reps, values, trace.id, trace.label, trace.units, convention);
 }
+
+/** Sample filtered image-plane change (pp, positive toward anatomical left for hips) at observed peak times in clip ms. */
+export function sampleAtPeaks(trace: Series, points: RepValue[]): RepValue[] {
+  const indices = new Map(trace.timestampsMs.map((time, index) => [time, index]));
+  return points.map(({ repIndex, value, timestampMs }) => {
+    const index = timestampMs === null ? undefined : indices.get(timestampMs);
+    const sample = index === undefined || value === null || trace.raw[index] === null ? null : trace.smoothed[index];
+    return Number.isFinite(sample) ? { repIndex, value: sample, timestampMs } : { repIndex, value: null, timestampMs: null };
+  });
+}

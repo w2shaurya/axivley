@@ -1,10 +1,10 @@
-export function ReportRows({ rows }: { rows: readonly { label: string; value: string }[] }) {
+export function ReportRows({ rows }: { rows: readonly { id?: string; label: string; value: string; context?: string }[] }) {
   return (
     <dl className="report-rows">
-      {rows.map(({ label, value }) => (
-        <div key={label}>
+      {rows.map(({ id, label, value, context }) => (
+        <div key={id ?? label}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd>{value}{context && <small> · {context}</small>}</dd>
         </div>
       ))}
     </dl>

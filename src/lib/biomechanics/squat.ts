@@ -1,7 +1,7 @@
 import type { PoseFrame } from "@/lib/pose/types";
 import { detectCycles, neutralIndices, peakIndex } from "./cycles";
 import { angleABC, joints, midpoint, trunkAngle } from "./geometry";
-import { peaks, series, summarize } from "./metrics";
+import { peaks, series, summarize, sampleAtPeaks } from "./metrics";
 import { coverage, interpolateGaps, quantile } from "./signal";
 import type { Context, Highlight, MeasurementError, Measures, Pipeline, PixelFrame, Rep, Sample, Series, Side, SummaryMetric, TrackingSource } from "./types";
 import { selectSide } from "./viewCheck";
@@ -96,6 +96,12 @@ function eligibleKneePeaks(ctx: Context, offset: Series, drop: Series, eligible:
   return { peaks, highlights };
 }
 
+function standingMetric(reps: Rep[], id: string, label: string, convention: string, value: Sample): SummaryMetric {
+  const meta = { id, label, units: "%" as const, convention,
+    repValues: reps.map(({ repIndex }) => ({ repIndex, value, timestampMs: null })) };
+  return value === null ? { ...meta, status: "unavailable", value } : { ...meta, status: "available", value };
+}
+
 function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: number,
   eligible: boolean[], { reps, neutral, drop }: DropTrace) {
   const name = side === "left" ? "Left knee" : "Right knee";
@@ -105,7 +111,10 @@ function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: n
     const knee = f[kneeIndex], ankle = f[ankleIndex];
     return knee && ankle ? 100 * (knee.x - ankle.x) * medialSign / width : null;
   }), { landmarks });
-  const change = changeFromNeutral(ctx, offset, neutralMedian(offset.raw, neutral),
+  const baseline = neutralMedian(offset.raw, neutral);
+  const alignmentMetric = standingMetric(reps, side + "KneeNeutralAlignment", name + " standing alignment",
+    "Standing " + side + " knee offset from its ankle in % of neutral pelvic width. Medial is positive.", baseline);
+  const change = changeFromNeutral(ctx, offset, baseline,
     `${side}KneeInwardChange`, `${name} change from neutral`, landmarks);
   const { peaks, highlights } = eligibleKneePeaks(ctx, offset, drop, eligible, reps);
   const summarizePeaks = (trace: Series, convention: string) => summarize(reps, peaks.map((peak, i) => {
@@ -114,7 +123,7 @@ function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: n
   }), trace.id, trace.label, trace.units, convention);
   const window = `at ≥ ${ctx.config.kneeOffsetMinHipDropPct}% filtered hip drop`;
   // Centering preserves the ordering of samples, so both measurements use the same peak frame.
-  return { offset, change, highlights,
+  return { offset, change, highlights, alignmentMetric,
     offsetMetric: summarizePeaks(offset, `Peak offset from the ankle ${window}, in % of neutral pelvic width. The neutral hip axis fixes the medial-positive direction.`),
     changeMetric: summarizePeaks(change, `Peak change from neutral ${window}, in percentage points. Positive is more medial.`),
   };
@@ -127,18 +136,15 @@ function hipMeasurements(ctx: Context, width: number, leftSign: number, { reps, 
     return hip && ankle ? 100 * (hip.x - ankle.x) * leftSign / width : null;
   }), { landmarks });
   const value = neutralMedian(offset.raw, neutral);
-  const alignment = {
-    id: "hipNeutralAlignment", label: "Neutral hip alignment", units: "%" as const,
-    convention: "Neutral hip midpoint offset from the ankle midpoint in % of neutral pelvic width. Left is positive.",
-    repValues: reps.map(({ repIndex }) => ({ repIndex, value, timestampMs: null })),
-  };
-  const alignmentMetric: SummaryMetric = value === null
-    ? { ...alignment, status: "unavailable", value }
-    : { ...alignment, status: "available", value };
+  const alignmentMetric = standingMetric(reps, "hipNeutralAlignment", "Neutral hip alignment",
+    "Neutral hip midpoint offset from the ankle midpoint in % of neutral pelvic width. Left is positive.", value);
   const excursion = changeFromNeutral(ctx, offset, value, "hipLateralExcursion", "Hip excursion from neutral", landmarks);
+  const offsetMetric = peaks(offset, reps, "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive.", true);
   return {
-    offset, excursion, alignmentMetric,
-    offsetMetric: peaks(offset, reps, "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive.", true),
+    offset, excursion, alignmentMetric, offsetMetric,
+    changeMetric: summarize(reps, sampleAtPeaks(excursion, offsetMetric.repValues), "hipChangeAtOffsetPeak",
+      "Hip change at positional peak", "pp",
+      "Signed change from neutral hip alignment at the largest-magnitude hip offset from the ankle midpoint, in percentage points. Left is positive."),
     excursionMetric: peaks(excursion, reps, "Largest signed change from neutral alignment in percentage points. Left is positive.", true),
   };
 }
@@ -163,8 +169,12 @@ function frontSquat(ctx: Context, trace: DropTrace): Pipeline {
     reps, highlights: [...left.highlights, ...right.highlights],
     series: [drop, left.offset, right.offset, hip.offset, left.change, right.change, hip.excursion],
     summaryMetrics: [left.offsetMetric, right.offsetMetric, hip.offsetMetric, left.changeMetric, right.changeMetric,
-      hip.alignmentMetric, hip.excursionMetric],
-    limitations: hip.alignmentMetric.value === null ? ["Neutral hip alignment needs both ankles in frame while you stand."] : [],
+      hip.alignmentMetric, hip.excursionMetric, left.alignmentMetric, right.alignmentMetric, hip.changeMetric],
+    limitations: [
+      ...[left, right].flatMap(({ alignmentMetric: metric }) => metric.value === null
+        ? [metric.label + " needs a clear view of the knee and ankle while standing."] : []),
+      ...(hip.alignmentMetric.value === null ? ["Standing hip alignment needs both ankles in frame while you stand."] : []),
+    ],
   };
 }
 

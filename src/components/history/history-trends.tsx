@@ -33,6 +33,9 @@ export function HistoryTrends({ trend }: { trend: ReturnType<typeof buildLongitu
             ))}
           </div>
           <Caveats items={trend.caveats} />
+          {group.series.some(item => item.label.includes("knee") || item.label.includes("Hip offset")) &&
+            <p className="text-sm text-muted">{group.unit === "%" ? "Front squat positions use % of neutral pelvic width."
+              : "Changes from standing use percentage points (pp)."}</p>}
           <TrendChart group={group} />
         </>
       )}

@@ -1,11 +1,13 @@
 "use client";
 
+import type { FrontSquatReview } from "@/lib/assessment/types";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea,
 } from "recharts";
 import type { Rep } from "@/lib/biomechanics/types";
-import { formatMeasurement, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
+import { chartEvents, formatMeasurement, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
 import { initialPlaybackTime, type ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
@@ -14,6 +16,7 @@ const axisText = { fill: "var(--kinema-muted)", fontSize: 11, fontFamily: "var(-
 const height = 244;
 
 type ChartProps = {
+  front?: FrontSquatReview;
   groups: ChartGroup[];
   reps: Rep[];
   highlights: ReviewInterval[];
@@ -44,7 +47,7 @@ function PlotJump({ rows, durationMs, onJump }: { rows: ChartRow[]; durationMs: 
   );
 }
 
-function ChartPlot({ selected, showRaw, reps, highlights, durationMs, clock, onJump }:
+function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clock, onJump }:
   Omit<ChartProps, "groups" | "turningPoint"> & { selected: ChartGroup; showRaw: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -67,6 +70,8 @@ function ChartPlot({ selected, showRaw, reps, highlights, durationMs, clock, onJ
           {highlights.map(({ seriesId, frameIndex, startMs, endMs }) => startMs === endMs
             ? <ReferenceLine key={`${seriesId}-${frameIndex}`} x={startMs} stroke="var(--kinema-trace-slate)" strokeDasharray="2 3" />
             : <ReferenceArea key={`${seriesId}-${frameIndex}`} x1={startMs} x2={endMs} fill="var(--kinema-trace-slate)" fillOpacity={0.14} />)}
+          {front && chartEvents(front, selected.unit).map(event =>
+            <ReferenceLine key={event.label} x={event.timestampMs} stroke="var(--kinema-accent)" strokeDasharray="3 2" />)}
           {reps.map((rep) => (
             <ReferenceLine key={rep.repIndex} x={rep.peakOrBottomMs} stroke="var(--kinema-caution)" strokeDasharray="4 4" />
           ))}
@@ -147,8 +152,15 @@ export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartPr
           <span aria-hidden="true" className="w-4 border-t border-dashed border-caution" />Rep {turningPoint.toLowerCase()}
         </li> : null}
       </ul>
+      {plot.front && <p className="text-xs text-muted">{group.unit === "%"
+        ? "Hip drop uses standing hip-to-ankle span. Knee and hip offsets use neutral pelvic width."
+        : "Change from standing in percentage points. Positive means farther inward for the knee and farther left for the hips."}</p>}
       <ChartPlot {...plot} selected={group} highlights={visibleHighlights} showRaw={showRaw} onJump={onJump} />
       <SampleJump key={group.unit} group={group} showRaw={showRaw} onJump={onJump} />
+      {plot.front && chartEvents(plot.front, group.unit).map(event =>
+        <button key={event.label} className={buttonClass} onClick={() => onJump(event.timestampMs)}>
+          {event.label} · Rep {event.repIndex} at {formatTime(event.timestampMs)}
+        </button>)}
       {visibleHighlights.length > 0 ? (
         <details className="border-t border-line pt-2 text-sm">
           <summary className="cursor-pointer rounded-control py-1 focus-visible:outline-2 focus-visible:outline-accent">Review highlights ({visibleHighlights.length})</summary>

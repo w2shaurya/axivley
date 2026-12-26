@@ -1,3 +1,5 @@
+import { positionDescription, positionEvidence, positionRecurrence } from "./front-squat";
+import type { FrontSquatReview } from "./types";
 import type { AssessmentRulesConfig } from "./config";
 import {
   evidenceSample, finite, jump, metric, observed, recurrence, repMeasurements, samplesInRep, strongest, withheld, withinBand,
@@ -10,53 +12,51 @@ const flexionId = "side_squat_knee_flexion_range";
 const leanId = "side_squat_forward_trunk_inclination";
 const depthId = "side_squat_depth_consistency";
 
-function medialKnees(input: AssessmentInput, threshold: number): RuleOutcome {
-  const knees = (["left", "right"] as const).map(side => ({ side, points: repMeasurements(input, `${side}KneeOffset`, "%") }));
-  const counts = knees.map(({ side, points }) => recurrence(input, points, { scope: side, unit: "%", threshold }));
-  const peaks = knees.flatMap(({ side, points }) => {
-    const strongestOffset = strongest(points);
-    return strongestOffset ? [{ ...strongestOffset, side }] : [];
+function medialKnees({ knees }: FrontSquatReview): RuleOutcome {
+  const sides = ["left", "right"] as const;
+  const counts = sides.map(side => positionRecurrence(knees[side], side));
+  const measured = sides.filter(side => knees[side].peak);
+  if (!measured.length) return withheld(kneeId, "missing_metric", undefined, counts);
+  const crossings = sides.flatMap(side => {
+    const trigger = knees[side].trigger;
+    return trigger ? [{ ...trigger, side }] : [];
   });
-  if (!peaks.length) return withheld(kneeId, "missing_metric", undefined, counts);
-  const crossings = peaks.filter(peak => peak.value > threshold);
-  const peak = strongest(crossings);
-  const singleSide = peaks.length === 1 ? peaks[0].side : undefined;
-  const sides = crossings.length === 2 ? "Both knees" : `The ${peak?.side} knee`;
-  const reference = crossings.length === 2 ? "their ankles" : "its ankle";
+  const peak = crossings.sort((a, b) => b.offsetPct - a.offsetPct || a.repIndex - b.repIndex || a.timestampMs - b.timestampMs)[0];
+  const missing = sides.find(side => !knees[side].peak);
+  const detail = crossings.length ? crossings.map(event => positionDescription(event.side, event)).join(" ")
+    : `${missing ? "The measured knee stayed" : "Both measured knees stayed"} within the review range during the measured part of the squat.`;
+  const compare = crossings.every(event => event.change.status === "available");
   return observed({
-    id: kneeId,
-    category: peak ? "alignment" : "consistency",
-    severity: peak ? "review" : "neutral",
-    title: peak ? "Medial knee offset" : "Knee offset within the review band",
-    detail: peak
-      ? `${sides} measured more than ${threshold}% of neutral pelvic width inward from ${reference} during the eligible squat phase.`
-      : `Knee offset stayed within the review band ${singleSide ? `for the measured ${singleSide} knee` : "on both sides"} during the eligible squat phase.`,
-    evidence: peaks.map(({ side, value }) => ({
-      metricLabel: `${side === "left" ? "Left" : "Right"} peak medial offset`, observedValue: value, unit: "%",
-      ruleDescription: `Review above ${threshold}% of neutral pelvic width inward from the ankle during the eligible squat phase.`,
-    })),
-    cue: peak ? "Try guiding your knees toward the middle toes as you lower and stand." : "Keep the same stance and pace when comparing another set.",
-    jumpTarget: peak ? jump(peak, `${peak.side} knee offset`) : undefined,
+    id: kneeId, category: peak ? "alignment" : "consistency", severity: peak ? "review" : "neutral",
+    title: peak ? "Knee position inside the ankle" : "Knee position within the review range",
+    detail, evidence: measured.flatMap(side => positionEvidence(side, knees[side])),
+    cue: !peak ? "Keep the same stance and pace when comparing another set."
+      : compare ? "Replay the squat and compare where your knee sits relative to your ankle while standing and at the marked frame."
+      : "Replay the marked frame to see where your knee sits relative to your ankle.",
+    jumpTarget: peak ? { repIndex: peak.repIndex, timestampMs: peak.timestampMs, label: `Rep ${peak.repIndex} ${peak.side} knee offset` } : undefined,
     recurrence: counts,
-  }, singleSide ? {
-    id: kneeId, reason: "missing_metric", detail: `The ${singleSide === "left" ? "right" : "left"} knee had no reliable peak in a complete rep.`,
-  } : undefined);
+  }, missing ? { id: kneeId, reason: "missing_metric", detail: `The ${missing} knee had no reliable peak in a complete rep.` } : undefined);
 }
 
-function lateralHip(input: AssessmentInput, threshold: number): RuleOutcome {
-  const points = repMeasurements(input, "hipDisplacement", "%");
-  const counts = [recurrence(input, points, { scope: "overall", unit: "%", threshold, magnitude: Math.abs })];
-  const peak = strongest(points, Math.abs);
-  if (!peak) return withheld(hipId, "missing_metric", undefined, counts);
-  const magnitude = Math.abs(peak.value);
-  if (magnitude <= threshold) return withinBand;
-  const side = peak.value > 0 ? "left" : "right";
+function lateralHip({ hip }: FrontSquatReview): RuleOutcome {
+  const counts = [positionRecurrence(hip, "overall")];
+  if (!hip.peak) return withheld(hipId, "missing_metric", undefined, counts);
+  const peak = hip.trigger;
+  if (!peak) return withinBand;
+  const side = peak.offsetPct > 0 ? "left" : "right";
+  const evidence = positionEvidence("hip", hip);
+  if (hip.maxExcursion) {
+    const { repIndex, timestampMs, changePp } = hip.maxExcursion;
+    evidence.push({ metricLabel: "Largest hip excursion from standing", observedValue: changePp, unit: "pp",
+      ruleDescription: "Largest change from standing in either direction. This has its own measured time.",
+      sample: { repIndex, timestampMs } });
+  }
   return observed({
-    id: hipId, category: "alignment", severity: "review", title: `Hip offset toward your ${side}`,
-    detail: `At the marked frame, your hip midpoint was to the ${side} of the midpoint between your ankles.`,
-    evidence: [{ metricLabel: "Largest hip offset from ankle midpoint", observedValue: magnitude, unit: "%",
-      ruleDescription: `Review above ${threshold}% of neutral pelvic width in either direction.` }],
-    cue: "Check where your hips line up over your ankles in your starting stance.", jumpTarget: jump(peak, "hip offset"),
+    id: hipId, category: "alignment", severity: "review", title: `Hip position ${side} of the ankle midpoint`,
+    detail: positionDescription("hip", peak), evidence,
+    cue: peak.change.status === "available" ? "Compare the center of your hips while standing and at the marked frame."
+      : "Replay the marked frame to see where your hips sit relative to your ankles.",
+    jumpTarget: { repIndex: peak.repIndex, timestampMs: peak.timestampMs, label: `Rep ${peak.repIndex} hip offset` },
     recurrence: counts,
   });
 }
@@ -136,8 +136,8 @@ function depthConsistency(input: AssessmentInput, config: AssessmentRulesConfig)
   });
 }
 
-export function assessSquat(input: AssessmentInput, config: AssessmentRulesConfig): RuleOutcome[] {
-  return input.analysis.viewCheck.effectiveView === "front"
-    ? [medialKnees(input, config.medialKneeOffsetPct), lateralHip(input, config.lateralHipOffsetPct)]
+export function assessSquat(input: AssessmentInput, config: AssessmentRulesConfig, front?: FrontSquatReview): RuleOutcome[] {
+  return front
+    ? [medialKnees(front), lateralHip(front)]
     : [kneeFlexion(input, config), squatTrunk(input, config.forwardSquatLeanDeg), depthConsistency(input, config)];
 }

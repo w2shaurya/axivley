@@ -27,7 +27,7 @@ test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-lef
   expect(result.series.map(s => s.id)).toEqual(["hipDrop", "leftKneeOffset", "rightKneeOffset", "hipDisplacement",
     "leftKneeInwardChange", "rightKneeInwardChange", "hipLateralExcursion"]);
   expect(result.summaryMetrics.map(m => m.id)).toEqual(["leftKneeOffset", "rightKneeOffset", "hipDisplacement",
-    "leftKneeInwardChange", "rightKneeInwardChange", "hipNeutralAlignment", "hipLateralExcursion"]);
+    "leftKneeInwardChange", "rightKneeInwardChange", "hipNeutralAlignment", "hipLateralExcursion", "leftKneeNeutralAlignment", "rightKneeNeutralAlignment", "hipChangeAtOffsetPeak"]);
   result.summaryMetrics.slice(0, 3).forEach((metric, i) => {
     expect(metric.value).toBeCloseTo([0, 15, 10][i], 9);
     metric.repValues.forEach(v => expect(v.value).toBeCloseTo([0, 15, 10][i], 9));
@@ -296,4 +296,16 @@ test("keeps profile counts when the near knee leaves the image", () => {
   const result = run(input);
   expect(result).toMatchObject({ measuredSide: "right", completeRepCount: 3 });
   expect(result.summaryMetrics.find(metric => metric.id === "kneeFlexion")?.repValues[0].value).toBeNull();
+});
+
+test("includes the exact filtered 15% hip drop boundary", () => {
+  const clip = fixture("squat", "front", { depth: () => 60 });
+  const result = run(clip);
+  const drop = result.series.find(trace => trace.id === "hipDrop")!;
+  const peak = Math.max(...drop.smoothed.filter((value): value is number => value !== null));
+  expect(peak).toBeCloseTo(15, 10);
+  const at = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: peak });
+  const above = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: peak + 0.00001 });
+  expect(at.summaryMetrics.find(m => m.id === "rightKneeOffset")?.value).not.toBeNull();
+  expect(above.summaryMetrics.find(m => m.id === "rightKneeOffset")?.value).toBeNull();
 });

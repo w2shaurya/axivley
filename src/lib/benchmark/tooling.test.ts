@@ -198,6 +198,15 @@ test("parity compares complete reps, review labels and full-precision evidence",
   expect(compareParity(structuredClone(replay), replay)).toEqual({ status: "match" });
   const changed = structuredClone(replay);
   changed.completeRepCount = 0;
+  for (const field of ["detail", "cue"] as const) {
+    const altered = structuredClone(replay);
+    altered.observations[0][field] = "Different wording";
+    expect(compareParity(altered, replay)).toEqual({ status: "different", fields: [`observations[0].${field}`] });
+  }
+  const altered = structuredClone(replay);
+  altered.frontSquat!.knees.right.thresholdPct++;
+  altered.frontSquat!.knees.right.peak!.timestampMs++;
+  expect(compareParity(altered, replay).status).toBe("different");
   changed.observations[0].title = "Different label";
   changed.reps[0].startMs += 1;
   expect(compareParity(changed, replay)).toEqual({

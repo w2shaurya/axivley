@@ -2,6 +2,7 @@ import type { MovementAnalysisResult, MovementQualityReason } from "@/lib/biomec
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { assessArmRaise } from "./arm-raise";
 import { defaultAssessmentRules, type AssessmentRulesConfig } from "./config";
+import { frontSquatReview } from "./front-squat";
 import { assessSquat } from "./squat";
 import type { AssessmentRuleId, MovementAssessmentResult, SuppressedCategory } from "./types";
 
@@ -130,14 +131,17 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
       suppressedCategories: withheldProtocol(analysis, "no_complete_rep", "This measurement needs a complete rep."),
     };
   }
-  const evaluate = analysis.movement === "squat" ? assessSquat : assessArmRaise;
-  const results = evaluate({ analysis, reps }, config);
+  const input = { analysis, reps };
+  const frontSquat = analysis.movement === "squat" && analysis.viewCheck.effectiveView === "front"
+    ? frontSquatReview(input, config) : undefined;
+  const results = analysis.movement === "squat" ? assessSquat(input, config, frontSquat) : assessArmRaise(input, config);
   const observations = results.flatMap(result => result.outcome === "observation" ? [result.observation] : []);
   const suppressed = results.flatMap(result => result.outcome !== "within_band" && result.suppression ? [result.suppression] : []);
   const limited = analysis.assessmentStatus === "partial" || analysis.movementQuality.reliabilityStatus === "caution" ||
     suppressed.some(item => item.reason !== "too_few_reps");
   return {
     rulesVersion, status: limited ? "limited" : "assessed", headline: limited ? "Some measurements are limited" : "Movement observations are ready",
+    ...(frontSquat && { frontSquat }),
     summary: observationSummary(observations.length, limited), scopeDisclaimer, captureGuidance, observations,
     suppressedCategories: [...viewExclusion(analysis), ...suppressed],
   };

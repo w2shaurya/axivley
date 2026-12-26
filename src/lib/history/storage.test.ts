@@ -105,8 +105,8 @@ describe("saved history", () => {
       expect(percent.rows.filter(({ values }) => values[trace.key] === null)).toHaveLength(1);
     }
     expect(percent.series.filter(({ label }) => label === "Left knee offset")).toHaveLength(2);
-    expect(Object.values(change.rows[0].values)).toEqual([null, null, null]);
-    expect(Object.values(change.rows[1].values)).toEqual([0, 0, 0]);
+    expect(Object.values(change.rows[0].values)).toEqual([null, null, null, null]);
+    expect(Object.values(change.rows[1].values)).toEqual([0, 0, 0, 0]);
 
     const previous = { ...after, id: "previous", configVersion: "8.2", rulesVersion: "8.2", savedAtIso: before.savedAtIso };
     expect(await saveSessionRecord(previous)).toEqual({ status: "ok" });

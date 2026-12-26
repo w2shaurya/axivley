@@ -3,7 +3,7 @@ import type { Choices, Outcome, Step } from "@/lib/investigation/types";
 export const questions = {
   capture_setup: "Check your recording setup",
   timing_setup: "Keep timing or adjust the setup?",
-  knee_setup: "How would you compare your starting setup?",
+  knee_setup: "How did your stance and camera position compare with your other recording?",
   arm_plane: "Did you raise both arms out to the sides?",
   arm_visibility: "Did both arms and wrists stay visible?",
 } satisfies Record<Step, string>;
@@ -21,7 +21,7 @@ export const summaries = {
   retry_capture: "Setup to try", finish_capture: "Capture summary", adjust_timing: "Timing and setup",
   finish_timing: "Timing summary", compare_saved: "Compare with your saved squat",
   matched_recheck: "Optional matched re-check", setup_changed: "Starting setup changed",
-  setup_unsure: "Setup comparison is uncertain", knee_summary: "Knee offset summary",
+  setup_unsure: "Setup comparison is uncertain", knee_summary: "Knee position summary",
   arm_comparison: "Compare the recorded arm peaks", withheld_plane: "Arm comparison withheld",
   withheld_visibility: "Arm comparison withheld", no_findings: "Review summary", other_findings: "Review summary",
 } satisfies Record<Outcome, string>;

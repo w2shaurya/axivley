@@ -52,6 +52,10 @@ function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined
                   {region.movementPatternsToReview.filter((pattern) => pattern.protocol === protocol)
                     .map(({ metric, text }) => <li key={metric}>{text}</li>)}
                 </ul>
+                {protocol === "squat-front" && <details className="mt-2 text-sm text-muted">
+                  <summary className="cursor-pointer">How to read the measurements</summary>
+                  <p>Position uses % of neutral pelvic width. Change from standing uses percentage points (pp) at the measured frame.</p>
+                </details>}
                 <Link href={protocolHref(protocol)} prefetch={false}
                   aria-label={`Open in Assess (${protocols[protocol].label})`}
                   className="mt-3 inline-flex min-h-11 items-center rounded-control border border-accent px-3 text-sm font-medium hover:bg-accent/15">

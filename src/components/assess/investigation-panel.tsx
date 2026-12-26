@@ -5,6 +5,7 @@ import { symptomNoteLimit } from "@/lib/investigation/session";
 import { stepOrder, type ArmComparisonDecision, type ArmEvidence, type Evidence, type InvestigationAction,
   type InvestigationState, type ReplayEvidence } from "@/lib/investigation/types";
 import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
+import { hipRows } from "./front-squat-presentation";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 import { choices, questions, summaries } from "./investigation-copy";
@@ -35,7 +36,7 @@ function KneeReadings({ evidence, onJump }: { evidence: Extract<Evidence, { kind
         ))}
       </ul> : null}
       <p className="text-sm text-muted">Offset is the knee’s position relative to its ankle. Change from standing is in percentage points.
-        A positive change means the knee appeared farther inward during the measured phase.</p>
+        A positive change means the knee was farther inward than standing at that frame.</p>
       {evidence.samples.length ? <details className="min-w-0 rounded-control border border-line bg-canvas p-3" open>
         <summary className="cursor-pointer rounded-control text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent">Affected rep evidence</summary>
         <ul className="mt-3 grid gap-3">
@@ -44,9 +45,9 @@ function KneeReadings({ evidence, onJump }: { evidence: Extract<Evidence, { kind
               <p className="font-medium capitalize">Rep {sample.replay.repIndex} · {sample.side} knee</p>
               <p>Standing reference {formatMeasurement(sample.neutralPct, "%")} · Measured offset {formatMeasurement(sample.offsetPct, "%")}
                 {" · "}Change from standing {formatMeasurement(sample.changePp, "pp")}</p>
-              {sample.changePp !== null && sample.changePp <= 0
-                ? <p className="text-muted">The position was flagged, with no measured inward increase from standing in this rep.</p>
-                : null}
+              <p className="text-muted">{sample.changePp === null ? "A reliable change from standing was unavailable."
+                : sample.changePp === 0 ? "The knee position matched standing at this frame."
+                : `At this frame, your knee was inside your ankle and farther ${sample.changePp < 0 ? "outward" : "inward"} than while standing.`}</p>
               <Jump evidence={sample.replay} onJump={onJump} />
             </li>
           ))}
@@ -65,8 +66,8 @@ function SavedKnees({ prior }: { prior: NonNullable<Extract<Evidence, { kind: "k
         {prior.readings.map(({ prior: baseline, current }) => (
           <li key={current.side} className="min-w-0 rounded-control border border-line bg-canvas p-3">
             <p className="font-medium capitalize">{current.side} knee</p>
-            <p>Saved · Offset {formatMeasurement(baseline.offsetPct, "%")} · Change {formatMeasurement(baseline.changePp, "pp")}</p>
-            <p>Current · Offset {formatMeasurement(current.offsetPct, "%")} · Change {formatMeasurement(current.changePp, "pp")}</p>
+            <p>Saved median peaks · Offset {formatMeasurement(baseline.offsetPct, "%")} · Change {formatMeasurement(baseline.changePp, "pp")}</p>
+            <p>Current median peaks · Offset {formatMeasurement(current.offsetPct, "%")} · Change {formatMeasurement(current.changePp, "pp")}</p>
           </li>
         ))}
       </ul>
@@ -189,6 +190,15 @@ export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetu
         {evidence.kind === "knee" ? <KneeReadings evidence={evidence} onJump={onJump} /> : null}
         {evidence.kind === "knee" && evidence.prior && decision.currentStep === "compare_saved"
           ? <SavedKnees prior={evidence.prior} /> : null}
+        {state.hip?.trigger && <section className="grid gap-2 text-sm">
+          <h4 className="font-medium">{state.hip.trigger.change.status === "available"
+            ? "Where were your hips relative to your ankles while standing and at the marked frame?"
+            : "Where were your hips relative to your ankles at the marked frame?"}</h4>
+          {hipRows(state.hip).map(row => <p key={row.label}>{row.label} · {row.value}</p>)}
+          <Jump evidence={{ ...state.hip.trigger, label: `Rep ${state.hip.trigger.repIndex}, hip offset` }} onJump={onJump} />
+          {state.hip.maxExcursion && <Jump evidence={{ ...state.hip.maxExcursion,
+            label: `Rep ${state.hip.maxExcursion.repIndex}, largest hip excursion` }} onJump={onJump} />}
+        </section>}
         {evidence.kind === "arm" && comparison.status === "confirmed"
           ? <ArmReadings reps={evidence.reps} onJump={onJump} /> : null}
         <p className="text-xs text-muted">These readings describe movement in a 2D image. Camera angle and what stays in frame affect what can be measured.</p>

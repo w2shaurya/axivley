@@ -35,13 +35,13 @@ export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump
   return (
     <>
       {comparison.status === "withheld" && <p className="rounded-control border-l-2 border-accent bg-panel px-3 py-2 text-sm text-muted">{comparison.notice}</p>}
-      <AnalysisSummary analysis={visibleAnalysis} sourceLabel={source === "sample" ? syntheticSampleLabel : undefined} />
+      <AnalysisSummary front={visibleAssessment.frontSquat} analysis={visibleAnalysis} sourceLabel={source === "sample" ? syntheticSampleLabel : undefined} />
       <AssessmentPanel assessment={visibleAssessment} onJump={onJump} movementPaused={movementPaused} />
       {groups.length > 0 ? (
-        <AnalysisChart groups={groups} reps={analysis.reps} turningPoint={turningPointLabel(analysis.movement)}
+        <AnalysisChart front={visibleAssessment.frontSquat} groups={groups} reps={analysis.reps} turningPoint={turningPointLabel(analysis.movement)}
           highlights={highlights} durationMs={durationMs} clock={clock} onJump={onJump} />
       ) : null}
-      <RepetitionBreakdown analysis={visibleAnalysis} clock={clock} onJump={onJump} />
+      <RepetitionBreakdown front={visibleAssessment.frontSquat} analysis={visibleAnalysis} clock={clock} onJump={onJump} />
     </>
   );
 }

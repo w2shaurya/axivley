@@ -1,4 +1,5 @@
 import { ruleLabels, type AssessmentEvidence, type AssessmentObservation, type MovementAssessmentResult, type RepRecurrence } from "@/lib/assessment/types";
+import { directional } from "./front-squat-presentation";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass } from "./workbench-styles";
 
@@ -10,13 +11,13 @@ const statusStyles = {
 
 const disclosureClass = "cursor-pointer rounded-control py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent";
 
-function EvidenceChip({ evidence }: { evidence: AssessmentEvidence }) {
+function EvidenceChip({ evidence, front }: { evidence: AssessmentEvidence; front: boolean }) {
   const { metricLabel, observedValue, unit, ruleDescription, sample } = evidence;
   const rounded = Number(observedValue.toFixed(unit === "ms" ? 0 : 1));
   return (
     <div className="min-w-0 rounded-control border border-line bg-canvas px-3 py-2">
       <dt className="text-xs text-muted">{metricLabel}</dt>
-      <dd className="mt-1 font-mono text-sm tabular-nums">{formatMeasurement(observedValue, unit)}</dd>
+      <dd className="mt-1 font-mono text-sm tabular-nums">{front && (unit === "%" || unit === "pp") ? directional(observedValue, unit) : formatMeasurement(observedValue, unit)}</dd>
       <dd className="mt-1 text-xs text-muted">{ruleDescription}</dd>
       {sample ? <dd className="mt-1 text-xs text-muted">Rep {sample.repIndex} at {formatTime(sample.timestampMs)}</dd> : null}
       {rounded !== observedValue ? (
@@ -33,7 +34,7 @@ function EvidenceChip({ evidence }: { evidence: AssessmentEvidence }) {
 
 const recurrenceLabels = { overall: null, left: "Left", right: "Right", paired: "Both arms" };
 
-function RecurrenceRow({ row }: { row: RepRecurrence }) {
+function RecurrenceRow({ row, front }: { row: RepRecurrence; front: boolean }) {
   const { scope, unit, sideEligibleReps, eligibleReps, completedReps } = row;
   const label = recurrenceLabels[scope];
   const count = row.status === "unavailable" ? "Measurement unavailable"
@@ -44,22 +45,22 @@ function RecurrenceRow({ row }: { row: RepRecurrence }) {
     <li className="grid gap-1 text-xs text-muted">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {label ? <span className="font-medium">{label}</span> : null}
-        <span className="rounded-control border border-line bg-canvas px-2 py-1 font-medium text-ink">{count}</span>
+        <span className="rounded-control border border-line bg-canvas px-2 py-1 font-medium text-ink">{count}{front && row.status === "available" ? " above the review range" : ""}</span>
         {row.affectedReps !== null && eligibleReps < completedReps ? <span>{completedReps} complete reps</span> : null}
       </div>
       {sideEligibleReps ? <p>Reps eligible by arm · Left {sideEligibleReps.left} of {completedReps} · Right {sideEligibleReps.right} of {completedReps}</p> : null}
       {row.status === "available" ? (
-        <p>Median {formatMeasurement(row.medianValue, unit)} · Extreme {formatMeasurement(row.extremeValue, unit)} · Rep {row.evidence.repIndex} at {formatTime(row.evidence.timestampMs)}</p>
+        <p>Median {formatMeasurement(row.medianValue, unit)} · {front ? "Positional peak" : "Extreme"} {formatMeasurement(row.extremeValue, unit)} · Rep {row.evidence.repIndex} at {formatTime(row.evidence.timestampMs)}</p>
       ) : null}
       {pairs ? <p>Peak times · Left {formatTime(pairs.left)} · Right {formatTime(pairs.right)}</p> : null}
     </li>
   );
 }
 
-function Recurrence({ rows }: { rows: readonly RepRecurrence[] }) {
+function Recurrence({ rows, front = false }: { rows: readonly RepRecurrence[]; front?: boolean }) {
   return (
     <ul aria-label="Repetition evidence" className="grid gap-2">
-      {rows.map(row => <RecurrenceRow key={row.scope} row={row} />)}
+      {rows.map(row => <RecurrenceRow key={row.scope} row={row} front={front} />)}
     </ul>
   );
 }
@@ -69,6 +70,7 @@ function ObservationCard({ observation, onJump, movementPaused }: {
   onJump: (timestampMs: number) => void;
   movementPaused: boolean;
 }) {
+  const front = observation.id.startsWith("front_squat_");
   const { title, severity, detail, evidence, cue, jumpTarget, recurrence } = observation;
   return (
     <li className="grid min-w-0 gap-3 rounded-control border border-line p-3 sm:p-4">
@@ -79,10 +81,14 @@ function ObservationCard({ observation, onJump, movementPaused }: {
         </span>
       </div>
       <p className="text-sm text-muted">{detail}</p>
-      {recurrence?.length ? <Recurrence rows={recurrence} /> : null}
-      <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-        {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} />)}
-      </dl>
+      {recurrence?.length ? <Recurrence rows={recurrence} front={front} /> : null}
+      <details open={!front}>
+        <summary className={disclosureClass}>Measurement details</summary>
+        <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+        {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} front={front} />)}
+        </dl>
+        {front && <p className="text-xs text-muted">Each comparison describes one frame. Position may change direction elsewhere in the rep.</p>}
+      </details>
       {movementPaused ? null : <p className="text-sm">{cue}</p>}
       {jumpTarget ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

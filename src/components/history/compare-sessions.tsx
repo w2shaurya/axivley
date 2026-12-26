@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { savedFrontSquat } from "@/lib/history/front-squat";
+import { frontLabels, frontRows, frontGuide } from "../assess/front-squat-presentation";
 import { compareTwoSessions } from "@/lib/history/compare";
 import type { SavedSessionRecord } from "@/lib/history/record";
 import { Caveats, formatSavedTime, formatValue, historyPanelClass, historySelectClass, numericClass } from "./history-ui";
@@ -71,11 +73,11 @@ export function CompareSessions({ sessions }: { sessions: readonly SavedSessionR
               </tr>
             </thead>
             <tbody>
-              {result.metrics.map(({ id, label, baseline, comparison, delta }) => (
-                <MeasurementRow key={id} label={label}
+              {result.metrics.map(({ id, label, baseline, comparison, delta, deltaUnit }) => (
+                <MeasurementRow key={id} label={frontLabels[id] ?? label}
                   baseline={formatValue(baseline?.value ?? null, baseline?.units)}
                   comparison={formatValue(comparison?.value ?? null, comparison?.units)}
-                  difference={formatValue(delta, baseline?.units, true)} />
+                  difference={formatValue(delta, deltaUnit, true)} />
               ))}
               <MeasurementRow label="Complete reps" baseline={formatValue(baseline.completeRepCount)}
                 comparison={formatValue(comparison.completeRepCount)} difference={formatValue(result.completeRepDelta, undefined, true)} />
@@ -85,6 +87,15 @@ export function CompareSessions({ sessions }: { sessions: readonly SavedSessionR
                 comparison={formatValue(result.repTiming.comparison, "ms")} difference={formatValue(result.repTiming.delta, "ms", true)} />
             </tbody>
           </table>
+          {[baseline, comparison].map((session, index) => {
+            const front = savedFrontSquat(session);
+            return front && <details key={session.id} className="text-sm">
+              <summary className="cursor-pointer">{index ? "Comparison" : "Baseline"} peak frames and standing alignment</summary>
+              <p>{frontGuide}</p>
+              <dl className="grid gap-2">{frontRows(front).map(row =>
+                <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+            </details>;
+          })}
           <div className="grid gap-2 border-t border-line pt-3 text-sm">
             <h3 className="font-medium">Observation changes</h3>
             {result.observationChanges.length ? (

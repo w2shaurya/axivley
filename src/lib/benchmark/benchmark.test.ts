@@ -322,3 +322,12 @@ test("movement tracking rejects a failed primary trace even if whole-pose tracki
   expect(clip).toMatchObject({ qualityStatus: "usable", trackingQualityClass: "unusable", countEligible: false });
   expect(buildBenchmarkReport([clip]).aggregate.quality.acceptance.matrix).toEqual({ rejected: { rejected: 1 } });
 });
+
+test("keeps the pose v1 payload independent of the expanded front squat results", () => {
+  const clip = fixture("squat", "front");
+  const pose = buildPoseExport(clip, evaluatePoseQuality(clip));
+  expect(pose.schemaVersion).toBe("kinema.pose.v1");
+  expect(Object.keys(pose).sort()).toEqual(["clip", "frames", "model", "quality", "schemaVersion"]);
+  expect(JSON.stringify(pose)).not.toMatch(/frontSquat|summaryMetrics|trigger|changePp|recurrence/);
+  expect(runBenchmarkCase(ready, pose).summaryMetrics).toHaveLength(10);
+});

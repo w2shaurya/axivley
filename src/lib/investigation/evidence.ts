@@ -1,3 +1,4 @@
+import type { FrontSquatReview } from "../assessment/types";
 import { finite, inRep } from "@/lib/assessment/measurements";
 import { ruleLabels, type AssessmentObservation, type MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult, Rep, Side, SummaryMetric } from "@/lib/biomechanics/types";
@@ -16,16 +17,13 @@ const metricPoint = (metrics: SummaryMetric[], id: string, unit: SummaryMetric["
     ? { value: point.value, timestampMs: point.timestampMs } : null;
 };
 
-function kneeSamples(analysis: MovementAnalysisResult, reps: Rep[]): KneeEvidence[] {
-  const highlights = new Set(analysis.highlights.map(item => `${item.seriesId}/${item.timestampMs}`));
+function kneeSamples({ knees }: FrontSquatReview, reps: Rep[]): KneeEvidence[] {
   return reps.flatMap(rep => sides.flatMap(side => {
-    const id = `${side}KneeOffset`;
-    const offset = metricPoint(analysis.summaryMetrics, id, "%", rep);
-    if (!offset || !highlights.has(`${id}/${offset.timestampMs}`)) return [];
-    const change = metricPoint(analysis.summaryMetrics, `${side}KneeInwardChange`, "pp", rep);
-    const changePp = change?.timestampMs === offset.timestampMs ? change.value : null;
-    return [{ side, offsetPct: offset.value, changePp, neutralPct: changePp === null ? null : offset.value - changePp,
-      replay: { repIndex: rep.repIndex, timestampMs: offset.timestampMs, label: `Rep ${rep.repIndex}, ${side} knee offset` } }];
+    const review = knees[side];
+    const event = review.events.find(point => point.repIndex === rep.repIndex);
+    if (!event || event.offsetPct <= review.thresholdPct) return [];
+    return [{ side, offsetPct: event.offsetPct, changePp: event.change.changePp, neutralPct: review.standing.alignmentPct,
+      replay: { repIndex: rep.repIndex, timestampMs: event.timestampMs, label: `Rep ${rep.repIndex}, ${side} knee offset` } }];
   }));
 }
 
@@ -135,7 +133,7 @@ function secondaryLimits(analysis: MovementAnalysisResult, assessment: MovementA
   const { summaryMetrics: metrics } = analysis;
   for (const metric of metrics) {
     if (metric.status === "available") continue;
-    if (metric.id.endsWith("KneeInwardChange") || metric.id === "hipLateralExcursion") {
+    if (metric.id.endsWith("KneeInwardChange") || metric.id === "hipLateralExcursion" || metric.id === "hipChangeAtOffsetPeak" || metric.id.endsWith("NeutralAlignment")) {
       withheld.push({ label: metric.label, detail: "Some reps lack a reliable standing reference or movement trace." });
     } else if (metric.id.endsWith("ArmTorsoRelativeAngle")) {
       withheld.push({ label: metric.label, detail: "Some reps lack a reliable shoulder, elbow or hip trace." });
@@ -158,10 +156,10 @@ export function deriveEvidence(analysis: MovementAnalysisResult, assessment: Mov
   if (knee) {
     const rows = [...(knee.recurrence ?? [])];
     const affected = sides.filter(side => rows.some(row => row.scope === side && (row.affectedReps ?? 0) > 0));
-    const samples = kneeSamples(analysis, reps);
+    const samples = assessment.frontSquat ? kneeSamples(assessment.frontSquat, reps) : [];
     const prior = priorKnees(analysis, history, affected);
     return { evidence: { kind: "knee", rows, samples, prior } satisfies Evidence, observations, reps,
-      reason: "The front view flagged an inward knee position during the squat. Compare that position with your standing reference." };
+      reason: knee.detail };
   }
   const arms = observations.filter(({ id }) => armComparisonRules.some(rule => rule === id));
   if (analysis.armComparison?.eligibleReps.length) {
@@ -169,6 +167,8 @@ export function deriveEvidence(analysis: MovementAnalysisResult, assessment: Mov
       reason: arms.length ? "The front recording flagged a difference between arm peaks. Confirm the task before comparing them."
         : "Confirm the movement and wrist visibility to compare your arm peaks.", observations, reps };
   }
+  const hip = observations.find(item => item.id === "front_squat_lateral_hip_shift");
+  if (hip) return { evidence: { kind: "summary", outcome: "other_findings" } satisfies Evidence, observations, reps, reason: hip.detail };
   const limitations = secondaryLimits(analysis, assessment);
   const countOnly = viewCheck.metricEligibility === "count_only";
   if (countOnly || (reps.length && limitations.length)) {

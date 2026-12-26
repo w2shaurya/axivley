@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { fixture, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { frontReviewFixture, fixture, motion, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
@@ -70,16 +70,16 @@ it("renders front squat measurements and valid zero without presenting side meas
   expect(within(summary).getByRole("status").textContent).toBe("Assessed");
   expect(within(summary).getByText("Squat — Front")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
-  expect(within(summary).getByText("Left knee offset").nextElementSibling?.textContent).toBe("0.0%");
-  expect(within(summary).getByText("Right knee change from neutral").nextElementSibling?.textContent).toBe("15.0\u00a0pp");
-  expect(within(summary).getByText("Neutral hip alignment").nextElementSibling?.textContent).toBe("0.0%");
-  expect(within(summary).getByText("Hip excursion from neutral").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
+  expect(within(summary).getByText("Left knee median positional peak").nextElementSibling?.textContent).toBe("0.0%");
+  expect(within(summary).getByText("Right knee median change at positional peaks").nextElementSibling?.textContent).toBe("+15.0\u00a0pp");
+  expect(within(summary).getByText("Hip standing alignment").nextElementSibling?.textContent).toBe("0.0%");
+  expect(within(summary).getByText("Median of largest hip excursions from standing").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
   const rep = screen.getByRole("rowheader", { name: "Rep 1, complete" }).closest("tr")!;
-  expect(within(rep).getByText("Right knee change from neutral").nextElementSibling?.textContent).toBe("15.0\u00a0pp");
-  expect(within(rep).getByText("Hip excursion from neutral").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
+  expect(within(rep).getByText("Right knee change from standing at positional peak").nextElementSibling?.textContent).toContain("+15.0\u00a0pp · Rep 1 at 2.000");
+  expect(within(rep).getByText("Largest hip excursion from standing").nextElementSibling?.textContent).toContain("0.0\u00a0pp");
   const panel = assessmentPanel();
   expect(panel.getByRole("status").textContent).toBe("Assessed");
-  expect(panel.getByText("15.0%")).toBeTruthy();
+  expect(panel.getAllByText("+15.0%")[0]).toBeTruthy();
   expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
   fireEvent.click(panel.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
   expect(onJump.mock.calls).toEqual([[2000]]);
@@ -122,8 +122,8 @@ it.each([1, 5])("renders the review badge for %d of 5 eligible reps", affected =
     if (frameIndex > 100) landmarks[26].x = landmarks[28].x;
   }
   renderReview(clip);
-  const card = assessmentPanel().getByRole("heading", { name: "Medial knee offset" }).closest("li")!;
-  expect(within(card).getByText(`${affected} of 5 eligible reps`)).toBeTruthy();
+  const card = assessmentPanel().getByRole("heading", { name: "Knee position inside the ankle" }).closest("li")!;
+  expect(within(card).getByText(`${affected} of 5 eligible reps above the review range`)).toBeTruthy();
 });
 
 it("jumps to the peak forward trunk sample when it follows the squat bottom", () => {
@@ -152,7 +152,7 @@ it("distinguishes static recordings from partial-only clips", () => {
   const first = renderReview(fixture("squat", "front", { motion: () => 0 }));
   expect(screen.getByText("0 complete reps")).toBeTruthy();
   expect(screen.getByText("No repetitions detected in this clip.")).toBeTruthy();
-  expect(screen.getAllByText("Unavailable")).toHaveLength(6);
+  expect(screen.getAllByText("Unavailable")).toHaveLength(7);
   expect(assessmentPanel().getByRole("status").textContent).toBe("Limited");
   expect(assessmentPanel().queryByRole("list", { name: "Movement observations" })).toBeNull();
   first.unmount();
@@ -240,7 +240,7 @@ it("switches from positional percentages to neutral changes on a separate axis",
   setWidth(550);
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
   expect(screen.getByText(/Review highlights/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Changes from neutral (pp)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Changes from standing (pp)" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(3);
   const readout = screen.getByRole("slider", { name: "Chart sample" }).getAttribute("aria-valuetext");
   expect(readout).toContain("0.0\u00a0pp");
@@ -257,4 +257,15 @@ it("shows usable movement tracking and no squat guidance for a hidden wrist", ()
   expect(screen.getByText("Squat tracking · right side · Usable")).toBeTruthy();
   expect(assessmentPanel().getByRole("status").textContent).toBe("Assessed");
   expect(assessmentPanel().queryByText("For your next recording")).toBeNull();
+});
+
+it("seeks to the hip position and excursion separately and shows one knee crossing", async () => {
+  const { onJump } = renderReview(frontReviewFixture());
+  const chart = within(await screen.findByRole("region", { name: "Movement over time" }));
+  expect(assessmentPanel().getByText("1 of 3 eligible reps above the review range")).toBeTruthy();
+  fireEvent.click(chart.getByRole("button", { name: /Hip review peak.*1.800/ }));
+  fireEvent.click(chart.getByRole("button", { name: "Changes from standing (pp)" }));
+  fireEvent.click(chart.getByRole("button", { name: /Hip change at review peak.*1.800/ }));
+  fireEvent.click(chart.getByRole("button", { name: /Largest hip excursion.*5.400/ }));
+  expect(onJump.mock.calls).toEqual([[1800], [1800], [5400]]);
 });

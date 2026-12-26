@@ -89,17 +89,19 @@ Let `W` be the median neutral distance between the hips in image pixels. Let `s 
 
 | Measurement | Formula and interpretation |
 |---|---|
-| Knee offset (`leftKneeOffset`, `rightKneeOffset`) | `K = 100 × (kneeX − ankleX) × m/W`, in `%`. Use `m = −s` for the left knee and `m = s` for the right knee. Positive is medial and negative is lateral. Each observed sample requires both hips and that leg’s knee and ankle. |
+| Knee offset (`leftKneeOffset`, `rightKneeOffset`) | `K = 100 × (kneeX − ankleX) × m/W`, in `%`. Use `m = −s` for the left knee and `m = s` for the right knee. Positive is medial and negative is lateral. Each observed sample requires that leg’s knee and ankle and a usable clip-wide pelvic reference. |
+| Standing knee alignment (`leftKneeNeutralAlignment`, `rightKneeNeutralAlignment`) | Median observed standing knee offset in `%`. The clip reference has no event timestamp. |
 | Knee change from neutral (`leftKneeInwardChange`, `rightKneeInwardChange`) | `ΔK = K − median(K_neutral)`, in percentage points (`pp`). Positive means more medial than neutral. |
 | Hip offset from ankles (`hipDisplacement`) | `D = 100 × (hipMidX − ankleMidX) × s/W`, in `%`. The hip and ankle midpoints come from the same frame, so moving the feet can change the reading. Positive is anatomical left and negative is right. |
 | Neutral hip alignment (`hipNeutralAlignment`) | `median(D_neutral)`, in `%`. The same clip-wide value accompanies each rep. |
+| Hip change at positional peak (`hipChangeAtOffsetPeak`) | Filtered hip change in `pp` at the exact time of each rep’s largest absolute hip offset. Positive is toward anatomical left. |
 | Hip excursion from neutral (`hipLateralExcursion`) | `ΔD = D − median(D_neutral)`, in `pp`. Positive is toward anatomical left from neutral. |
 
 Use at least two directly observed, finite samples of the corresponding raw offset on the selected neutral frames. Take a separate median for each knee and for the hip alignment. Subtract the median before interpolation and filtering, so both traces use the same neutral reference. Too few reliable neutral samples leaves the corresponding change unavailable. The absolute offset can still be measured where the required landmarks are reliable.
 
-The eligible squat phase is the part of each rep where filtered hip drop is at least 15% of the standing hip-to-ankle span. Within that phase, take the largest signed filtered value for each knee offset and change. A missing phase or unresolved gap within it withholds that leg’s peak. Keep the full raw and filtered traces, including standing transitions. The hip-drop cutoff defines a movement phase. The separate review threshold highlights medial knee positions strictly above 10% of `W` in reliable complete reps.
+The eligible squat phase is the part of each rep where filtered hip drop is at least 15% of the standing hip-to-ankle span. Within that phase, take the largest signed filtered knee offset and read the change at that same frame. A missing phase or unresolved gap within it withholds that leg’s peak. Keep the full raw and filtered traces, including standing transitions. The hip-drop cutoff defines a movement phase. The separate review threshold highlights medial knee positions strictly above 10% of `W` in reliable complete reps.
 
-Take the largest-magnitude filtered hip offset and excursion over the full rep, keeping the sign of each. A gap anywhere in the rep after interpolation withholds the corresponding peak. Summarize available complete-rep knee peaks and hip extrema with the median. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
+Take the largest-magnitude filtered hip offset and excursion independently over the full rep, keeping each sign and timestamp. A gap anywhere in the rep after interpolation withholds the corresponding peak. Summarize available complete-rep knee peaks and hip extrema with the median. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
 
 ### Side view
 
@@ -123,6 +125,6 @@ Both upper-arm readings describe image-plane motion. Shoulder blade motion, tors
 
 A valid static clip has zero completed reps. An ineligible count is `null`. Tracking cautions, reduced wrist confidence, incomplete measurements and partial reps can produce a `partial` analysis. Failed view or primary quality checks produce `unable_to_assess`. Read `countEligible` separately from the view gate and individual measurement statuses.
 
-A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, neutral hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
+A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, standing knee and hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
 
 Camera tilt, perspective, out-of-plane movement, clothing and occlusion can change the apparent ratios and angles. Visibility is a proxy for the nearer side. The lowest observed excursion may differ from neutral if the recording never reaches standing or arms-down posture. Smoothing can attenuate brief peaks or overshoot near abrupt changes. Synthetic tests check arithmetic and event handling. Real-clip count and timing accuracy are pending manual annotation. These measurements describe visible motion and provide no diagnosis, injury prediction or overall health score.

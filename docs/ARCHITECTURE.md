@@ -55,6 +55,8 @@ After a review completes, Save to History writes one `kinema.history.v1` summary
 
 History reads local records after hydration. The storage module validates the collection and each record before displaying it. Reads preserve the stored bytes, and an explicit save or deletion can replace a damaged collection with readable records. Write failures leave the previous collection in place. The History view and summary export label older arm comparisons with unknown confirmation and omit their paired readings. Each delete control asks for confirmation.
 
+Front squat assessment exposes standing references, signed positional peaks, changes at those frames and independent hip excursion times. The review, charts and print report share these events. History reconstructs the events from the saved metrics and complete rep intervals for known 8.5 and 8.6 definitions. The 8.5 knee change can be shown at its matching peak even when the standing alignment itself was never saved.
+
 The comparison module groups sessions by the saved movement and view. Trends use save time on the horizontal axis and preserve missing readings as gaps. The comparison table shows comparison minus baseline when metric ID, unit, and convention match. The fixed anatomical knee offset convention in 8.2 and 8.3 has a separate trend line from 8.1, with differences available only within each definition. Hip offset and elevation from vertical keep their conventions. Torso-relative arm angles appear in sessions that contain them. Earlier arm-raise sessions may use a view Kinema selected automatically, which History notes alongside the readings.
 
 ## Anatomy and movement context

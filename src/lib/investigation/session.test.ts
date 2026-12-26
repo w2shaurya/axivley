@@ -92,11 +92,11 @@ it("shows the same-frame knee offset and negative change separately and uses exi
   expect(answer(state, "changed").decision.currentStep).toBe("setup_changed");
   expect(answer(state, "unsure").decision.currentStep).toBe("setup_unsure");
 
-  const { analysis, quality, assessment } = inputs(input);
+  const { analysis, quality } = inputs(input);
   analysis.summaryMetrics = analysis.summaryMetrics.filter(({ id }) => id !== "leftKneeInwardChange");
-  const noNeutral = startInvestigation(4, analysis, assessment, quality);
+  const noNeutral = startInvestigation(4, analysis, assessMovementAnalysis(analysis, quality), quality);
   expect(noNeutral.evidence).toMatchObject({ samples: expect.arrayContaining([
-    expect.objectContaining({ side: "left", changePp: null, neutralPct: null }),
+    expect.objectContaining({ side: "left", changePp: null, neutralPct: expect.closeTo(27.5) }),
   ]) });
 });
 

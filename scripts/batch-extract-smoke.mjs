@@ -150,6 +150,17 @@ async function main() {
       entry, pose: { ...pose, clip: { ...pose.clip, requestedView: protocols[entry.requestedProtocol].requestedView } },
     }));
   });
+  await withBenchmarkModules(async load => {
+    const { frontReviewFixture, frontSquatOffsets, obscure } = await load("/src/lib/biomechanics/__tests__/fixtures.ts");
+    const { evaluatePoseQuality } = await load("/src/lib/pose/quality.ts");
+    const { buildPoseExport } = await load("exportPose");
+    const clip = frontReviewFixture();
+    const missing = frontSquatOffsets({ knee: () => 15 });
+    obscure(missing, [25], 0, 15);
+    for (const sample of [clip, missing]) {
+      synthetic.push({ entry: synthetic[0].entry, pose: buildPoseExport(sample, evaluatePoseQuality(sample)) });
+    }
+  });
   await checkRuntimeParity(browser, synthetic);
   console.log(`Passed exact Chromium/Node parity for ${synthetic.length} synthetic requests.`);
   const temp = await realpath(tmpdir());

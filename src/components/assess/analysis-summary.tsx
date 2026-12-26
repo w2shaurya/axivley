@@ -1,5 +1,7 @@
+import type { FrontSquatReview } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
+import { directional, frontGuide, frontLabels, frontRows, positionIds } from "./front-squat-presentation";
 import { formatMeasurement } from "./analysis-view-model";
 
 const assessmentStatus = {
@@ -34,7 +36,7 @@ const summaryLabels: Record<string, string> = {
   trunkChange: "Median of each rep’s largest trunk change",
 };
 
-export function AnalysisSummary({ analysis, sourceLabel }: { analysis: MovementAnalysisResult; sourceLabel?: string }) {
+export function AnalysisSummary({ analysis, sourceLabel, front }: { front?: FrontSquatReview; analysis: MovementAnalysisResult; sourceLabel?: string }) {
   const status = assessmentStatus[analysis.assessmentStatus];
   const partialCount = analysis.reps.filter((rep) => rep.status === "partial").length;
   const { effectiveView, effectiveProtocol, status: viewStatus } = analysis.viewCheck;
@@ -80,7 +82,24 @@ export function AnalysisSummary({ analysis, sourceLabel }: { analysis: MovementA
           {Array.from(limitations, (message) => <li key={message}>{message}</li>)}
         </ul>
       ) : null}
-      {analysis.summaryMetrics.length > 0 ? (
+      {front ? <>
+        <p className="text-sm text-muted">{frontGuide}</p>
+        <dl className="grid gap-2">
+          {analysis.summaryMetrics.filter(metric => positionIds.includes(metric.id)).map(metric =>
+            <div key={metric.id} className="flex flex-wrap justify-between gap-2">
+              <dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "%")}</dd>
+            </div>)}
+        </dl>
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Standing alignment and peak frames</summary>
+          <dl className="mt-2 grid gap-2">
+            {frontRows(front).filter(row => !row.label.endsWith("median positional peak")).map(row =>
+              <div key={row.label}><dt className="text-muted">{row.label}</dt><dd>{row.value}</dd></div>)}
+            {analysis.summaryMetrics.filter(metric => metric.units === "pp").map(metric =>
+              <div key={metric.id}><dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "pp")}</dd></div>)}
+          </dl>
+        </details>
+      </> : analysis.summaryMetrics.length > 0 ? (
         <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line min-[410px]:grid-cols-2">
           {analysis.summaryMetrics.map((metric) => (
             <div key={metric.id} className="min-w-0 bg-canvas p-3">

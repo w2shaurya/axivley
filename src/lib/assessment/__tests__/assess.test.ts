@@ -64,7 +64,7 @@ it("keeps a supported knee finding and excludes a cropped ankle from findings an
   const knees = observation(result, "front_squat_knee_medial_offset");
   expect(knees?.severity).toBe("review");
   expect(knees?.jumpTarget?.label).toContain("left knee");
-  expect(knees?.evidence.map(point => point.metricLabel)).toEqual(["Left peak medial offset"]);
+  expect(knees?.evidence.every(point => point.metricLabel.startsWith("Left knee"))).toBe(true);
   expect(knees?.recurrence?.find(row => row.scope === "right")).toMatchObject({ status: "unavailable", eligibleReps: 0 });
   expect(observation(result, "front_squat_lateral_hip_shift")).toBeUndefined();
 });
@@ -165,10 +165,10 @@ describe("squat rules", () => {
     const hip = observation(result, "front_squat_lateral_hip_shift");
     expect(knee?.severity).toBe("review");
     expect(knee?.detail).toContain("right knee");
-    expect(knee?.evidence[1].observedValue).toBeCloseTo(15);
+    expect(knee?.evidence.find(item => item.metricLabel === "Right knee positional peak")?.observedValue).toBeCloseTo(15);
     expect(knee?.jumpTarget).toEqual({ timestampMs: 2000, repIndex: 1, label: "Rep 1 right knee offset" });
-    expect(hip).toMatchObject({ severity: "review", title: "Hip offset toward your right", jumpTarget: { timestampMs: 2000, repIndex: 1 } });
-    expect(hip?.evidence[0].observedValue).toBeCloseTo(15);
+    expect(hip).toMatchObject({ severity: "review", title: "Hip position right of the ankle midpoint", jumpTarget: { timestampMs: 2000, repIndex: 1 } });
+    expect(hip?.evidence.find(item => item.metricLabel === "Hip positional peak")?.observedValue).toBeCloseTo(-15);
     expect(result.suppressedCategories.map(entry => entry.id)).toEqual(["front_view_knee_flexion"]);
   });
 
@@ -188,13 +188,13 @@ describe("squat rules", () => {
     peakValues(analysis, "leftKneeOffset", [10.01]);
     peakValues(analysis, "rightKneeOffset", [10.01]);
     const knee = observation(evaluate(clip, analysis), "front_squat_knee_medial_offset");
-    expect(knee?.detail).toContain("Both knees");
+    expect(knee?.detail).toContain("your left knee");
     expect(knee?.jumpTarget).toMatchObject({ timestampMs: 2000, label: "Rep 1 left knee offset" });
     expect(knee?.recurrence?.[0]).toMatchObject({ affectedReps: 1, extremeValue: 10.01 });
     peakValues(analysis, "leftKneeOffset", [NaN]);
     const missing = evaluate(clip, analysis);
     expect(missing.suppressedCategories).toContainEqual(expect.objectContaining({ id: "front_squat_knee_medial_offset", reason: "missing_metric" }));
-    expect(observation(missing, "front_squat_knee_medial_offset")?.evidence).toHaveLength(1);
+    expect(observation(missing, "front_squat_knee_medial_offset")?.evidence).toHaveLength(4);
   });
 
   it.each([1, 5])("distinguishes %d of 5 crossings of the same unrounded knee threshold", affected => {
@@ -226,9 +226,9 @@ describe("squat rules", () => {
   it("reviews constant medial knee position even with zero change and leaves 13 pp of inward change descriptive", () => {
     const staticPosition = frontSquatOffsets({ knee: () => 15 });
     const staticRule = observation(evaluate(staticPosition), "front_squat_knee_medial_offset");
-    expect(staticRule).toMatchObject({ title: "Medial knee offset", severity: "review" });
-    expect(staticRule?.detail).toContain("during the eligible squat phase");
-    expect(staticRule?.evidence[0].observedValue).toBeCloseTo(15, 9);
+    expect(staticRule).toMatchObject({ title: "Knee position inside the ankle", severity: "review" });
+    expect(staticRule?.detail).toContain("inside your ankle");
+    expect(staticRule?.evidence.find(item => item.metricLabel === "Left knee positional peak")?.observedValue).toBeCloseTo(15, 9);
 
     const inwardChange = frontSquatOffsets({ knee: i => -5 + 13 * motion(i) });
     const result = evaluate(inwardChange);
@@ -239,10 +239,10 @@ describe("squat rules", () => {
   it("describes static hip alignment relative to the ankles even when excursion is zero", () => {
     const clip = frontSquatOffsets({ hip: () => 12 });
     const hip = observation(evaluate(clip), "front_squat_lateral_hip_shift");
-    expect(hip).toMatchObject({ title: "Hip offset toward your left",
-      detail: "At the marked frame, your hip midpoint was to the left of the midpoint between your ankles.",
-      cue: "Check where your hips line up over your ankles in your starting stance.",
-      evidence: [{ metricLabel: "Largest hip offset from ankle midpoint", unit: "%" }],
+    expect(hip).toMatchObject({ title: "Hip position left of the ankle midpoint",
+      detail: expect.stringContaining("matched standing"),
+      cue: "Compare the center of your hips while standing and at the marked frame.",
+      evidence: expect.arrayContaining([expect.objectContaining({ metricLabel: "Hip positional peak", unit: "%" })]),
       jumpTarget: { label: "Rep 1 hip offset" },
     });
     expect(hip?.evidence[0].observedValue).toBeCloseTo(12, 9);

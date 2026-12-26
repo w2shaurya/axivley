@@ -23,6 +23,9 @@ export function formatChartDate(savedAtMs: number) {
 export function formatValue(value: number | null, unit?: HistoryUnit, signed = false) {
   if (value === null) return "Unavailable";
   if (!unit) return signed ? signedCount.format(value) : String(value);
+  if ((unit === "%" || unit === "pp") && value !== 0 && Math.abs(value) < 0.05) {
+    return (signed && value > 0 ? "+" : "") + value + (unit === "%" ? "%" : " pp");
+  }
   const format = signed ? signedMeasurement : measurement;
   return `${format.format(value === 0 ? 0 : value)}${unit === "°" || unit === "%" ? "" : "\u00a0"}${unit}`;
 }

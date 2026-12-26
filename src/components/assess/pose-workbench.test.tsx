@@ -96,7 +96,7 @@ function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front"
 it("renders knee evidence, seeks to its source frame, branches and clears the investigation on clip replacement", async () => {
   const investigation = within(await setupInvestigation(wideStanceSquat(15)));
   expect(investigation.getAllByText(/3 of 3 eligible reps/)).toHaveLength(2);
-  expect(investigation.getAllByText(/no measured inward increase/)).toHaveLength(6);
+  expect(investigation.getAllByText(/farther outward than while standing/)).toHaveLength(6);
   expect(investigation.getAllByText(/Standing reference 27.5%/)).toHaveLength(6);
   const evidence = investigation.getByRole("button", { name: /^Replay Rep 1, right knee offset/ });
   fireEvent.click(evidence);

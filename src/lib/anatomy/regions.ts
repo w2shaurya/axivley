@@ -37,14 +37,14 @@ const regions = [
     relatedMovements: ["squat"],
     overview: "Your knees bend as you lower into a squat and straighten as you stand. Their position relative to your ankles can change as you move.",
     movementPatternsToReview: [
-      { protocol: "squat-front", metric: "kneeOffset", text: "Follow each knee’s inward or outward offset from its ankle, as a percentage of standing hip width." },
+      { protocol: "squat-front", metric: "kneeOffset", text: "Compare each knee’s position relative to its ankle while standing and during the squat." },
       { protocol: "squat-side", metric: "kneeFlexion", text: "Compare the largest bend at the measured knee across reps. A straight leg reads 0° in this view." },
     ],
     recommendedChecks: [
       { protocol: "squat-front", rationale: "A head-on recording shows how each knee moves across the image relative to its ankle." },
       { protocol: "squat-side", rationale: "A profile shows the angle made by the hip, knee, and ankle on the measured side." },
     ],
-    generalMovementCues: ["Notice when the knee’s position changes most as you lower or stand.", "Compare reps that start from a similar stance."],
+    generalMovementCues: ["Pause at the marked frame and compare the knee’s position with standing.", "Compare reps that start from a similar stance."],
     seekCareGuidance: ["Get urgent medical advice if the knee locks, gives way, swells markedly, or cannot bear weight.", "Get urgent medical advice if the knee is hot or red and you feel feverish or unwell."],
   },
   {
@@ -52,11 +52,11 @@ const regions = [
     relatedMovements: ["squat"],
     overview: "As you lower and stand, your pelvis can move side to side over your feet. The front view makes that shift easier to see.",
     movementPatternsToReview: [
-      { protocol: "squat-front", metric: "hipDisplacement", text: "Follow the hip midpoint relative to the ankle midpoint. The shift is reported as a percentage of standing hip width." },
-      { protocol: "squat-front", metric: "kneeOffset", text: "Check where each knee sits relative to its ankle at the frames where the hips move sideways." },
+      { protocol: "squat-front", metric: "hipDisplacement", text: "Compare the center of your hips with the point halfway between your ankles. Check how that position differs from standing." },
+      { protocol: "squat-front", metric: "kneeOffset", text: "Check each knee’s position relative to its ankle at the same frame." },
     ],
-    recommendedChecks: [{ protocol: "squat-front", rationale: "A head-on recording keeps both hips and both ankles in view as the pelvis shifts sideways." }],
-    generalMovementCues: ["Compare the hip position at the start and bottom of each rep.", "Notice whether the shift changes direction during the rep."],
+    recommendedChecks: [{ protocol: "squat-front", rationale: "A head-on recording shows where the hips sit relative to both ankles." }],
+    generalMovementCues: ["Compare the hip position at the start and bottom of each rep.", "Compare the position at the marked frame with your standing position."],
     seekCareGuidance: ["See a clinician if hip pain keeps returning, interrupts sleep, or limits daily activity.", "Get urgent medical advice for sudden severe hip pain or a hip that feels hot and looks swollen."],
   },
   {
@@ -76,7 +76,7 @@ const regions = [
     relatedMovements: ["squat"],
     overview: "In a squat, the shin can tilt as the knee moves relative to the foot. Kinema uses the ankle as a reference for knee position and squat depth.",
     movementPatternsToReview: [
-      { protocol: "squat-front", metric: "kneeOffset", text: "Check where the knee moves inward or outward relative to its ankle in the front recording." },
+      { protocol: "squat-front", metric: "kneeOffset", text: "Check where each knee sits relative to its ankle at the same point in each squat." },
       { protocol: "squat-side", metric: "kneeFlexion", text: "Compare the measured knee bend at the bottom of each rep." },
       { protocol: "squat-side", metric: "hipDrop", text: "Compare how far the hip drops relative to the standing hip-to-ankle span." },
     ],
@@ -139,14 +139,14 @@ const regions = [
     relatedMovements: ["squat"],
     overview: "The back of the hip moves with the pelvis as you sit down into a squat and stand again. Different camera angles show sideways travel and descent.",
     movementPatternsToReview: [
-      { protocol: "squat-front", metric: "hipDisplacement", text: "Follow the hip midpoint as it moves left or right relative to the midpoint between the ankles." },
+      { protocol: "squat-front", metric: "hipDisplacement", text: "Compare the center of your hips with the point halfway between your ankles." },
       { protocol: "squat-side", metric: "hipDrop", text: "Compare hip drop across reps as a percentage of the standing hip-to-ankle span." },
     ],
     recommendedChecks: [
       { protocol: "squat-front", rationale: "A head-on recording keeps the paired hip and ankle landmarks visible for the sideways comparison." },
       { protocol: "squat-side", rationale: "A profile gives a clear view of the hip descending and rising on the measured side." },
     ],
-    generalMovementCues: ["Compare the hip position at similar depths.", "Notice whether the sideways shift happens during descent, ascent, or both."],
+    generalMovementCues: ["Compare the hip position at similar depths.", "Compare hip position while standing, lowering and rising."],
     seekCareGuidance: ["See a clinician if pain around the hip keeps returning, affects sleep, or makes daily movement difficult.", "Seek emergency care for severe pain or inability to bear weight after a fall."],
   },
   {

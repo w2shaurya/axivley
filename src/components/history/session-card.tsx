@@ -1,3 +1,5 @@
+import { savedFrontSquat } from "@/lib/history/front-squat";
+import { directional, frontGuide, frontLabels, frontRows, positionIds } from "../assess/front-squat-presentation";
 import { visibleSavedSession, type SavedSessionRecord } from "@/lib/history/record";
 import { DeleteControl, formatSavedTime, formatValue, numericClass } from "./history-ui";
 
@@ -17,7 +19,9 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
   const session = visibleSavedSession(saved);
   const { label, color } = statuses[session.assessmentStatus];
   const savedAt = formatSavedTime(session.savedAtIso);
-  const metrics = session.summaryMetrics.filter(({ value }) => value !== null).slice(0, 3);
+  const front = savedFrontSquat(session);
+  const metrics = front ? session.summaryMetrics.filter(metric => positionIds.includes(metric.id))
+    : session.summaryMetrics.filter(({ value }) => value !== null).slice(0, 3);
   return (
     <li className="grid min-w-0 gap-3 border-b border-line pb-4 last:border-0 last:pb-0">
       <div className="grid min-w-0 justify-items-start gap-1">
@@ -33,8 +37,8 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
       {metrics.length > 0 && (
         <dl className="grid gap-1 text-sm">
           {metrics.map(({ id, label, value, units }) => <div key={id} className="flex justify-between gap-2">
-            <dt className="min-w-0 wrap-anywhere text-muted">{label}</dt>
-            <dd className={`${numericClass} min-w-0 wrap-anywhere text-right`}>{formatValue(value, units)}</dd>
+            <dt className="min-w-0 wrap-anywhere text-muted">{front ? frontLabels[id] : label}</dt>
+            <dd className={`${numericClass} min-w-0 wrap-anywhere text-right`}>{front ? directional(value, "%") : formatValue(value, units)}</dd>
           </div>)}
         </dl>
       )}
@@ -46,13 +50,18 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
         <div className="grid gap-3 pt-1 text-muted">
           <p>Whole-pose tracking · {session.qualityStatus}</p>
           <p>Movement analysis · {session.analysisStatus.replaceAll("_", " ")}</p>
+          {front && <>
+            <p>{frontGuide}</p>
+            <dl className="grid gap-2">{frontRows(front).map(row =>
+              <div key={row.label}><dt>{row.label}</dt><dd className="text-ink">{row.value}</dd></div>)}</dl>
+          </>}
           {session.observations.length ? (
             <ul aria-label="Observations" className="space-y-2">
               {session.observations.map(({ id, title, severity, evidence }) => <li key={id} className="wrap-anywhere">
                 <p className="text-ink">{title} <span className={severity === "review" ? "text-caution" : "text-muted"}>
                   ({severity === "review" ? "Review" : "Neutral"})
                 </span></p>
-                {evidence.map(({ metricLabel, observedValue, unit }, index) => <p key={index} className="mt-1">
+                {!(front && id.startsWith("front_squat_")) && evidence.map(({ metricLabel, observedValue, unit }, index) => <p key={index} className="mt-1">
                   {metricLabel} <span className={numericClass}>{formatValue(observedValue, unit)}</span>
                 </p>)}
               </li>)}
