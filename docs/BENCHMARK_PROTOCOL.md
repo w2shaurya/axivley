@@ -58,6 +58,12 @@ If the arm-raise held-out catalog is incomplete before predictions are opened, f
 
 Freeze the labeling instructions and catalog before running held-out predictions. Keep the held-out footage unavailable to anyone tuning the system. Once the reference labels are resolved, seal the annotation manifest, video inventory, and any digitization file with the evaluated Git commit and production deployment. Keep the browser attempt log with its export checksums, config and rules versions, and model identity. Record any later correction with its reason and preserve the original locked results.
 
+### v8.6 development
+
+Batch 2 remains the historical held-out evaluation of v8.5. For v8.6, the 12 timed Batch 2 squat clips and their 36 annotated repetitions serve as development data only. Independent evaluation of v8.6 requires fresh recordings and blind labels in Batch 2B.
+
+The private development manifest uses `SQ_TIMING_V86_*` aliases to keep the original catalog IDs reserved for held-out scoring. Each case records its source clip ID and pose checksum. Replay the copied exports with `node scripts/benchmark.mjs --manifest benchmarks/private/dev-timing-v86/annotations.v1.json`. Phase A (`4207702`) matched the frozen v8.5 report (`c565bb2`) on all 36 timing pairs, with no missed or extra reps. Start, bottom and end MAE were 549.0, 43.7 and 385.1 ms. Mean temporal IoU was 0.6645 and the minimum was 0.556.
+
 ## 2. Blind reference labeling
 
 Use the original video with frame stepping and presentation timestamps relative to the clip start. Work without overlays, predictions, inferred landmarks, or threshold outputs. Record actual view and task first. Hide the requested protocol during reference event labeling, then reveal it for the expected view status and protocol labels. For a second blind timing pass, start the labeler on a separate blank manifest copy of the same catalog. Keep each saved copy private and open both passes together only at adjudication. Resolve disagreements against the original frames and keep an uncertainty or exclusion reason where the evidence stays ambiguous.
