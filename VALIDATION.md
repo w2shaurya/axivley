@@ -10,7 +10,7 @@ The browser keeps video local. The offline benchmark reads timestamped `kinema.p
 
 ## How to run and read the benchmark
 
-Run `npm.cmd run benchmark -- --synthetic` for the committed fixtures or `npm.cmd run benchmark -- --manifest benchmarks/private/annotations.v1.json` for the local development cases. An optional `--report <stem>` writes JSON and Markdown to `benchmarks/private/reports/`. Use a new stem for each report. Clip paths in the manifest are relative to the manifest directory. Use `null` for a count or event reference that has yet to be annotated. An empty `reps` array is an explicit reference with zero complete reps.
+Run `npm.cmd run benchmark -- --synthetic` for the committed fixtures or `npm.cmd run benchmark -- --manifest benchmarks/private/annotations.v1.json` for the local development cases. An optional `--report <stem>` writes JSON and Markdown to the private report directory. Use a new stem for each report. Clip paths in the manifest are relative to the manifest directory. Use `null` for a count or event reference that has yet to be annotated. An empty `reps` array is an explicit reference with zero complete reps.
 
 | Metric | Definition |
 | --- | --- |
@@ -73,7 +73,7 @@ $kinemaTuningManifest = 'benchmarks/private/tuning-annotations.v1.json'
 node scripts/tune.mjs --manifest $kinemaTuningManifest --splits development,tuning --report knee-window
 ```
 
-Both splits are selected by default. Each case needs an explicit split. A manifest that contains an untagged or held-out case is rejected before any pose export opens. Without `--report`, stdout contains Markdown followed by a fenced JSON block. With a new report stem, the script writes `.md` and `.json` files under `benchmarks/private/reports/`.
+Both splits are selected by default. Each case needs an explicit split. A manifest that contains an untagged or held-out case is rejected before any pose export opens. Without `--report`, stdout contains Markdown followed by a fenced JSON block. With a new report stem, the script writes `.md` and `.json` files in the private report directory.
 
 The report checks rep count and exact event timing at 5, 8, 10, 12, 15, and 20% minimum hip drop against 12%. The per-leg numerator counts complete reps with a reliable positional peak. Positional peaks are in percent of neutral pelvic width. `ΔK` is the change from the standing reference, in percentage points at the same peak frame. The per-request table includes view and tracking results. The aggregate pools eligible rep measurements from primary requests, so an additional view request does not duplicate a recording. These comparisons describe sensitivity to the eligible squat phase. The shipped 8.3 settings and strict `>10%` positional rule remain in use.
 
@@ -141,3 +141,37 @@ Use one matrix per pipeline and movement. Report labeled request cases and exact
 
 | Pipeline | Movement | Condition | Stage | Reason | Affected / attempted | Reference or result still available |
 | --- | --- | --- | --- | --- | ---: | --- |
+
+## Batch 2 — Held-out squats (v8.5, `c565bb2`)
+
+The squat-only fallback covered 24 clips from the same participant in two sessions separated by a break of about five minutes and a setup reset. One rater completed prediction-blinded intra-rater repeat labeling. Passes A and B matched on 77/108 timestamps exactly and 98/108 within 34 ms. The mean absolute difference was 16.1 ms. The rater adjudicated 10 differences of at least 66 ms before unblinding. Independent multi-rater agreement was not measured.
+
+Both passes marked the two cropped clips reviewed with three reps each and no event times. The records do not show whether the rater entered those counts again in Pass B. The timing comparison covers only the 12 timed clips.
+
+The seal verified 26/26 checksums. All 24 browser attempts completed and 24/24 browser-to-replay pairs matched. Pose timestamps follow the requested 30 Hz grid. The browser counted 8,183 finite media-clock readings with zero repeats. The log retained no per-frame decoded presentation timestamps.
+
+Both view adaptations matched the reference. `SQ_HO_19` requested `squat-side` and used `squat-front` for the recorded front view. `SQ_HO_20` requested `squat-front` and used `squat-side` for the recorded side view.
+
+| Output | Result |
+| --- | --- |
+| Tracking acceptance | 24/24 accepted |
+| Tracking quality class | 11 usable, 13 caution. Exact agreement 13/24. |
+| Measurement availability | 22/24 clips counted and measured. All 11 uncropped side clips retained 5/5 measurements and all side rules. Both cropped clips received capture guidance. |
+| Observations and reviews | 53 observations across 24 clips. Front had 6 neutral knee observations, 5 knee reviews, 9 hip reviews and 25 left-knee highlights. Side had 33 neutral observations and zero reviews or highlights. |
+
+The 39 neutral observations include three per uncropped side clip. Two within-band hip results produced no observation. Each view excluded one category per clip (24 exclusions). Capture guidance withheld two front rules and three side rules on the cropped clips. These 29 suppressions are separate from the observation total.
+
+Exact count accuracy was 22/24 (91.67%). All 22/22 returned counts were exact, with MAE 0.000 reps. Both cropped clips were expected to count. Refusal performance is unavailable to estimate from Batch 2 because there were zero expected-withhold cases (0/0). The post-hoc constant-three baseline was not pre-registered. It also matched 22/24, with MAE 0.167 across all clips and 0.182 on Kinema’s 22 returns. On the one- and five-rep clips, Kinema matched 2/2 (MAE 0.000) and constant-three matched 0/2 (MAE 2.000).
+
+All 36 timed reps matched across 12 clips. Mean signed errors were +549 ms at start, +43.7 ms at bottom and −385 ms at end. All 36 bottom errors were non-negative. Mean temporal IoU was 0.664.
+
+Manual digitization aligned 12/12 frames at 0 ms. After unblinding, a separate addendum corrected inverted left and right clicks on the turning and return frames of `SQ_HO_01`. The locked files remained untouched.
+
+| MAE | Original locked | Post-unblinding L/R addendum |
+| --- | ---: | ---: |
+| Landmarks, 78 pairs (normalized / px / % torso) | 0.0649 / 75.69 / 24.31 | 0.0193 / 27.49 / 7.97 |
+| Front knee offset, left / right (pp) | 16.12 / 14.62 | 4.48 / 3.03 |
+| Side knee flexion / trunk inclination (°) | 3.95 / 2.14 | 3.95 / 2.14 |
+| Side hip drop (pp) | 1.90 | 1.90 |
+
+[Batch 2 results](docs/evaluation/BATCH_2_RESULTS.md) · [Limitations](docs/evaluation/LIMITATIONS.md) · [Error analysis](docs/evaluation/ERROR_ANALYSIS.md)

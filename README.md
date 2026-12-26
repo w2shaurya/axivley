@@ -1,6 +1,6 @@
 # Kinema
 
-Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.4`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
+Kinema reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.5`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
 
 | Route | What you can do |
 |---|---|
@@ -41,6 +41,8 @@ node scripts/tune.mjs --synthetic
 For a recorded benchmark, assign clips to the catalog and use the loopback labeler to mark events and digitize keyframes before opening predictions. Finalize the blind references before sealing held-out inputs. Then run browser extraction, compare landmarks with the manual digitization scorer, and check browser-to-replay parity. Keep recordings, labels, exports, and raw reports in Git-ignored storage. [Benchmark protocol](BENCHMARK_PROTOCOL.md) · [Validation](VALIDATION.md)
 
 ## Project references
+
+- [Batch 2 results](docs/evaluation/BATCH_2_RESULTS.md) cover 24 held-out squat clips from the same participant in two sessions separated by a break of about five minutes and a setup reset. The evaluation recorded 39 neutral observations and 14 reviews. See [limitations](docs/evaluation/LIMITATIONS.md) and [error analysis](docs/evaluation/ERROR_ANALYSIS.md) for scope and failure modes.
 
 - [Methodology](METHODOLOGY.md) covers measurement units, coordinate conventions, filtering, and quality checks.
 - [Assessment rules](ASSESSMENT_RULES.md) lists the conditions for observations and cues, with provisional thresholds.
