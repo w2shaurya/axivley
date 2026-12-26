@@ -38,7 +38,7 @@ export function SaveSession(summary: Omit<Parameters<typeof buildSavedSessionRec
       {state.status === "saved" ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <p role="status" className="text-accent">Session saved in this browser.</p>
-          <Link className="rounded-control underline underline-offset-4 hover:text-accent" href="/history">View history</Link>
+          <Link className="inline-flex min-h-11 items-center rounded-control underline underline-offset-4 hover:text-accent" href="/history">View history</Link>
         </div>
       ) : (
         <form className="grid justify-items-start gap-3" onSubmit={save}>

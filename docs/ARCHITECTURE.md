@@ -1,6 +1,6 @@
 # Architecture
 
-The workbench in `/assess` decodes a local clip, extracts pose samples, and displays the samples and movement measurements alongside the video.
+The Axivot workbench in `/assess` decodes a local clip, extracts pose samples, and displays the samples and movement measurements alongside the video.
 
 | Location | Responsibility |
 |---|---|
@@ -35,7 +35,7 @@ For squats, `squat.ts` computes measurements and highlights on the intervals fro
 
 The analysis keeps the intended arm plane and requested view alongside the torso view check. A confirmed opposite view can change the squat protocol. An arm conflict leaves no effective protocol and shows task confirmation or retake guidance. Clearing or replacing the clip and restarting or canceling extraction discard the previous review.
 
-The synthetic front squat supplies generated landmarks to the same review functions. The sample loader brings in the fixture on demand. Its SVG draws the nearest pose frame and publishes play and seek times to the same clock used by local replay, charts, and evidence buttons. The workbench marks the source explicitly and starts the sample investigation without reading History. History saving and local capture diagnostics appear only for local clips.
+The synthetic front squat supplies generated landmarks to the same review functions. The homepage renders a static preview from the sample session at the knee observation’s evidence time. The workbench loads the fixture on demand for replay. Its SVG draws the nearest pose frame and publishes play and seek times to the same clock used by local replay, charts, and evidence buttons. The workbench marks the source explicitly and starts the sample investigation without reading History. History saving and local capture diagnostics appear only for local clips.
 
 `AnalysisReview` shows the summary and repetition timing. `analysis-view-model.ts` aligns chart rows by clip timestamp and preserves missing samples. The chart uses separate axes for degrees, percentages, and changes from neutral in percentage points. The Recharts panel loads in the browser when there is a trace to plot and waits for a measured width before rendering. Its cursor and the active repetition follow the replay clock. Chart and repetition jumps use the same millisecond seek control as the video timeline and frame buttons. The pose export reads the extraction and quality summary directly.
 
@@ -63,7 +63,7 @@ The comparison module groups sessions by the saved movement and view. Trends use
 
 ## Anatomy and movement context
 
-`/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Kinema and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
+`/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Axivot and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
 
 The intake keeps one draft in React state. Its questions capture optional self-reported details for the selected region. An affirmative screening answer highlights the corresponding guidance from the region catalog. Clearing the draft removes its answers, note, and print state. The map’s educational selection can remain visible. The URL, browser storage, exports, and movement rules receive no intake data.
 

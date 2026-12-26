@@ -169,11 +169,11 @@ async function checkNativePreview(devtools, page, label) {
 
 async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch) {
   await page.send("Page.navigate", { url: `${origin}/` });
-  const sampleLink = 'a[href="/assess?sample=front-squat"]';
-  await page.see("Home sample link", sampleLink, "Try sample session");
+  const sampleLink = 'main a[href="/assess?sample=front-squat"]';
+  await page.see("Home sample link", sampleLink, "Try an example");
   await waitFor("Home load", () => page.evaluate(() => document.readyState === "complete"));
   await assertLayout(page, width, "Home");
-  await page.click(sampleLink, "Try sample session");
+  await page.click(sampleLink, "Try an example");
   await page.see("synthetic replay", "#sample-replay-title", "Squat replay");
   assert.ok(sawSampleLaunch(), "Sample launch URL was not observed");
   assert.equal(await page.evaluate(() => location.pathname + location.search), "/assess");
@@ -212,7 +212,7 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await assertLayout(page, width, "Assess");
   await check("guided branch and evidence alignment");
 
-  await checkPrintLayout(page, "Print movement report", "Kinema movement report", { needle: "Synthetic sample demo" });
+  await checkPrintLayout(page, "Print movement report", "Axivot movement report", { needle: "Synthetic sample demo" });
   await checkNativePreview(devtools, page, "Print movement report");
   await check("movement print rendering and native preview");
 }
@@ -223,7 +223,7 @@ async function symptomFlow(devtools, page, width, check) {
   const prompt = `${intake} h3`;
   const ask = async text => waitFor(text, () => page.evaluate((selector, title) =>
     document.activeElement?.matches(selector) && document.activeElement.textContent === title, prompt, text));
-  await page.click('nav a[href="/symptoms"]', "Symptoms");
+  await page.click('nav a[href="/symptoms"]', "Explore symptoms");
   await page.see("symptom intake", "#symptom-intake-heading", "Symptom intake");
   await page.press(button, "Start intake");
   await ask("Where do you feel it?");
@@ -257,9 +257,9 @@ async function symptomFlow(devtools, page, width, check) {
   await check("keyboard intake, screening, and private draft");
 
   const handout = { needle: firstCheck };
-  await checkPrintLayout(page, "Print symptom summary", "Kinema symptom summary", handout);
+  await checkPrintLayout(page, "Print symptom summary", "Axivot symptom summary", handout);
   await page.press(`${intake} input[type="checkbox"]`, undefined, " ");
-  await checkPrintLayout(page, "Print symptom summary", "Kinema symptom summary", { ...handout, includeNote: true });
+  await checkPrintLayout(page, "Print symptom summary", "Axivot symptom summary", { ...handout, includeNote: true });
   assert.equal(await page.evaluate(selector => document.querySelector(`${selector} input[type="checkbox"]`)?.checked, intake), false);
   await checkNativePreview(devtools, page, "Print symptom summary");
   await check("symptom print rendering, one-print consent, and native preview");

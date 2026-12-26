@@ -63,7 +63,7 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
       {width > 0 ? (
         <LineChart width={width} height={height} data={selected.rows} accessibilityLayer={false}
           margin={{ top: 16, right: 26, bottom: 8, left: 0 }}>
-          <CartesianGrid stroke="var(--kinema-line)" vertical={false} />
+          <CartesianGrid stroke="var(--kinema-divider)" vertical={false} />
           <XAxis dataKey="timestampMs" type="number" domain={[0, durationMs]} allowDataOverflow tickCount={5}
             tick={axisText} tickFormatter={(ms: number) => `${Number((ms / 1000).toFixed(2))} s`} />
           <YAxis unit={selected.unit === "pp" ? " pp" : selected.unit} tick={axisText} width={54} />
@@ -81,7 +81,7 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
           ))}
           {showRaw ? selected.series.map((trace, index) => (
             <Line key={`${trace.id}-raw`} dataKey={`${trace.id}-raw`} name={`${trace.label} (raw)`} type="linear"
-              stroke={traceColors[index]} strokeOpacity={0.65} strokeDasharray="3 3" dot={false}
+              stroke={traceColors[index]} strokeOpacity={0.85} strokeDasharray="3 3" dot={false}
               connectNulls={false} isAnimationActive={false} />
           )) : null}
           <PlaybackCursor clock={clock} />
@@ -131,12 +131,12 @@ export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartPr
         <div role="group" aria-label="Chart measurement unit" className="flex flex-wrap gap-1.5">
           {groups.map((item) => (
             <button key={item.unit} type="button" aria-pressed={group.unit === item.unit} onClick={() => setUnit(item.unit)}
-              className={`${buttonClass} text-xs aria-pressed:border-accent aria-pressed:bg-canvas`}>
+              className={`${buttonClass} text-xs aria-pressed:border-accent aria-pressed:bg-canvas aria-pressed:underline`}>
               {item.label}
             </button>
           ))}
         </div>
-        <label className="flex min-h-10 items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={showRaw} onChange={(event) => setShowRaw(event.currentTarget.checked)}
             className="accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
           Show raw trace
@@ -165,16 +165,17 @@ export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartPr
         <details className="border-t border-line pt-2 text-sm">
           <summary className="cursor-pointer rounded-control py-1 focus-visible:outline-2 focus-visible:outline-accent">Review highlights ({visibleHighlights.length})</summary>
           <ul className="mt-2 grid gap-2">
-            {visibleHighlights.map(({ seriesId, frameIndex, startMs, endMs }) => (
-              <li key={`${seriesId}-${frameIndex}`}>
-                <button type="button" className={`${buttonClass} flex-wrap gap-x-2 text-left`} onClick={() => onJump(startMs)}
-                  aria-label={`Jump to review highlight for ${seriesById.get(seriesId)} at ${formatTime(startMs)}`}>
-                  {seriesById.get(seriesId)} <span className="font-mono text-xs tabular-nums">
-                    {formatTime(startMs)}{startMs === endMs ? "" : ` to ${formatTime(endMs)}`}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {visibleHighlights.map(({ seriesId, frameIndex, startMs, endMs }) => {
+              const time = startMs === endMs ? formatTime(startMs) : `${formatTime(startMs)} to ${formatTime(endMs)}`;
+              return (
+                <li key={`${seriesId}-${frameIndex}`}>
+                  <button type="button" className={`${buttonClass} flex-wrap gap-x-2 text-left`} onClick={() => onJump(startMs)}
+                    aria-label={`Jump to review highlight for ${seriesById.get(seriesId)} ${time}`}>
+                    {seriesById.get(seriesId)} <span className="font-mono text-xs tabular-nums">{time}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </details>
       ) : null}

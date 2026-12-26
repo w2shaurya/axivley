@@ -1,4 +1,4 @@
-# Kinema benchmark protocol
+# Axivot benchmark protocol
 
 ## 1. Recording catalog and freeze
 

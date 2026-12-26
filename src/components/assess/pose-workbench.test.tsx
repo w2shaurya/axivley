@@ -55,8 +55,12 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   fireEvent.click(screen.getByRole("button", { name: "Print movement report" }));
   expect(print).toHaveBeenCalledOnce();
   const report = within(document.querySelector<HTMLElement>(".print-document")!);
+  expect(report.getByRole("heading", { name: "Axivot movement report" })).toBeTruthy();
   expect(report.getByText("Synthetic sample demo")).toBeTruthy();
   expect(report.getByText("Starting setup changed")).toBeTruthy();
+  const picker = vi.spyOn(screen.getByLabelText("Video file"), "click");
+  fireEvent.click(screen.getByRole("button", { name: "Choose your own video" }));
+  expect(picker).toHaveBeenCalledOnce();
   selectClip("replacement.mp4");
   expect(document.querySelector(".print-document")).toBeNull();
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
@@ -205,7 +209,17 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
 
   fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
   await waitFor(() => expect(extractPose).toHaveBeenCalledTimes(2));
-  const pending = extractPose.mock.calls[1][0] as { protocol: PoseProtocol; signal: AbortSignal };
+  const pending = extractPose.mock.calls[1][0] as {
+    protocol: PoseProtocol; signal: AbortSignal;
+    onProgress: (progress: { completed: number; total: number; elapsedMs: number }) => void;
+  };
+  const live = screen.getByText("Preparing pose extraction…");
+  expect(live.getAttribute("aria-live")).toBe("polite");
+  act(() => pending.onProgress({ completed: 1, total: 10, elapsedMs: 100 }));
+  expect(live.textContent).toBe("Extracting pose…");
+  act(() => pending.onProgress({ completed: 2, total: 10, elapsedMs: 200 }));
+  expect(live.textContent).toBe("Extracting pose…");
+  expect(live.querySelector("progress")).toBeNull();
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();

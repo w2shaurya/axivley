@@ -1,3 +1,4 @@
+import { brand } from "@/lib/brand";
 import { movementReport } from "./movement-report-model";
 import { printDate, type PrintRequest } from "./print-controls";
 import { ReportRows } from "./report-rows";
@@ -8,7 +9,7 @@ export function MovementReport({ input, request }: { input: Parameters<typeof mo
   return (
     <>
       <header>
-        <h1>Kinema movement report</h1>
+        <h1>{brand.reportTitleMovement}</h1>
         <p><strong>{report.sourceLabel}</strong></p>
         <p>Generated {printDate(report.generatedAt)}</p>
       </header>

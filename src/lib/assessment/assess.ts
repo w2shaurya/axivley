@@ -1,3 +1,4 @@
+import { brand } from "@/lib/brand";
 import type { MovementAnalysisResult, MovementQualityReason } from "@/lib/biomechanics/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { assessArmRaise } from "./arm-raise";
@@ -6,7 +7,7 @@ import { frontSquatReview } from "./front-squat";
 import { assessSquat } from "./squat";
 import type { AssessmentRuleId, MovementAssessmentResult, SuppressedCategory } from "./types";
 
-const scopeDisclaimer = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const scopeDisclaimer = brand.scope;
 
 const trackingTips: Partial<Record<MovementQualityReason, string>> = {
   no_pose: "Keep your whole body in frame and record in even light with a plain background.",
@@ -72,7 +73,7 @@ function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualit
     tips.push(analysis.movement === "squat" ? "Start and finish standing, with a brief pause." : "Start and finish with your arms down, with a brief pause.");
   }
   if (reasons.includes("unknown_facing") || (isSide && analysis.measuredSide !== "none" && analysis.facingDirection === "unknown")) {
-    tips.push("Keep your face and near foot visible in profile so Kinema can tell which way you’re facing.");
+    tips.push("Keep your face and near foot visible in profile so Axivot can tell which way you’re facing.");
   }
   if (reasons.includes("low_wrist_visibility") || analysis.series.some(trace => trace.reducedConfidenceMs.length > 0)) {
     tips.push("Keep your wrists in frame from arms down to the top of the reach.");

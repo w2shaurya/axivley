@@ -1,3 +1,4 @@
+import { brand } from "@/lib/brand";
 import { useId, useRef, type Dispatch, type RefObject } from "react";
 import { currentPrompt, intakeSummary, selfReportScope, symptomNoteLimit, updateIntake, type Intake } from "@/lib/symptoms/intake";
 import type { AnatomyRegion } from "@/lib/anatomy/regions";
@@ -75,7 +76,7 @@ function SymptomHandout({ state, request }: { state: Extract<Intake, { status: "
   return (
     <>
       <header>
-        <h1>Kinema symptom summary</h1>
+        <h1>{brand.reportTitleSymptom}</h1>
         <p>{selfReportScope}</p>
         <p>Printed {printDate(request.generatedAt)}</p>
       </header>

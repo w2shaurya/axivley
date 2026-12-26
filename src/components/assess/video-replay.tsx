@@ -144,7 +144,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
           <button type="button" className={buttonClass} disabled={!duration} onClick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
           <button type="button" className={buttonClass} disabled={!frame || frame.frameIndex === 0} onClick={() => step(-1)}>Previous frame</button>
           <button type="button" className={buttonClass} disabled={!frame || frame.frameIndex >= frames.length - 1} onClick={() => step(1)}>Next frame</button>
-          <label className="flex min-h-10 items-center gap-2 px-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 px-2 text-sm">
             <input type="checkbox" checked={showOverlay} disabled={!frames.length} onChange={(event) => setShowOverlay(event.currentTarget.checked)} className="accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
             Show skeleton
           </label>

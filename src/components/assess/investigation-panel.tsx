@@ -14,7 +14,7 @@ type SetupTarget = "protocol" | "file";
 type PanelProps = { state: InvestigationState; comparison: ArmComparisonDecision; dispatch: Dispatch<InvestigationAction>;
   onJump: (timestampMs: number) => void; onSetup: (target: SetupTarget) => void; source?: SessionSource };
 
-const fieldClass = "w-full min-w-0 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const fieldClass = "min-h-11 w-full min-w-0 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 
 function Jump({ evidence, onJump }: { evidence: ReplayEvidence; onJump: PanelProps["onJump"] }) {
   return <button type="button" className={buttonClass} onClick={() => onJump(evidence.timestampMs)}>

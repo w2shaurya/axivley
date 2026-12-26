@@ -7,12 +7,12 @@ import type { PoseExtractionResult } from "@/lib/pose/types";
 import { AnalysisChart } from "./analysis-chart";
 import { AnalysisReview } from "./analysis-review";
 import { AnalysisSummary } from "./analysis-summary";
-import { buildChartGroups, groupReviewHighlights } from "./analysis-view-model";
+import { buildChartGroups, formatTime, groupReviewHighlights } from "./analysis-view-model";
 import { createReplayClock } from "./replay-clock";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const scopeDisclaimer = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const scopeDisclaimer = "Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
 function watchChartSize() {
   const callbacks = new Set<ResizeObserverCallback>();
@@ -159,7 +159,7 @@ it("distinguishes static recordings from partial-only clips", () => {
 
   renderReview(fixture("squat", "front", { count: 65 }));
   expect(screen.getByText("0 complete reps · 1 partial")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /Jump to rep 1 bottom/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Jump to rep 1 Bottom \d+\.\d{3}\s+s/ })).toBeTruthy();
   expect(screen.queryByText("No repetitions detected in this clip.")).toBeNull();
 });
 
@@ -185,7 +185,7 @@ it.each(["squat", "arm-raise"] as const)("respects uncertain view gating for %s"
   expect(screen.queryByRole("region", { name: "Movement over time" })).toBeNull();
   if (movement === "squat") {
     expect(screen.getByText("3 complete reps")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Jump to rep 1 bottom/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Jump to rep 1 Bottom \d+\.\d{3}\s+s/ })).toBeTruthy();
   } else {
     expect(screen.getByText("Rep count unavailable")).toBeTruthy();
     expect(screen.getByText("Repetition timing is unavailable for this clip.")).toBeTruthy();
@@ -198,8 +198,8 @@ it("jumps to exact repetition timestamps and tracks the active row", () => {
   const analysis = run(clip);
   const { clock, onJump } = renderReview(clip);
   const [rep] = analysis.reps;
-  for (const event of ["start", "peak", "end"]) {
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(`Jump to rep 1 ${event}`) }));
+  for (const [event, timestamp] of [["Start", rep.startMs], ["Peak", rep.peakOrBottomMs], ["End", rep.endMs]] as const) {
+    fireEvent.click(screen.getByRole("button", { name: `Jump to rep 1 ${event} ${formatTime(timestamp)}` }));
   }
   expect(onJump.mock.calls).toEqual([[rep.startMs], [rep.peakOrBottomMs], [rep.endMs]]);
   const row = screen.getByRole("rowheader", { name: "Rep 1, complete" }).closest("tr");

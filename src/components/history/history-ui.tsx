@@ -3,7 +3,7 @@ import type { HistoryUnit } from "@/lib/history/compare";
 import { buttonClass } from "@/components/assess/workbench-styles";
 
 export const historyPanelClass = "grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5";
-export const historySelectClass = "min-h-10 w-full min-w-0 rounded-control border border-line bg-canvas px-2 text-ink focus-visible:outline-2 focus-visible:outline-accent";
+export const historySelectClass = "min-h-11 w-full min-w-0 rounded-control border border-line bg-canvas px-2 text-ink focus-visible:outline-2 focus-visible:outline-accent";
 export const numericClass = "font-mono tabular-nums";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
@@ -53,7 +53,7 @@ export function DeleteControl({ label, accessibleLabel, open, busy, disabled, on
       <button ref={trigger} type="button" aria-label={accessibleLabel} aria-expanded={open} disabled={disabled || busy}
         className={buttonClass} onClick={() => onOpen(!open)}>{label}</button>
       {open && (
-        <div role="group" aria-label={`Confirm ${label.toLowerCase()}`} className="grid gap-2 rounded-control border border-stop/60 bg-canvas p-3">
+        <div role="group" aria-label={`Confirm ${label.toLowerCase()}`} className="grid gap-2 rounded-control border border-stop bg-canvas p-3">
           <p className="text-sm">{children}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={`${buttonClass} border-stop text-stop`} disabled={busy} onClick={onConfirm}>

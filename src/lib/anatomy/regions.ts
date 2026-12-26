@@ -74,7 +74,7 @@ const regions = [
   {
     id: "anterior-ankle-shin", name: "Front of ankle and shin", anatomicalLabel: "Anterior ankle and lower leg", view: "front", bodyGroup: "lower_body",
     relatedMovements: ["squat"],
-    overview: "In a squat, the shin can tilt as the knee moves relative to the foot. Kinema uses the ankle as a reference for knee position and squat depth.",
+    overview: "In a squat, the shin can tilt as the knee moves relative to the foot. Axivot uses the ankle as a reference for knee position and squat depth.",
     movementPatternsToReview: [
       { protocol: "squat-front", metric: "kneeOffset", text: "Check where each knee sits relative to its ankle at the same point in each squat." },
       { protocol: "squat-side", metric: "kneeFlexion", text: "Compare the measured knee bend at the bottom of each rep." },

@@ -21,7 +21,7 @@ const filters = [
   { value: "arm_raise", label: "Arm Raise checks" },
 ] as const;
 
-const buttonStyle = "min-h-11 cursor-pointer touch-manipulation rounded-control border border-line px-2 py-2 text-sm text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-overlay aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:font-semibold";
+const buttonStyle = "min-h-11 cursor-pointer touch-manipulation rounded-control border border-line px-2 py-2 text-sm text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-overlay aria-pressed:border-accent aria-pressed:bg-elevated aria-pressed:font-semibold aria-pressed:underline";
 const listStyle = "mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted";
 
 function visibleRegions(view: AnatomyView, filter: MovementFilter) {
@@ -34,7 +34,7 @@ function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined
   return (
     <section aria-labelledby="region-inspector" className="min-w-0 rounded-panel border border-line bg-panel p-4 sm:p-6">
       <h2 id="region-inspector" tabIndex={-1} className="scroll-mt-4 font-semibold text-muted">Region inspector</h2>
-      <p className="mt-3 border-l-2 border-caution bg-caution/8 px-3 py-2 text-sm leading-relaxed">{anatomyScope}</p>
+      <p className="mt-3 border-l-2 border-caution bg-elevated px-3 py-2 text-sm leading-relaxed">{anatomyScope}</p>
       <div aria-live="polite" aria-atomic="true">
         <h3 className="mt-5 text-3xl font-semibold tracking-tight text-balance">{region?.name ?? "Choose a region"}</h3>
       </div>
@@ -58,7 +58,7 @@ function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined
                 </details>}
                 <Link href={protocolHref(protocol)} prefetch={false}
                   aria-label={`Open in Assess (${protocols[protocol].label})`}
-                  className="mt-3 inline-flex min-h-11 items-center rounded-control border border-accent px-3 text-sm font-medium hover:bg-accent/15">
+                  className="mt-3 inline-flex min-h-11 items-center rounded-control border border-accent px-3 text-sm font-medium hover:bg-elevated">
                   Open in Assess
                 </Link>
               </div>
@@ -68,7 +68,7 @@ function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined
             <h4 className="font-semibold">What to notice as you move</h4>
             <ul className={listStyle}>{region.generalMovementCues.map((cue) => <li key={cue}>{cue}</li>)}</ul>
           </section>
-          <section aria-labelledby="seek-care" className="mt-5 rounded-control border border-stop/45 bg-stop/7 p-3">
+          <section aria-labelledby="seek-care" className="mt-5 rounded-control border border-stop bg-elevated p-3">
             <h4 id="seek-care" className="font-semibold">When to seek clinical evaluation</h4>
             <ul className={listStyle}>{region.seekCareGuidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul>
           </section>

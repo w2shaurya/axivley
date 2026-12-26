@@ -51,10 +51,7 @@ function ExtractionStatus({ progress, started }: { progress: ExtractionProgress;
   const ratio = progress.total ? progress.completed / progress.total : 0;
   return (
     <div className="grid gap-2 border-t border-line pt-4">
-      <label htmlFor="pose-progress" className="text-sm">
-        {progress.completed ? "Extracting pose…" : "Preparing pose extraction…"}
-      </label>
-      <progress id="pose-progress" max={progress.total || 1} value={progress.total ? progress.completed : undefined} className="h-2 w-full accent-accent" />
+      <progress aria-label="Pose extraction progress" aria-live="off" id="pose-progress" max={progress.total || 1} value={progress.total ? progress.completed : undefined} className="h-2 w-full accent-accent" />
       <p className="font-mono text-xs text-muted tabular-nums">
         {progress.completed} / {progress.total || "…"} frames · {percentage(ratio)} · {(elapsed / 1000).toFixed(1)} s
       </p>
@@ -279,6 +276,12 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
 
   const busy = session.status === "extracting";
   const showingSample = session.status === "complete" && session.source === "sample";
+  let stage = notice;
+  if (session.status === "extracting") {
+    stage = session.progress.completed ? "Extracting pose…" : "Preparing pose extraction…";
+  } else if (session.status === "complete" && session.source === "local") {
+    stage = "Movement review ready.";
+  }
   const localSelection = "selection" in session ? session.selection : null;
   return (
     <div data-private-screen className={`grid items-start gap-5 ${session.status === "complete" ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.42fr)]"}`}>
@@ -312,7 +315,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
           <h2 id="clip-title" className="font-semibold">Local clip</h2>
           <label className="grid gap-2 text-sm">
             Movement and requested view
-            <select ref={protocolPicker} value={protocolKey} disabled={busy} onChange={(event) => setProtocolKey(event.currentTarget.value as ProtocolKey)} className="min-h-10 rounded-control border border-line bg-canvas px-2 focus-visible:outline-2 focus-visible:outline-accent">
+            <select ref={protocolPicker} value={protocolKey} disabled={busy} onChange={(event) => setProtocolKey(event.currentTarget.value as ProtocolKey)} className="min-h-11 rounded-control border border-line bg-canvas px-2 focus-visible:outline-2 focus-visible:outline-accent">
               {protocolKeys.map((key) => <option key={key} value={key}>{protocols[key].label}</option>)}
             </select>
           </label>
@@ -326,7 +329,9 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
           {localSelection && <p className="break-all font-mono text-xs text-muted">{localSelection.fileName}</p>}
           {fileError && <p role="alert" className="text-sm text-stop">{fileError}</p>}
           {session.status === "failed" && <p role="alert" className="text-sm text-stop">{session.message}</p>}
-          <div aria-live="polite" className="empty:hidden text-sm text-muted">{notice}</div>
+          <div role="status" aria-live="polite" aria-atomic="true" className="empty:hidden text-sm text-muted">
+            {stage}
+          </div>
           {session.status === "extracting" && <ExtractionStatus progress={session.progress} started={session.started} />}
           <div className="flex flex-wrap gap-2">
             {busy
@@ -336,7 +341,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
           </div>
           <div className="grid justify-items-start gap-2 border-t border-line pt-3">
             {showingSample
-              ? <p className="text-sm text-muted">{syntheticSampleLabel} · This demo stays out of History.</p>
+              ? <>
+                <p className="text-sm text-muted">{syntheticSampleLabel} · This demo stays out of History.</p>
+                <button type="button" className={buttonClass} onClick={() => filePicker.current?.click()}>Choose your own video</button>
+              </>
               : <button type="button" onClick={loadSample} disabled={session.status === "loading-sample"} className={buttonClass}>Try sample session</button>}
           </div>
         </section>

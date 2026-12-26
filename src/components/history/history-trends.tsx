@@ -27,7 +27,7 @@ export function HistoryTrends({ trend }: { trend: ReturnType<typeof buildLongitu
           <div role="group" aria-label="Trend measurement unit" className="flex flex-wrap gap-1.5">
             {trend.groups.map(({ unit }) => (
               <button key={unit} type="button" aria-pressed={group.unit === unit} onClick={() => setUnit(unit)}
-                aria-label={unitNames[unit]} className={`${buttonClass} ${numericClass} aria-pressed:border-accent aria-pressed:bg-canvas`}>
+                aria-label={`${unit} (${unitNames[unit].toLowerCase()})`} className={`${buttonClass} ${numericClass} aria-pressed:border-accent aria-pressed:bg-canvas aria-pressed:underline`}>
                 {unit}
               </button>
             ))}

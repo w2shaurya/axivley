@@ -44,7 +44,7 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
       )}
       {session.note && <p className="whitespace-pre-wrap wrap-anywhere border-l-2 border-line pl-3 text-sm">{session.note}</p>}
       <details className="min-w-0 text-sm">
-        <summary className="min-h-10 cursor-pointer rounded-control py-2 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+        <summary className="min-h-11 cursor-pointer rounded-control py-2 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
           Observations and limitations
         </summary>
         <div className="grid gap-3 pt-1 text-muted">

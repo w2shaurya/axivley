@@ -62,7 +62,7 @@ it("filters protocols, switches chart units, and compares both directions with e
   chooseProtocol("squat-side");
   const trends = screen.getByRole("region", { name: "Trends" });
   expect(await within(trends).findByRole("img", { name: "Saved measurements in °" })).toBeTruthy();
-  fireEvent.click(within(trends).getByRole("button", { name: "Percent" }));
+  fireEvent.click(within(trends).getByRole("button", { name: "% (percent)" }));
   expect(await within(trends).findByRole("img", { name: "Saved measurements in %" })).toBeTruthy();
   expect(screen.queryByText("other-view.mp4")).toBeNull();
   const compare = screen.getByRole("region", { name: "Compare sessions" });
@@ -159,6 +159,7 @@ it("shows saved front squat event times and a percentage-point comparison", () =
   seed(legacyFrontSquat(), currentFrontSquat());
   render(<HistoryPage />);
   chooseProtocol("squat-front");
+  expect(screen.getByRole("button", { name: "pp (percentage points)" })).toBeTruthy();
   expect(screen.getAllByText(/\+10.8% · Rep 1 at 2.000/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/-4.0\s+pp · Rep 2 at 5.400/).length).toBeGreaterThan(0);
   expect(screen.getByRole("cell", { name: /-5.5\s+pp/ })).toBeTruthy();

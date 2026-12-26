@@ -1,4 +1,6 @@
-# Kinema validation
+# Axivot validation
+
+The v8.5 evaluation records use the name Kinema.
 
 ## Day 8 checks
 

@@ -22,12 +22,12 @@ beforeEach(() => {
 });
 
 const routes = [
-  ["/", "Home", Home],
-  ["/assess", "Assess", AssessPage],
-  ["/symptoms", "Symptoms", SymptomsPage],
+  ["/", "Axivot", Home],
+  ["/assess", "Analyze a movement", AssessPage],
+  ["/symptoms", "Explore symptoms", SymptomsPage],
   ["/history", "History", HistoryPage],
 ] as const;
-const scope = "Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const scope = "Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
 test.each(routes)("%s has one main landmark, skip link and current navigation item", (path, name, Page) => {
   usePathname.mockReturnValue(path);
@@ -38,10 +38,14 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
   );
 
   const nav = within(screen.getByRole("navigation", { name: "Primary navigation" }));
-  for (const [href, label] of routes) {
+  expect(screen.getByRole("link", { name: "Axivot" }).getAttribute("href")).toBe("/");
+  expect(nav.getByRole("link", { name: "Try an example" }).getAttribute("href")).toBe("/assess?sample=front-squat");
+  for (const [href, label] of routes.slice(1)) {
     expect(nav.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
   }
-  expect(nav.getAllByRole("link", { current: "page" })).toEqual([nav.getByRole("link", { name })]);
+  const current = nav.getByRole("link", { name });
+  expect(nav.getAllByRole("link", { current: "page" })).toEqual([current]);
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   const main = screen.getByRole("main");
   expect(main.id).toBe("main-content");
   expect(main.tabIndex).toBe(-1);
@@ -52,25 +56,34 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
 test("Home links directly to the workspaces and every recording protocol", () => {
   render(<AppShell><Home /></AppShell>);
   const main = within(screen.getByRole("main"));
+  expect(main.getByRole("heading", { level: 1, name: "Understand your movement." })).toBeTruthy();
+  const preview = within(main.getByRole("region", { name: "Front squat" }));
+  expect(preview.getByText("Synthetic example")).toBeTruthy();
+  expect(preview.getByText("3 complete reps")).toBeTruthy();
+  expect(preview.getByText(/Rep 1 · 2\.000 s/)).toBeTruthy();
+  expect(preview.getByText("Knee position inside the ankle")).toBeTruthy();
+  expect(preview.getByRole("link").getAttribute("href")).toBe("/assess?sample=front-squat");
   const links = [
-    ["Assess movement", "/assess"],
-    ["Try sample session", "/assess?sample=front-squat"],
-    ["Map symptoms", "/symptoms"],
-    ["Review history", "/history"],
+    ["Analyze a movement", "/assess"],
+    ["Try an example", "/assess?sample=front-squat"],
+    ["Open interactive example", "/assess?sample=front-squat"],
+    ["Explore symptoms", "/symptoms"],
+    ["History", "/history"],
     ["Squat — Front", "/assess?movement=squat&view=front"],
     ["Squat — Side", "/assess?movement=squat&view=side"],
     ["Arm Raise — Front", "/assess?movement=arm_raise&view=front"],
     ["Arm Raise — Side", "/assess?movement=arm_raise&view=side"],
   ] as const;
   for (const [name, href] of links) {
-    expect(main.getByRole("link", { name }).getAttribute("href")).toBe(href);
+    expect(main.getByRole("link", { name: name.includes(" — ") ? new RegExp("^" + name + " ") : name }).getAttribute("href")).toBe(href);
   }
   const camera = within(main.getByRole("region", { name: "Camera setup guide" }));
+  fireEvent.click(camera.getByText("Camera setup guide"));
   for (const cue of [/face the camera squarely.*90°/u, /full body in frame/u, /steady surface/u, /even lighting.*contrast/u, /10–25 s.*neutral stand/u]) {
     expect(camera.getByText(cue)).toBeTruthy();
   }
-  expect(main.getByText("Videos stay on your device")).toBeTruthy();
-  expect(main.getByText("Educational 2D feedback")).toBeTruthy();
+  expect(main.getByText("Your video stays on your device.")).toBeTruthy();
+  expect(main.getByText(/movement in 2D for education only/)).toBeTruthy();
   expect(within(screen.getByRole("contentinfo")).getByText(/collects no usage data/u)).toBeTruthy();
 });
 
@@ -113,7 +126,7 @@ test.each([scope, "This indicates a tendon tear", "Injury risk", "Movement fault
 
 test("Assess shows the local intake controls and truthful empty state", () => {
   render(<AssessPage />);
-  expect(screen.getByRole("heading", { name: "Assess movement" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Analyze a movement" })).toBeTruthy();
   expect(screen.getByText("Video stays in this browser.")).toBeTruthy();
   expect(screen.getByLabelText("Video file").getAttribute("accept")).toContain(".mov");
   expect(screen.getByLabelText("Movement and requested view")).toBeTruthy();
@@ -162,7 +175,7 @@ test("an Assess URL change leaves the manually selected protocol in place", () =
 
 test("Symptoms opens the interactive mapper with educational scope", () => {
   render(<SymptomsPage />);
-  expect(screen.getByRole("heading", { level: 1, name: "Map symptoms" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "Explore symptoms" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "Front body map" })).toBeTruthy();
   expect(screen.getByText(/educational anatomy and movement context only/iu)).toBeTruthy();
 });
@@ -170,7 +183,7 @@ test("Symptoms opens the interactive mapper with educational scope", () => {
 test("History shows local review and an Assess link before the first save", () => {
   render(<HistoryPage />);
 
-  expect(screen.getByRole("heading", { level: 1, name: "Review history" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeTruthy();
   expect(screen.getByText("Saved in this browser only. Videos are never stored.")).toBeTruthy();
   expect(screen.getByText(/^No saved sessions\./)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Go to Assess" }).getAttribute("href")).toBe("/assess");

@@ -1,6 +1,6 @@
 # Movement assessment rules
 
-Version `8.6` describes motion visible in one recording. Every assessment shows the same scope note. “Kinema provides educational 2D movement feedback. This feedback is not a medical diagnosis.” The rules describe the 2D projection. Clinical diagnoses, fault labels, injury-risk claims, muscle attributions, and overall health scores are outside their scope. Review thresholds remain provisional.
+Version `8.6` describes motion visible in one recording. Every assessment shows the same scope note. “Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.” The rules describe the 2D projection. Clinical diagnoses, fault labels, injury-risk claims, muscle attributions, and overall health scores are outside their scope. Review thresholds remain provisional.
 
 Evidence uses frames where the required landmarks lie inside the image and meet the visibility cutoff. A front arm comparison uses complete reps with a reliable peak for each arm and both wrists visible throughout. Guided review asks users to confirm the movement plane and visibility before showing or saving the comparison.
 

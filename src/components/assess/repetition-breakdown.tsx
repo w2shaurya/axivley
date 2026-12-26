@@ -21,7 +21,7 @@ function RepTiming({ rep, turningPoint, onJump }: { rep: Rep; turningPoint: stri
         <button
           key={label}
           type="button"
-          aria-label={`Jump to rep ${rep.repIndex} ${label.toLowerCase()} at ${formatTime(timestampMs)}`}
+          aria-label={`Jump to rep ${rep.repIndex} ${label} ${formatTime(timestampMs)}`}
           className={`${buttonClass} min-w-0 flex-col gap-0 whitespace-nowrap px-1.5 py-1 text-xs @min-[34rem]:min-w-max`}
           onClick={() => onJump(timestampMs)}
         >
