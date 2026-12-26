@@ -14,10 +14,11 @@ type Options = {
 };
 
 export const centers = [60, 150, 240];
+export const motionRadiusFrames = 36;
 
 // The quadratic neighborhoods give each peak an exact value after quadratic filtering.
 export function motion(i: number) {
-  const distance = Math.min(...centers.map(c => Math.abs(c - i))) / 36;
+  const distance = Math.min(...centers.map(c => Math.abs(c - i))) / motionRadiusFrames;
   if (distance >= 1) return 0;
   return distance < 0.5 ? 1 - 2 * distance ** 2 : 2 * (1 - distance) ** 2;
 }

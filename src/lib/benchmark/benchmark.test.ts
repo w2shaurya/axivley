@@ -368,7 +368,7 @@ test("keeps unknown labels, explicitly ineligible references, and verified zeros
 
 test("replay beginning at the bottom ignores the opening half rep and scores the next two full cycles", () => {
   const input = fixture("squat", "front", { count: 241, motion: index => motion(index + 60) });
-  const refs = [timing(2167, 3000, 3867), timing(5167, 6000, 6867)];
+  const refs = [timing(1800, 3000, 4200), timing(4800, 6000, 7200)];
   const result = runBenchmarkCase({ ...ready, completeRepCount: 2, reps: refs },
     buildPoseExport(input, evaluatePoseQuality(input)));
   expect(result).toMatchObject({ outcome: "completed", completeRepCount: 2, countError: 0,

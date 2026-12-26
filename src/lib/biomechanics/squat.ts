@@ -1,5 +1,5 @@
 import type { PoseFrame } from "@/lib/pose/types";
-import { detectCycles, neutralIndices, peakIndex } from "./cycles";
+import { detectCycles, neutralIndices, peakIndex, refineSquatBoundaries } from "./cycles";
 import { angleABC, joints, midpoint, trunkAngle } from "./geometry";
 import { peaks, series, summarize, sampleAtPeaks } from "./metrics";
 import { coverage, interpolateGaps, quantile } from "./signal";
@@ -223,7 +223,11 @@ export function squat(ctx: Context, source: TrackingSource, mode: "measure" | "c
   if ("error" in trace) return trace;
   const { drop, reps } = trace;
   if (mode === "count") return {
-    reps: reps.map(rep => ({ ...rep, peakValue: null })), highlights: [], series: [], summaryMetrics: [],
+    reps: refineSquatBoundaries(reps, drop, ctx.config).map(rep => ({ ...rep, peakValue: null })),
+    highlights: [], series: [], summaryMetrics: [],
   };
-  return front || source === "bilateral" ? frontSquat(ctx, trace) : sideSquat(ctx, drop, reps, source);
+  // Measure on the confirmed interval before expanding playback and benchmark times.
+  const measured = front || source === "bilateral" ? frontSquat(ctx, trace) : sideSquat(ctx, drop, reps, source);
+  if ("error" in measured) return measured;
+  return { ...measured, reps: refineSquatBoundaries(reps, drop, ctx.config) };
 }

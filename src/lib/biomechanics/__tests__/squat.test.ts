@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { parsePoseExport } from "@/lib/benchmark/readPose";
+import { motionRadiusFrames } from "@/lib/benchmark/synthetic-pose";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { defaultConfig } from "../config";
 import { squat } from "../squat";
@@ -19,8 +20,8 @@ test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-lef
   result.reps.forEach((rep, i) => {
     const c = centers[i], ms = (frame: number) => Math.round(frame * 1000 / 30);
     expect(rep).toMatchObject({ status: "complete", repIndex: i + 1, peakOrBottomMs: ms(c) });
-    expect(Math.abs(rep.startMs - ms(c - 25))).toBeLessThanOrEqual(34);
-    expect(Math.abs(rep.endMs - ms(c + 26))).toBeLessThanOrEqual(34);
+    expect(rep.startMs).toBe(ms(c - motionRadiusFrames));
+    expect(rep.endMs).toBe(ms(c + motionRadiusFrames));
     expect(rep.durationMs).toBe(rep.endMs - rep.startMs);
     expect(rep.peakValue).toBeCloseTo(30, 9);
   });

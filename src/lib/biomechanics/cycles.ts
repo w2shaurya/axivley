@@ -1,6 +1,6 @@
 import type { BiomechanicsConfig, CycleThresholds } from "./config";
 import { quantile } from "./signal";
-import type { Rep, Sample } from "./types";
+import type { Rep, Sample, Series } from "./types";
 
 /** Indices of low neutral values on the ms clip grid, in image y px (+down) or elevation ° (+up). */
 export function neutralIndices(values: Sample[], times: number[], tolerance: number, config: BiomechanicsConfig) {
@@ -64,4 +64,59 @@ export function detectCycles(values: Sample[], times: number[], baseline: number
     }
   }
   return reps;
+}
+
+// A three-sample centered slope distinguishes settling from a single flat sample.
+const settledRate = 2; // percentage points per second
+const neutralTolerance = 0.5; // percentage points
+
+function squatBoundary(drop: Series, anchor: number, limit: number, step: -1 | 1, config: BiomechanicsConfig) {
+  const { raw, smoothed, timestampsMs: times } = drop;
+  const initial = smoothed[anchor];
+  if (initial === null || raw[anchor] === null) return anchor;
+  for (let i = anchor + step; step * (limit - i) >= 0; i += step) {
+    const value = smoothed[i];
+    const gap = Math.abs(times[i] - times[i - step]);
+    if (raw[i] === null || value === null || gap > config.maxGapMs || value > config.squatPct.returnBand) break;
+    if (Math.abs(i - anchor) < 3) continue;
+    const center = i - step, inner = i - 2 * step;
+    const samples = [smoothed[inner]!, smoothed[center]!, value];
+    const rate = 1000 * (samples[0] - value) / Math.abs(times[inner] - times[i]);
+    if (rate > settledRate) continue;
+    // Stop at the first slowdown, even if it belongs to preparation or a reversal.
+    const level = quantile(samples)!;
+    if (rate < -settledRate || Math.abs(level) > config.squatPct.returnBand / 2 ||
+      Math.max(...samples) - Math.min(...samples) > neutralTolerance) break;
+    const noise = quantile(samples.map(sample => Math.abs(sample - level)))!;
+    if (Math.abs(i - anchor) >= 4 && initial - samples[1] >= Math.max(neutralTolerance, 3 * noise)) {
+      return center;
+    }
+    break;
+  }
+  return anchor;
+}
+
+/** Expand confirmed complete squat intervals on the clip's ms grid. Filtered hip drop is
+ * positive down in % of standing hip-to-ankle span. Preserve the original bottom and status. */
+export function refineSquatBoundaries(reps: readonly Rep[], drop: Series, config: BiomechanicsConfig): Rep[] {
+  const times = drop.timestampsMs;
+  const indices = new Map(times.map((time, index) => [time, index]));
+  const refined = reps.map((rep, i) => {
+    if (rep.status !== "complete") return rep;
+    const start = indices.get(rep.startMs)!, end = indices.get(rep.endMs)!;
+    const left = i ? indices.get(reps[i - 1].endMs)! + 1 : 0;
+    const right = i + 1 < reps.length ? indices.get(reps[i + 1].startMs)! - 1 : times.length - 1;
+    const startMs = times[squatBoundary(drop, start, left, -1, config)];
+    const endMs = times[squatBoundary(drop, end, right, 1, config)];
+    return { ...rep, startMs, endMs, durationMs: endMs - startMs };
+  });
+  for (let i = 1; i < refined.length; i++) {
+    if (refined[i - 1].endMs < refined[i].startMs) continue;
+    // Neither neighbor can claim a shared sample without a distinct neutral interval.
+    refined[i - 1].endMs = reps[i - 1].endMs;
+    refined[i - 1].durationMs = refined[i - 1].endMs - refined[i - 1].startMs;
+    refined[i].startMs = reps[i].startMs;
+    refined[i].durationMs = refined[i].endMs - refined[i].startMs;
+  }
+  return refined;
 }

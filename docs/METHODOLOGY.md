@@ -83,6 +83,14 @@ Use bilateral hip and ankle midpoints for front squats. Use only the selected hi
 
 For an uncertain view, squat counting can still use bilateral midpoints when the paired hip and ankle trace meets coverage and has no gaps after short-gap interpolation. Otherwise prefer a continuously usable side, then the higher mean hip and ankle visibility. A tie with equal availability retains bilateral tracking. Keep one source for the entire recording and apply the same baseline and primary coverage checks. Return only count and timing, with `peakValue` set to `null` and no traces, highlights or metric summaries.
 
+### Timing for complete squats
+
+After confirmation, search backward from the start and forward from the end for the first three-sample window where hip motion settles. The search stops at a missing hip sample, a gap over 150 ms, a neighboring rep or a new excursion above 5% hip drop.
+
+Read the window from the rep outward. Divide the first drop minus the last by elapsed seconds. Continue while this rate exceeds 2 percentage points per second. At the first slower window, require an absolute rate of at most 2, a median within 2.5 percentage points of standing and a range of at most 0.5 percentage points. The center must be at least three samples from the confirmed boundary. The drop from that boundary to the center must equal or exceed the larger of 0.5 percentage points and three times the median absolute deviation in the window.
+
+Use the center timestamp for replay and timing comparisons. Keep the confirmed boundary if the search fails. If two reps would share a sample, keep both facing boundaries. Measurements and highlights use the original confirmed intervals. The bottom, count and partial reps retain their original timing and classification.
+
 ### Front view
 
 Let `W` be the median neutral distance between the hips in image pixels. Let `s = sign(median(leftHipX − rightHipX))` over the same frames. This fixes anatomical direction for the clip, including mirrored footage and frames where the hip midpoint passes an ankle. A missing, nonfinite or subminimum width or horizontal separation prevents front-view measurement. The minimum length is 0.000001 px.
