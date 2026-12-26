@@ -26,9 +26,11 @@ function terminal(section) {
 
 function renderedResults() {
   const tracking = document.querySelector("#diagnostics-title")?.closest("section");
-  const analysis = document.querySelector("#analysis-title")?.closest("section");
+  const analysis = document.querySelector('section[aria-label="Movement analysis"]');
+  const technical = document.querySelector('section[aria-label="Technical measurements"]');
   const assessment = document.querySelector("#assessment-title")?.closest("section");
-  if (!tracking || !analysis || !assessment) return null;
+  if (!tracking || !analysis || !technical || !assessment) return null;
+  // Closed disclosures keep the technical readings in the DOM.
   const definitionRows = section => [...section.querySelectorAll("dl > div")].map(row => ({
     label: row.querySelector("dt")?.textContent.trim(),
     readings: [...row.querySelectorAll("dd")].map(item => item.textContent.trim()),
@@ -38,11 +40,11 @@ function renderedResults() {
     tracking: definitionRows(tracking),
     qualityMessages: [...tracking.querySelectorAll("ul li")].map(item => item.textContent.trim()),
     analysisStatuses: [...analysis.querySelectorAll('[role="status"]')].map(item => item.textContent.trim()),
-    analysisDetails: [...analysis.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
+    analysisDetails: [...technical.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
     analysisLimitations: [...analysis.querySelectorAll('[aria-label="Measurement limitations"] li')].map(item => item.textContent.trim()),
     summary: analysis.querySelector("h2")?.parentElement.nextElementSibling?.innerText,
-    measurements: definitionRows(analysis),
-    events: [...document.querySelectorAll('#reps-title + table [aria-label^="Jump to rep"]')].map(item => item.getAttribute("aria-label")),
+    measurements: definitionRows(technical),
+    events: [...document.querySelectorAll('section[aria-labelledby="reps-title"] [aria-label^="Jump to rep "]')].map(item => item.getAttribute("aria-label")),
     observations: [...assessment.querySelectorAll('[aria-label="Movement observations"] > li')].map(item => ({
       label: item.querySelector("h3")?.textContent.trim(),
       severity: item.querySelector("h3 + span")?.textContent.trim(),
