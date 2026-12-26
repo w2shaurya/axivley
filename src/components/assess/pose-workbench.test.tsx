@@ -17,9 +17,9 @@ vi.mock("@/lib/pose/extract-pose", () => ({ extractPose }));
 vi.mock("@/lib/benchmark/download-pose", () => ({ downloadPose }));
 vi.mock("./analysis-chart", () => ({ AnalysisChart: () => null }));
 vi.mock("./video-replay", () => ({
-  VideoReplay: function VideoReplay({ ref }: { ref: Ref<ReplayHandle> }) {
+  VideoReplay: function VideoReplay({ ref, onError }: { ref: Ref<ReplayHandle>; onError: (message: string) => void }) {
     useImperativeHandle(ref, () => ({ seekToMs }));
-    return <div aria-label="Video replay" />;
+    return <video aria-label="Video replay" onError={() => onError("This browser could not decode the video.")} />;
   },
 }));
 
@@ -40,7 +40,7 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
     revokeObjectURL: vi.fn(),
   }));
   render(<PoseWorkbench />);
-  fireEvent.click(screen.getByRole("button", { name: "Try sample session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
   const sample = within(await screen.findByRole("region", { name: "Squat replay" }));
   const investigation = within(screen.getByRole("region", { name: "Guided investigation" }));
   expect(sample.getByText("Synthetic sample demo")).toBeTruthy();
@@ -58,7 +58,7 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   expect(report.getByRole("heading", { name: "Axivot movement report" })).toBeTruthy();
   expect(report.getByText("Synthetic sample demo")).toBeTruthy();
   expect(report.getByText("Starting setup changed")).toBeTruthy();
-  const picker = vi.spyOn(screen.getByLabelText("Video file"), "click");
+  const picker = vi.spyOn(screen.getByLabelText("Choose your video"), "click");
   fireEvent.click(screen.getByRole("button", { name: "Choose your own video" }));
   expect(picker).toHaveBeenCalledOnce();
   selectClip("replacement.mp4");
@@ -71,19 +71,48 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
 
 it("drops a pending sample when it is cleared", async () => {
   render(<PoseWorkbench />);
-  fireEvent.click(screen.getByRole("button", { name: "Try sample session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   });
   expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Recording checklist" })).toBeTruthy();
 });
 
+function chooseProtocol(key: "raise-side" | "squat-front") {
+  fireEvent.change(screen.getByLabelText("Movement"), { target: { value: key === "raise-side" ? "arm-raise" : "squat" } });
+  fireEvent.change(screen.getByLabelText("Camera angle"), { target: { value: key === "raise-side" ? "side" : "front" } });
+}
+
 function selectClip(name = "first.mp4") {
-  fireEvent.change(screen.getByLabelText("Video file"), {
+  fireEvent.change(screen.getByLabelText("Choose your video"), {
     target: { files: [new File(["clip"], name, { type: "video/mp4" })] },
   });
 }
+
+it("shows one actionable decode alert, supports retry and clears it on replacement", async () => {
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: (file: File) => `blob:${file.name}`,
+    revokeObjectURL: vi.fn(),
+  }));
+  const message = "This browser could not decode the video. Try another MP4, MOV, or WebM file.";
+  extractPose.mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce(fixture("squat", "front"));
+  render(<PoseWorkbench />);
+  selectClip("broken.mp4");
+  fireEvent.error(screen.getByLabelText("Video replay"));
+  expect(screen.getByRole("alert").textContent).toContain("decode");
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
+  await screen.findByText(message);
+  fireEvent.error(screen.getByLabelText("Video replay"));
+  expect(screen.getByRole("alert").textContent).toBe(message);
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
+  await screen.findByRole("region", { name: "Movement analysis" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  selectClip("broken.mov");
+  fireEvent.error(screen.getByLabelText("Video replay"));
+  selectClip("replacement.webm");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front" | "raise-front" = "squat-front") {
   vi.stubGlobal("URL", Object.assign(class extends URL {}, {
@@ -93,7 +122,7 @@ function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front"
   extractPose.mockResolvedValue(input);
   render(<PoseWorkbench initialProtocolKey={protocol} />);
   selectClip();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   return screen.findByRole("region", { name: "Guided investigation" });
 }
 
@@ -115,11 +144,11 @@ it("renders knee evidence, seeks to its source frame, branches and clears the in
 
   selectClip("replacement.mp4");
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   const replacement = within(await screen.findByRole("region", { name: "Guided investigation" }));
   expect(replacement.getByRole("button", { name: "Compare with a similar setup" })).toBeTruthy();
   expect(replacement.queryByRole("button", { name: /Change answer/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
 });
 
@@ -181,7 +210,7 @@ it("pauses movement, focuses the symptom step, clears optional details and keeps
   fireEvent.click(panel.getByRole("button", { name: "Skip details" }));
   expect(note.value).toBe("");
   expect(document.activeElement).toBe(handoff);
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   expect(await screen.findByRole("heading", { name: "Did you raise both arms out to the sides?" })).toBeTruthy();
 });
 
@@ -197,29 +226,31 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
 
   render(<PoseWorkbench />);
   selectClip();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   const summary = await screen.findByRole("region", { name: "Movement analysis" });
   expect(summary.textContent).toContain("Squat — Front");
   expect(summary.textContent).toContain("3 complete reps");
   const panel = screen.getByRole("region", { name: "Observations & Cues" });
   fireEvent.click(within(panel).getByRole("button", { name: /Jump to frame/ }));
   expect(seekToMs.mock.calls).toEqual([[2000]]);
-  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "raise-side" } });
+  chooseProtocol("raise-side");
   expect(summary.textContent).toContain("Squat — Front");
 
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   await waitFor(() => expect(extractPose).toHaveBeenCalledTimes(2));
   const pending = extractPose.mock.calls[1][0] as {
     protocol: PoseProtocol; signal: AbortSignal;
     onProgress: (progress: { completed: number; total: number; elapsedMs: number }) => void;
   };
-  const live = screen.getByText("Preparing pose extraction…");
+  const live = screen.getByText("Preparing video…");
   expect(live.getAttribute("aria-live")).toBe("polite");
   act(() => pending.onProgress({ completed: 1, total: 10, elapsedMs: 100 }));
-  expect(live.textContent).toBe("Extracting pose…");
+  expect(live.textContent).toBe("Analyzing video…");
   act(() => pending.onProgress({ completed: 2, total: 10, elapsedMs: 200 }));
-  expect(live.textContent).toBe("Extracting pose…");
+  expect(live.textContent).toBe("Analyzing video…");
   expect(live.querySelector("progress")).toBeNull();
+  expect(screen.getByText("20%")).toBeTruthy();
+  expect(screen.getByText(/2 \/ 10 frames/).closest("[aria-live]")).toBeNull();
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
@@ -230,16 +261,16 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
 
   extractPose.mockResolvedValue(result);
-  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "squat-front" } });
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  chooseProtocol("squat-front");
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   await screen.findByRole("region", { name: "Movement analysis" });
   selectClip("replacement.mp4");
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:first.mp4");
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   await screen.findByRole("region", { name: "Movement analysis" });
-  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   expect(screen.queryByRole("region", { name: "Movement analysis" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Observations & Cues" })).toBeNull();
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:replacement.mp4");
@@ -257,22 +288,22 @@ it("locks a linked protocol during extraction and keeps that choice after cleari
   extractPose.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
 
   render(<PoseWorkbench initialProtocolKey={initialProtocolKey} />);
-  const picker = screen.getByLabelText<HTMLSelectElement>("Movement and requested view");
-  expect(picker.value).toBe("raise-side");
+  const pickers = screen.getAllByRole<HTMLSelectElement>("combobox");
+  expect(pickers.map(picker => picker.value)).toEqual(["arm-raise", "side"]);
   selectClip();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
-  expect(picker.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
+  expect(pickers.every(picker => picker.matches(":disabled"))).toBe(true);
   await waitFor(() => expect(extractPose).toHaveBeenCalledTimes(1));
   const pending = extractPose.mock.calls[0][0] as { protocol: PoseProtocol; signal: AbortSignal };
   expect(pending.protocol).toEqual({ movement: "arm-raise", requestedView: "side" });
 
-  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   expect(pending.signal.aborted).toBe(true);
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:linked.mp4");
-  expect(picker.disabled).toBe(false);
-  expect(picker.value).toBe("raise-side");
+  expect(pickers.every(picker => !picker.matches(":disabled"))).toBe(true);
+  expect(pickers.map(picker => picker.value)).toEqual(["arm-raise", "side"]);
   await act(async () => finish(result));
-  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Recording checklist" })).toBeTruthy();
 });
 
 it("saves only on request, keeps the completed protocol, and resets saving for a new run or clip", async () => {
@@ -287,7 +318,7 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   render(<PoseWorkbench />);
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   selectClip();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   const button = await screen.findByRole("button", { name: "Save to History" });
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
   const diagnostics = within(screen.getByRole("region", { name: "Whole-pose tracking" }));
@@ -298,9 +329,9 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
   expect(downloadPose).toHaveBeenCalledWith(sideClip, expect.objectContaining({ qualityStatus: "caution" }));
   expect(summary.getByText("Squat — Side")).toBeTruthy();
   expect(summary.getByText(/This clip shows a clear side view\. Measurements use Squat — Side/)).toBeTruthy();
-  expect(screen.getByLabelText<HTMLSelectElement>("Movement and requested view").value).toBe("squat-front");
+  expect(screen.getByRole("region", { name: "Your video" }).dataset.protocol).toBe("squat-front");
   expect(localStorage.getItem(historyStorageKey)).toBeNull();
-  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "raise-side" } });
+  chooseProtocol("raise-side");
   fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "  First set  " } });
   const form = button.closest("form")!;
   fireEvent.submit(form);
@@ -312,16 +343,16 @@ it("saves only on request, keeps the completed protocol, and resets saving for a
     note: "First set", protocol: { movement: "squat", requestedView: "side", label: "Squat — Side" },
   })]);
 
-  fireEvent.change(screen.getByLabelText("Movement and requested view"), { target: { value: "squat-front" } });
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  chooseProtocol("squat-front");
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   await screen.findByRole("button", { name: "Save to History" });
   expect(screen.getByLabelText<HTMLTextAreaElement>("Note (optional)").value).toBe("");
   selectClip("replacement.mp4");
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Extract pose" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze video" }));
   fireEvent.click(await screen.findByRole("button", { name: "Save to History" }));
   await screen.findByText("Session saved in this browser.");
-  fireEvent.click(screen.getByRole("button", { name: "Clear session" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   expect(screen.queryByRole("link", { name: "View history" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
   expect(loadSavedSessions().sessions).toHaveLength(2);

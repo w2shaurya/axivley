@@ -194,7 +194,7 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     }
     await page.send("Page.navigate", { url: `${origin}${protocolUrl}` });
     await waitFor("requested protocol", () => page.evaluate((selector, requested) =>
-      document.querySelector(`${selector} select`)?.value === requested &&
+      document.querySelector(selector)?.dataset.protocol === requested &&
       Boolean(document.querySelector(`${selector} input[type="file"]`)), clipSection, request).catch(error => {
       if (error.message === "Runtime.evaluate timed out.") return false;
       throw error;
@@ -219,9 +219,9 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     await waitFor("clip selection", () => page.evaluate(selector => {
       const section = document.querySelector(selector);
       return section?.querySelector('[role="alert"]') ? "error" :
-        [...section?.querySelectorAll("button") ?? []].some(button => button.textContent === "Extract pose" && !button.disabled);
+        [...section?.querySelectorAll("button") ?? []].some(button => button.textContent === "Analyze video" && !button.disabled);
     }, clipSection)).then(result => requireValue(result === true, "The browser rejected the local file."));
-    requireValue(await page.evaluate(clickText, clipSection, "Extract pose"), "The extraction button is missing.");
+    requireValue(await page.evaluate(clickText, clipSection, "Analyze video"), "The extraction button is missing.");
     stage = "inference";
     const result = await waitFor("pose extraction", () => page.evaluate(terminal, clipSection).catch(error => {
       // Native inference can keep the renderer busy beyond one CDP request timeout.

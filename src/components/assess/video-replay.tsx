@@ -12,9 +12,12 @@ import { buttonClass } from "./workbench-styles";
 const emptyFrames: readonly PoseFrame[] = [];
 
 export type ReplayHandle = { seekToMs: (timestampMs: number) => void };
-type ReplayProps = { url: string; result?: { frames: readonly PoseFrame[] }; clock: ReplayClock; ref: Ref<ReplayHandle> };
+type ReplayProps = {
+  url: string; result?: { frames: readonly PoseFrame[] }; clock: ReplayClock; ref: Ref<ReplayHandle>;
+  onError: (message: string) => void;
+};
 
-export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
+export function VideoReplay({ url, result, clock, ref, onError }: ReplayProps) {
   const frames = result?.frames ?? emptyFrames;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -22,7 +25,6 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
   const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [error, setError] = useState("");
   const frame = findNearestPoseFrame(frames, timeMs);
   const updateTime = useCallback((timestampMs: number) => {
     setTimeMs(timestampMs);
@@ -96,7 +98,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
     try {
       await video.play();
     } catch {
-      setError("This clip could not play. Try reopening it.");
+      onError("This video could not play. Try reopening it.");
     }
   }
 
@@ -116,13 +118,14 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
           aria-label="Selected local video"
           className="block max-h-[58vh] min-h-32 w-full object-contain"
           onLoadedMetadata={(event) => {
+            onError("");
             const seconds = event.currentTarget.duration;
             setDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
-          onError={() => setError("This browser could not decode the video. Try another file.")}
+          onError={() => onError("This browser could not decode the video. Try another MP4, MOV, or WebM file.")}
         />
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
       </div>
@@ -154,7 +157,6 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
           {frame && <span>Frame {frame.frameIndex + 1} / {frames.length}</span>}
           <span>{visibility}</span>
         </div>
-        {error && <p role="alert" className="text-sm text-stop">{error}</p>}
       </div>
     </section>
   );

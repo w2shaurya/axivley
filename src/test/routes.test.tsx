@@ -160,10 +160,13 @@ test("Assess shows the local intake controls and truthful empty state", () => {
   render(<AssessPage />);
   expect(screen.getByRole("heading", { name: "Analyze a movement" })).toBeTruthy();
   expect(screen.getByText("Video stays in this browser.")).toBeTruthy();
-  expect(screen.getByLabelText("Video file").getAttribute("accept")).toContain(".mov");
-  expect(screen.getByLabelText("Movement and requested view")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "No video selected" })).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Extract pose" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByLabelText("Choose your video").getAttribute("accept")).toContain(".mov");
+  expect(screen.getByRole("group", { name: "Movement and camera angle" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Movement" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Camera angle" })).toBeTruthy();
+  expect(screen.getByText(/MP4, MOV or WebM/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Recording checklist" })).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Analyze video" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test.each([
@@ -174,7 +177,7 @@ test.each([
 ] as const)("Assess pre-selects the protocol for query %s", (query, expected) => {
   useSearchParams.mockReturnValue(new URLSearchParams(query));
   render(<AssessPage />);
-  expect((screen.getByLabelText("Movement and requested view") as HTMLSelectElement).value).toBe(expected);
+  expect(screen.getByRole("region", { name: "Your video" }).dataset.protocol).toBe(expected);
 });
 
 test.each([
@@ -192,17 +195,30 @@ test.each([
 ] as const)("Assess uses the default for invalid or incomplete query %j", (query) => {
   useSearchParams.mockReturnValue(new URLSearchParams(query));
   render(<AssessPage />);
-  expect((screen.getByLabelText("Movement and requested view") as HTMLSelectElement).value).toBe("squat-front");
+  expect(screen.getByRole("region", { name: "Your video" }).dataset.protocol).toBe("squat-front");
+});
+
+test("The checklist follows both choices and keeps the recording basics visible", () => {
+  render(<AssessPage />);
+  const checklist = screen.getByRole("region", { name: "Recording checklist" });
+  expect(checklist.textContent).toMatch(/Face it squarely.*both hips, knees and ankles.*Squat and stand/);
+  fireEvent.change(screen.getByLabelText("Camera angle"), { target: { value: "side" } });
+  expect(checklist.textContent).toMatch(/Turn 90°.*near shoulder, hip, knee and ankle/);
+  fireEvent.change(screen.getByLabelText("Movement"), { target: { value: "arm-raise" } });
+  expect(checklist.textContent).toMatch(/near shoulder, elbow, wrist and hip.*forward and overhead/);
+  fireEvent.change(screen.getByLabelText("Camera angle"), { target: { value: "front" } });
+  expect(checklist.textContent).toMatch(/both shoulders, elbows and wrists.*out to the sides and overhead/);
+  expect(checklist.textContent).toMatch(/head to feet.*even lighting.*10–25 seconds.*standing still/);
 });
 
 test("an Assess URL change leaves the manually selected protocol in place", () => {
   useSearchParams.mockReturnValue(new URLSearchParams("movement=arm_raise&view=side"));
   const { rerender } = render(<AssessPage />);
-  const picker = screen.getByLabelText<HTMLSelectElement>("Movement and requested view");
-  fireEvent.change(picker, { target: { value: "raise-front" } });
+  const picker = screen.getByLabelText<HTMLSelectElement>("Camera angle");
+  fireEvent.change(picker, { target: { value: "front" } });
   useSearchParams.mockReturnValue(new URLSearchParams("movement=squat&view=side"));
   rerender(<AssessPage />);
-  expect(picker.value).toBe("raise-front");
+  expect(screen.getByRole("region", { name: "Your video" }).dataset.protocol).toBe("raise-front");
 });
 
 test("Symptoms opens the interactive mapper with educational scope", () => {
