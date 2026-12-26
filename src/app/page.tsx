@@ -46,6 +46,18 @@ export default function Home() {
         </Link>
       </section>
 
+      <section className="flex flex-col items-start justify-between gap-4 border-t border-divider pt-6 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">How Axivot works</h2>
+          <p className="mt-2 max-w-2xl text-muted">
+            See how camera angle changes what Axivot can measure, how we tested squat counts and where the evidence is limited.
+          </p>
+        </div>
+        <Link href="/methodology" className="inline-flex min-h-11 shrink-0 items-center text-accent underline underline-offset-4">
+          Read the methodology
+        </Link>
+      </section>
+
       <section aria-labelledby="privacy-heading" className="border-t border-divider pt-6">
         <h2 id="privacy-heading" className="text-xl font-semibold">Privacy and scope</h2>
         <p className="mt-2 max-w-3xl text-muted">

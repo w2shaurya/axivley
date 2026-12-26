@@ -77,7 +77,9 @@ function monitor(devtools, session, origin) {
     }
     if (method === "Network.requestWillBeSent" && data.request.url.startsWith(`${origin}/`)) counts.requests++;
     if (method === "Network.webSocketCreated" && remote(data.url)) fail("thirdParty", "Non-local WebSocket");
-    if (method === "Network.responseReceived" && data.response.status >= 400) fail("httpErrors", `HTTP ${data.response.status}`);
+    if (method === "Network.responseReceived" && data.response.status >= 400) {
+      fail("httpErrors", `HTTP ${data.response.status} ${new URL(data.response.url).pathname}`);
+    }
     if (method === "Network.loadingFailed" && !data.canceled) fail("requestFailures", data.errorText);
     if (method === "DOMStorage.domStorageItemAdded" || method === "DOMStorage.domStorageItemUpdated") {
       fail("leaks", "Unexpected browser storage write");
@@ -322,6 +324,16 @@ async function runViewport(devtools, origin, viewport) {
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1 });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await page.send("Page.navigate", { url: `${origin}/methodology` });
+    await page.see("methodology heading", "h1", "How Axivot works");
+    await waitFor("methodology load", () => page.evaluate(() => document.readyState === "complete"));
+    await assertLayout(page, viewport.width, "Methodology");
+    await page.press("main summary");
+    await page.see("tracking thresholds", "details[open] p", "visibility");
+    assert.ok(await page.evaluate(() =>
+      [...document.querySelectorAll("main a, main summary, footer a")].every(item => item.offsetHeight >= 44)));
+    await assertPrivateState(page);
+    await check("methodology layout, keyboard access and privacy");
     await sampleFlow(devtools, page, origin, viewport.width, check, verification.sawSampleLaunch);
     await symptomFlow(devtools, page, viewport.width, check);
     await historyFlow(page, viewport.width, check);

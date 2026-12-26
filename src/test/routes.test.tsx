@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import AssessPage from "@/app/assess/page";
 import HistoryPage from "@/app/history/page";
 import Home from "@/app/page";
+import MethodologyPage from "@/app/methodology/page";
 import SymptomsPage from "@/app/symptoms/page";
 import { AppShell } from "@/components/app-shell";
 
@@ -114,6 +115,7 @@ test("Home links directly to the workspaces and every recording protocol", () =>
   expect(main.getByText("Analyze squats and overhead arm raises from a short video. Review your reps and see how your movement changes.")).toBeTruthy();
   expect(preview.getByRole("link").getAttribute("href")).toBe("/assess?sample=front-squat");
   const links = [
+    ["Read the methodology", "/methodology"],
     ["Analyze a movement", "/assess"],
     ["Try an example", "/assess?sample=front-squat"],
     ["Open interactive example", "/assess?sample=front-squat"],
@@ -173,6 +175,28 @@ test.each([scope, "This indicates a tendon tear", "Injury risk", "Movement fault
     expect(findForbiddenCopy(screen.getByRole("button", { name: phrase })).length).toBeGreaterThan(0);
   },
 );
+
+test("Methodology explains the four views and separates held-out testing from development", () => {
+  usePathname.mockReturnValue("/methodology");
+  render(<AppShell><MethodologyPage /></AppShell>);
+  const main = screen.getByRole("main");
+  expect(main.id).toBe("main-content");
+  expect(screen.getByRole("heading", { level: 1, name: "How Axivot works" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "How it works" }).getAttribute("href")).toBe("/methodology");
+  const views = screen.getByRole("columnheader", { name: "Movement" }).closest("table")!;
+  expect(within(views).getAllByRole("rowheader")).toHaveLength(4);
+  for (const summary of main.querySelectorAll("summary")) fireEvent.click(summary);
+  const frozen = screen.getByText("Frozen Kinema v8.5 evaluation").closest("details");
+  const development = screen.getByText("Axivot v8.6 development results").closest("details");
+  expect(frozen?.textContent).toMatch(/held-out.*22\/24.*22\/22.*13\/24/);
+  expect(development?.textContent).toMatch(/reused.*not independent validation of v8.6/);
+  expect(screen.getByText("0.8871")).toBeTruthy();
+  expect(screen.getByText("-6 pp")).toBeTruthy();
+  expect(main.textContent).toMatch(/MediaPipe Pose.*AI assistance/);
+  expect(main.textContent).toContain("no clinical validation");
+  expect(main.textContent).not.toMatch(/\bMIT\b|admissions?|college applications?|reviewers?|maker portfolio/i);
+  expect(findForbiddenCopy(main)).toEqual([]);
+});
 
 test("Assess shows the local intake controls and truthful empty state", () => {
   render(<AssessPage />);
