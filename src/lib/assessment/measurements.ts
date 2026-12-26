@@ -1,6 +1,6 @@
 import type { MovementAnalysisResult, Rep, Series, SummaryMetric } from "@/lib/biomechanics/types";
 import { quantile } from "@/lib/biomechanics/signal";
-import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, RepEvidence, RepRecurrence, SuppressedCategory } from "./types";
+import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, RepEvidence, RepRecurrence, SuppressedCategory, WithinBandRule } from "./types";
 
 export type RepMeasurement = { rep: Rep; value: number; timestampMs: number;
   pairedPeakTimesMs?: RepEvidence["pairedPeakTimesMs"] };
@@ -9,10 +9,12 @@ export type MeasurementInput = { analysis: Pick<MovementAnalysisResult, "summary
 
 export type RuleOutcome =
   | { outcome: "observation"; observation: AssessmentObservation; suppression?: SuppressedCategory }
-  | { outcome: "within_band" }
+  | { outcome: "within_band"; rule: WithinBandRule }
   | { outcome: "suppressed"; suppression: SuppressedCategory };
 
-export const withinBand: RuleOutcome = { outcome: "within_band" };
+export function withinBand(id: AssessmentRuleId, threshold: number, recurrence: RepRecurrence): RuleOutcome {
+  return { outcome: "within_band", rule: { id, threshold, recurrence } };
+}
 
 export function observed(observation: AssessmentObservation, suppression?: SuppressedCategory): RuleOutcome {
   return { outcome: "observation", observation, suppression };

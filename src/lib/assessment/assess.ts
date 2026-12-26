@@ -142,6 +142,7 @@ export function assessMovementAnalysis(analysis: MovementAnalysisResult, quality
   return {
     rulesVersion, status: limited ? "limited" : "assessed", headline: limited ? "Some measurements are limited" : "Movement observations are ready",
     ...(frontSquat && { frontSquat }),
+    withinBandNoObservation: results.flatMap(result => result.outcome === "within_band" ? [result.rule] : []),
     summary: observationSummary(observations.length, limited), scopeDisclaimer, captureGuidance, observations,
     suppressedCategories: [...viewExclusion(analysis), ...suppressed],
   };

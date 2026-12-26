@@ -1,6 +1,7 @@
 import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { protocols } from "@/lib/pose/protocols";
 import type { BenchmarkCase } from "./manifest";
+import { caseOutcomes, outcomeTotals } from "./outcomes";
 import { parsePoseExport } from "./readPose";
 import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeSignedTiming, summarizeTiming } from "./timing";
 
@@ -23,6 +24,7 @@ function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeo
     movementQuality: analysis.movementQuality, trackingQualityClass: analysis.movementQuality.trackingQualityClass,
     quality, countEligible: analysis.countEligible, completeRepCount,
     reps: analysis.reps, summaryMetrics: analysis.summaryMetrics,
+    ...caseOutcomes(assessment, analysis.summaryMetrics),
     reviewObservations: assessment.observations.filter(item => item.severity === "review")
       .map(({ id, evidence, jumpTarget }) => ({ id, evidence, jumpTarget })),
     highlightCounts: {
@@ -43,6 +45,7 @@ function failedPrediction(failureReason: FailureReason) {
     viewCheck: null, measuredSide: null, facingDirection: null, trackingSource: null,
     qualityStatus: null, quality: null, movementQuality: null, trackingQualityClass: null, analysisStatus: null, assessmentStatus: null,
     countEligible: false, completeRepCount: null,
+    ...caseOutcomes(),
     reps: [], summaryMetrics: [], reviewObservations: [], highlightCounts: { total: 0, bySeries: {} },
   };
 }
@@ -166,6 +169,7 @@ function countByExpectation(clips: readonly ClipBenchmark[]) {
 }
 
 export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
+  const failures = clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : []);
   const countCases = clips.filter(clip => clip.expectedCount !== null);
   const errors = countCases.flatMap(clip => clip.countError === null ? [] : [clip.countError]);
   const countMatches = matchRate(countCases.map(clip => clip.countError === 0));
@@ -173,7 +177,10 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const pairs = timingCases.flatMap(timing => timing.pairs);
   return {
     caseCount: clips.length,
-    failures: frequencies(clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : [])),
+    failures: frequencies(failures),
+    failedInputs: failures.length,
+    failedInputsByReason: frequencies(failures.map(reason => reason === "unextracted" ? "pose_path_missing" : reason)),
+    outcomeTotals: outcomeTotals(clips),
     assessmentStatuses: frequencies(clips.map(clip => clip.assessmentStatus ?? "unavailable")),
     reviewObservations: frequencies(clips.flatMap(clip => clip.reviewObservations.map(({ id }) => id))),
     totalHighlights: clips.reduce((sum, clip) => sum + clip.highlightCounts.total, 0),

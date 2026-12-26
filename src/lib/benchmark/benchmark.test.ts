@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
+import { frontReviewFixture, frontSquatOffsets, obscure } from "@/lib/biomechanics/__tests__/fixtures";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
 import { events, parseAnnotationManifest, type BenchmarkCase, type RepTiming } from "./manifest";
@@ -16,6 +17,107 @@ const ready: BenchmarkCase = {
   expectedViewStatus: "matched", completeRepCount: null, reps: null, tags: ["clean"],
 };
 const manifest = (...cases: unknown[]) => ({ schemaVersion: "annotations.v1", cases });
+
+function frontCase(input: ReturnType<typeof frontReviewFixture>) {
+  return runBenchmarkCase(ready, buildPoseExport(input, evaluatePoseQuality(input)));
+}
+
+test("reports the crossing rep and same-frame change separately from the median and hip excursion", () => {
+  const report = buildBenchmarkReport([frontCase(frontReviewFixture())]);
+  const { frontSquat, summaryMetrics } = (JSON.parse(JSON.stringify(report)) as typeof report).clips[0];
+  if (!frontSquat) throw new Error("Expected front squat measurements.");
+  const right = frontSquat.knees.right;
+  expect(right.events.map(event => event.offsetPct)).toEqual([
+    expect.closeTo(10.8), expect.closeTo(9.5), expect.closeTo(8.5),
+  ]);
+  expect(right).toMatchObject({
+    medianOffsetPct: expect.closeTo(9.5), thresholdPct: 10, eligibleReps: 3, crossingReps: 1,
+    trigger: { repIndex: 1, timestampMs: 2000, offsetPct: expect.closeTo(10.8),
+      change: { status: "available", changePp: expect.closeTo(10.8) } },
+  });
+  expect(right.peak).toEqual(right.trigger);
+  expect(right.peak?.offsetPct).toBe(summaryMetrics.find(m => m.id === "rightKneeOffset")?.repValues[0].value);
+  expect(frontSquat.hip).toMatchObject({
+    trigger: { timestampMs: 1800, change: { changePp: expect.closeTo(1) } },
+    maxExcursion: { repIndex: 2, timestampMs: 5400, changePp: expect.closeTo(-4) },
+  });
+  const markdown = formatBenchmarkMarkdown(report);
+  expect(markdown).toContain("| Right knee | 9.5% | 10.8% | 1 | 2000 | > 10% | 3 | 1 | 10.8 pp |");
+  expect(markdown).toContain("| 13% | 1 | 1800 | > 10% | 3 | 3 | 1 pp |");
+  expect(markdown).toContain("Largest hip excursion from standing -4 pp in rep 2 at 5400 ms.");
+});
+
+test("distinguishes no trigger, missing standing reference and a measured zero", () => {
+  const within = frontCase(frontSquatOffsets());
+  expect(within.neutralObservations).toMatchObject([{ id: "front_squat_knee_medial_offset" }]);
+  expect(within.reviewObservations).toEqual([]);
+  expect(within.withinBandNoObservation).toMatchObject([{ id: "front_squat_lateral_hip_shift" }]);
+  expect(within.frontSquat?.hip).toMatchObject({ trigger: null, crossingReps: 0 });
+  const input = frontReviewFixture();
+  obscure(input, [26], 0, 15);
+  const missing = frontCase(input);
+  expect(missing.frontSquat?.knees.right.trigger?.change).toEqual({
+    status: "unavailable", changePp: null, reason: "missing_reference",
+  });
+  expect(missing.measurementAvailability.unavailable).toEqual(["rightKneeInwardChange", "rightKneeNeutralAlignment"]);
+  const zero = frontCase(frontSquatOffsets({ hip: () => 12 }));
+  expect(zero.frontSquat?.hip.trigger?.change).toEqual({ status: "available", changePp: 0 });
+  const markdown = formatBenchmarkMarkdown(buildBenchmarkReport([within, missing, zero]));
+  expect(markdown).toContain("| Hip | 0% | 0% | — | — | > 10% | 3 | 0 | — |");
+  expect(markdown).toContain("| Right knee | 9.5% | 10.8% | 1 | 2000 | > 10% | 3 | 1 | unavailable |");
+  expect(markdown).toContain("| Hip | 12% | 12% | 1 | 2000 | > 10% | 3 | 3 | 0 pp |");
+  expect(markdown).toContain("Unavailable 2 (rightKneeInwardChange, rightKneeNeutralAlignment)");
+});
+
+test("reconciles outcomes across requests, primary clips and cross-view cases", () => {
+  const report = runSyntheticBenchmark();
+  expect(report.aggregate.outcomeTotals).toEqual({
+    neutralObservations: 10, reviewObservations: 4, withinBandNoObservation: 3,
+    availableMeasurements: 52, unavailableMeasurements: 7, ruleSuppressions: 18,
+    suppressionsByReason: { view: 9, capture: 7, no_complete_rep: 2 },
+    partialSuppressions: 0, applicableSuppressions: 9, applicableRules: 26,
+  });
+  expect(report.uniqueClips.outcomeTotals.applicableRules).toBe(16);
+  expect(report.crossViewRequests.outcomeTotals.applicableRules).toBe(10);
+
+  const markdown = formatBenchmarkMarkdown(report);
+  expect(markdown).toContain("Neutral observations 10. Review observations 4. Within band without observation 3.");
+  expect(markdown).toContain("Summary measurements available 52, unavailable 7.");
+  expect(markdown).toContain("Rule suppressions 18 (view 9, capture 7, no_complete_rep 2).");
+  expect(markdown).toContain("Applicable rules 26 = 10 neutral + 4 review + 3 within band without observation + 9 suppressed.");
+});
+
+test("tracks a silent side arm trunk rule at peak reach", () => {
+  const input = fixture("arm-raise", "side", { lean: () => 0 });
+  const clip = runBenchmarkCase(syntheticBenchmarkCases()[8].entry, buildPoseExport(input, evaluatePoseQuality(input)));
+  expect(clip.withinBandNoObservation).toMatchObject([{ id: "side_arm_raise_trunk_change", threshold: 15,
+    recurrence: { eligibleReps: 3, affectedReps: 0 } }]);
+  expect(formatBenchmarkMarkdown(buildBenchmarkReport([clip]))).toContain("side_arm_raise_trunk_change within band.");
+});
+
+test("keeps a partial knee suppression and tracks both silent front arm comparisons", () => {
+  const squat = frontReviewFixture();
+  obscure(squat, [25]);
+  const arm = fixture("arm-raise", "front");
+  for (const frame of arm.frames) {
+    for (const index of [13, 15]) {
+      const other = frame.landmarks[index + 1];
+      frame.landmarks[index].x = 1 - other.x;
+      frame.landmarks[index].y = other.y;
+    }
+  }
+  const raise = runBenchmarkCase(syntheticBenchmarkCases()[7].entry, buildPoseExport(arm, evaluatePoseQuality(arm)));
+  expect(raise.withinBandNoObservation.map(item => item.id)).toEqual([
+    "front_arm_raise_peak_elevation_difference", "front_arm_raise_peak_timing_offset",
+  ]);
+  const report = buildBenchmarkReport([frontCase(squat), raise]);
+  expect(report.aggregate.outcomeTotals).toMatchObject({
+    neutralObservations: 1, reviewObservations: 2, withinBandNoObservation: 2,
+    ruleSuppressions: 2, suppressionsByReason: { view: 1, missing_metric: 1 },
+    partialSuppressions: 1, applicableSuppressions: 0, applicableRules: 5,
+  });
+  expect(formatBenchmarkMarkdown(report)).toContain("front_squat_knee_medial_offset [missing_metric, partial]");
+});
 
 test("accepts blank references and one clip under two different view requests", () => {
   const adapted = { ...ready, requestedProtocol: "squat-side", expectedViewStatus: "adapted" };
@@ -83,6 +185,27 @@ test("rejects malformed exported samples without requiring frame-count parity wi
   expect(() => parsePoseExport(modified)).toThrow("invalid metadata or frames");
 });
 
+test("counts failed pose inputs without inventing measurements or matching a refusal", () => {
+  const entry = { ...ready, completeRepCount: 1, reps: [timing(100, 200, 300)] };
+  const cases = [
+    failedBenchmarkCase({ ...entry, posePath: null }, "unextracted"),
+    failedBenchmarkCase(entry, "pose_missing"),
+    failedBenchmarkCase({ ...entry, countEligible: false }, "pose_unreadable"),
+    runBenchmarkCase(entry, {}),
+  ];
+  const { aggregate } = JSON.parse(JSON.stringify(buildBenchmarkReport(cases))) as ReturnType<typeof buildBenchmarkReport>;
+  expect(aggregate.failedInputs).toBe(4);
+  expect(aggregate.failedInputsByReason).toEqual({ pose_path_missing: 1, pose_missing: 1, pose_unreadable: 1, pose_invalid: 1 });
+  expect(aggregate.failures).toEqual({ unextracted: 1, pose_missing: 1, pose_unreadable: 1, pose_invalid: 1 });
+  expect(aggregate.outcomeTotals).toMatchObject({
+    neutralObservations: 0, reviewObservations: 0, ruleSuppressions: 0, withinBandNoObservation: 0,
+    availableMeasurements: 0, unavailableMeasurements: 0, applicableRules: 0,
+  });
+  expect(aggregate.count).toMatchObject({ annotated: 3, scored: 0, unavailable: 3, matching: 0, mae: null });
+  expect(aggregate.countByExpectation.expectedToWithhold).toMatchObject({ cases: 1, matching: 0, completed: 0 });
+  expect(aggregate.timing).toMatchObject({ annotatedCases: 4, coveredCases: 0, matched: 0, unmatchedExpected: 4 });
+});
+
 test("reports invalid pose data as a failure and rejects contradictory references for valid input", () => {
   const { pose } = syntheticBenchmarkCases()[0];
   expect(runBenchmarkCase(ready, {})).toMatchObject({ outcome: "failed", failureReason: "pose_invalid", qualityStatus: null });
@@ -102,6 +225,17 @@ test("breaks down expected counts and refusals without changing pooled count or 
     runBenchmarkCase({ ...counted.entry, countEligible: false, completeRepCount: 1, reps: null }, counted.pose),
   ];
   const result = aggregateBenchmarks(reports);
+  expect(result.failedInputs).toBe(2);
+  expect(result.failedInputsByReason).toEqual({ attempt_missing: 1, attempt_failed: 1 });
+  for (const clip of [reports[1], reports[3]]) {
+    expect(clip).toMatchObject({
+      completeRepCount: null, countError: null, effectiveProtocol: null, viewCheck: null, assessmentStatus: null,
+      frontSquat: null, reviewObservations: [], neutralObservations: [], withinBandNoObservation: [],
+      ruleSuppressions: [], applicableRules: 0, measurementAvailability: { available: [], unavailable: [] },
+    });
+  }
+  expect(reports[4]).toMatchObject({ referenceCountEligible: false, expectedCount: null, countError: null });
+  expect(reports[1]).toMatchObject({ expectedCount: 3, countError: null, timingCovered: false });
   expect(result.count).toEqual({ annotated: 3, matching: 1, rate: 1 / 3, scored: 1, unavailable: 2, mae: 0 });
   expect(result.countByExpectation).toEqual({
     expectedToCount: { cases: 2, matching: 1, annotated: 2, completed: 1, returned: 1, maeCases: 1, mae: 0 },

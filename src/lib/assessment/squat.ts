@@ -42,7 +42,7 @@ function lateralHip({ hip }: FrontSquatReview): RuleOutcome {
   const counts = [positionRecurrence(hip, "overall")];
   if (!hip.peak) return withheld(hipId, "missing_metric", undefined, counts);
   const peak = hip.trigger;
-  if (!peak) return withinBand;
+  if (!peak) return withinBand(hipId, hip.thresholdPct, counts[0]);
   const side = peak.offsetPct > 0 ? "left" : "right";
   const evidence = positionEvidence("hip", hip);
   if (hip.maxExcursion) {

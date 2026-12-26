@@ -216,6 +216,23 @@ test("parity compares complete reps, review labels and full-precision evidence",
   expect(compareParity({ ...replay, configVersion: "8.2" }, replay)).toEqual({ status: "missing", reason: "version_mismatch" });
 });
 
+test("benchmark counts missing paths, absent files, unreadable inputs and corrupt JSON without rule outcomes", async () => {
+  const manifest = join(temp, "annotations.json");
+  const { entry } = syntheticBenchmarkCases()[0];
+  const cases = [null, "absent.json", "directory.json", "corrupt.json"].map((posePath, index) =>
+    ({ ...entry, clipId: `INPUT_${index}`, posePath }));
+  await json(manifest, { schemaVersion: "annotations.v1", cases });
+  await mkdir(join(temp, "directory.json"));
+  await writeFile(join(temp, "corrupt.json"), "{");
+  const { stdout } = await cli("benchmark", "--manifest", manifest);
+  expect(stdout).toContain("Failed inputs 4/4 (pose_path_missing 1/4, pose_missing 1/4, pose_unreadable 1/4, pose_invalid 1/4)");
+  expect(stdout).toContain("Exact count matches 0/4. Count MAE — reps with coverage 0/4. Unavailable 4/4.");
+  expect(stdout).toContain("Matched 0/12 reference reps and 0/0 predicted reps. Missed 12/12.");
+  expect(stdout).toContain("Applicable rules 0 = 0 neutral + 0 review + 0 within band without observation + 0 suppressed.");
+  expect(stdout).toContain("Summary measurements available 0, unavailable 0.");
+  expect(stdout).toContain("Rule suppressions 0. Partial suppressions 0.");
+}, 30_000);
+
 test("standalone parity reports a missing snapshot and an unattempted case", async () => {
   const manifest = join(temp, "annotations.json");
   const browser = join(temp, "browser.json");

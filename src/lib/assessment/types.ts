@@ -67,8 +67,15 @@ export type AssessmentObservation = Readonly<{
   recurrence?: readonly RepRecurrence[];
 }>;
 
+export type WithinBandRule = Readonly<{
+  id: AssessmentRuleId;
+  threshold: number;
+  recurrence: RepRecurrence;
+}>;
+
 type AssessmentSummary = Readonly<{
   frontSquat?: FrontSquatReview;
+  withinBandNoObservation?: readonly WithinBandRule[];
   rulesVersion: AssessmentRulesConfig["rulesVersion"];
   headline: string;
   summary: string;

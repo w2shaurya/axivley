@@ -49,7 +49,7 @@ function armDifference(input: AssessmentInput, pairs: readonly ArmPair[], sideEl
   const counts = recurrence(input, points, { scope: "paired", unit, threshold, magnitude: Math.abs, sideEligibleReps });
   const peak = strongest(points, Math.abs);
   if (!peak) return withheld(id, "wrist_visibility", "A comparison needs a reliable peak for each arm and both wrists visible throughout the same complete rep.", [counts]);
-  if (Math.abs(peak.value) <= threshold) return withinBand;
+  if (Math.abs(peak.value) <= threshold) return withinBand(id, threshold, counts);
   const side = peak.side === "left" ? "Left" : "Right";
   return observed({
     id, category: "symmetry", severity: "review", title: height ? `${side} arm reached higher` : `${side} arm peaked later`,
@@ -106,7 +106,7 @@ function reachTrunk(input: AssessmentInput, armPeaks: RepMeasurement[], threshol
   const counts = recurrence(input, points, options);
   const peak = strongest(points, Math.abs);
   if (!peak) return withheld(changeId, "missing_metric", undefined, [counts]);
-  if (Math.abs(peak.value) <= threshold) return withinBand;
+  if (Math.abs(peak.value) <= threshold) return withinBand(changeId, threshold, counts);
   const backward = peak.value < 0;
   return observed({
     id: changeId, category: "compensation", severity: "review",
