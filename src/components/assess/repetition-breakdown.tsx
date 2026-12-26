@@ -2,7 +2,8 @@ import type { FrontSquatReview } from "@/lib/assessment/types";
 import { useSyncExternalStore } from "react";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
 import { repRows } from "./front-squat-presentation";
-import { activeRepIndex, formatMeasurement, formatTime, turningPointLabel } from "./analysis-view-model";
+import { metricDisplay } from "./measurement-display";
+import { activeRepIndex, formatTime, turningPointLabel } from "./analysis-view-model";
 import type { ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
@@ -40,7 +41,7 @@ function RepMeasurements({ repIndex, metrics }: { repIndex: number; metrics: Sum
         <div key={metric.id} className="flex flex-wrap items-baseline justify-between gap-x-2">
           <dt className="text-muted">{metric.label}</dt>
           <dd className="font-mono tabular-nums">
-            {formatMeasurement(metric.repValues.find((entry) => entry.repIndex === repIndex)?.value, metric.units)}
+            {metricDisplay(metric.id, metric.repValues.find((entry) => entry.repIndex === repIndex)?.value, metric.units)}
           </dd>
         </div>
       ))}
@@ -79,7 +80,7 @@ export function RepetitionBreakdown({ analysis, clock, onJump, front }: Breakdow
                   </span>
                 </th>
                 <td role="cell" className="font-mono text-xs tabular-nums @min-[34rem]:py-3 @min-[34rem]:pr-3">
-                  <span className="mr-1 font-sans text-muted @min-[34rem]:sr-only">Duration </span>{formatTime(rep.durationMs)}
+                  <span className="mr-1 font-sans text-muted @min-[34rem]:sr-only">Duration </span>{formatTime(rep.durationMs, 2)}
                 </td>
                 <td role="cell" className="col-span-2 min-w-0 @min-[34rem]:py-3 @min-[34rem]:pr-3">
                   <RepTiming rep={rep} turningPoint={turningPoint} onJump={onJump} />

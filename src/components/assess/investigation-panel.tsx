@@ -5,7 +5,8 @@ import { symptomNoteLimit } from "@/lib/investigation/session";
 import { stepOrder, type ArmComparisonDecision, type ArmEvidence, type Evidence, type InvestigationAction,
   type InvestigationState, type ReplayEvidence } from "@/lib/investigation/types";
 import type { SessionSource } from "@/lib/sample/source";
-import { hipRows } from "./front-squat-presentation";
+import { observationText } from "./measurement-display";
+import { directional, hipRows } from "./front-squat-presentation";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 import { choices, questions, summaries } from "./investigation-copy";
@@ -43,8 +44,8 @@ function KneeReadings({ evidence, onJump }: { evidence: Extract<Evidence, { kind
           {evidence.samples.map(sample => (
             <li key={sample.replay.label} className="grid min-w-0 justify-items-start gap-1.5 border-t border-line pt-2 text-sm">
               <p className="font-medium capitalize">Rep {sample.replay.repIndex} · {sample.side} knee</p>
-              <p>Standing reference {formatMeasurement(sample.neutralPct, "%")} · Measured offset {formatMeasurement(sample.offsetPct, "%")}
-                {" · "}Change from standing {formatMeasurement(sample.changePp, "pp")}</p>
+              <p>Standing reference {formatMeasurement(sample.neutralPct, "%")} · Measured offset {directional(sample.offsetPct, "%")}
+                {" · "}Change from standing {directional(sample.changePp, "pp")}</p>
               <p className="text-muted">{sample.changePp === null ? "A reliable change from standing was unavailable."
                 : sample.changePp === 0 ? "The knee position matched standing at this frame."
                 : `At this frame, your knee was inside your ankle and farther ${sample.changePp < 0 ? "outward" : "inward"} than while standing.`}</p>
@@ -180,12 +181,12 @@ export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetu
             <header>
               <h2 id={headingId} className="font-semibold">Guided investigation</h2>
               <p className="text-sm text-muted">{source === "sample"
-                ? "Try the questions with this example. You can skip any question."
+                ? "This is an example investigation. You can skip any question."
                 : "You can review this clip on its own. Skip any question that needs a previous recording."}</p>
             </header>
             <div className="grid gap-1">
               <h3 tabIndex={-1} ref={stepHeading} className="rounded-control text-lg font-semibold focus-visible:outline-2 focus-visible:outline-accent">{title}</h3>
-              <p role="status" className="text-sm text-muted">{decision.reason}</p>
+              <p role="status" className="text-sm text-muted">{observationText(decision.reason)}</p>
             </div>
             {decision.status === "paused_for_symptoms" ? <SymptomDetails decision={decision} send={send} /> : <>
               {state.completeRepCount !== null && (evidence.kind === "summary" || evidence.kind === "timing")

@@ -62,6 +62,7 @@ test("the sample route marks the example active until the user switches to uploa
   expect(screen.getByRole("heading", { name: "Interactive example" })).toBeTruthy();
   expect(screen.queryByLabelText("Choose your video")).toBeNull();
   const action = await screen.findByRole("button", { name: "Analyze your own video" });
+  expect(screen.getByRole<HTMLInputElement>("slider", { name: "Sample timeline" }).valueAsNumber).toBe(2000);
   expect(window.location.search).toBe("");
   expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Try an example");
   fireEvent.click(action);
@@ -101,7 +102,7 @@ test("Home links directly to the workspaces and every recording protocol", () =>
   const preview = within(main.getByRole("region", { name: "Front squat" }));
   expect(preview.getByText("Synthetic example")).toBeTruthy();
   expect(preview.getByText("3 complete reps")).toBeTruthy();
-  expect(preview.getByText(/Rep 1 · 2\.000 s/)).toBeTruthy();
+  expect(preview.getByText(/Rep 1 · 2\.0 s/)).toBeTruthy();
   expect(preview.getByText("Knee position inside the ankle")).toBeTruthy();
   expect(preview.getByText("Right knee and ankle")).toBeTruthy();
   const diagram = preview.getByText("Right knee and ankle").closest("section")!;

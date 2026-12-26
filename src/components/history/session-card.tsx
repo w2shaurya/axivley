@@ -1,7 +1,8 @@
 import { savedFrontSquat } from "@/lib/history/front-squat";
 import { directional, frontGuide, frontLabels, frontRows } from "../assess/front-squat-presentation";
 import { visibleSavedSession, type SavedSessionRecord } from "@/lib/history/record";
-import { DeleteControl, formatSavedTime, formatValue, numericClass } from "./history-ui";
+import { evidenceDisplay, metricDisplay } from "../assess/measurement-display";
+import { DeleteControl, formatSavedTime, numericClass } from "./history-ui";
 
 const statuses = {
   assessed: { label: "Assessed", color: "text-accent" },
@@ -44,7 +45,7 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
               {metrics.map(({ id, label, value, units }) => <div key={id} className="flex justify-between gap-2">
                 <dt className="min-w-0 wrap-anywhere">{front ? frontLabels[id] ?? label : label}</dt>
                 <dd className={`${numericClass} min-w-0 wrap-anywhere text-right text-ink`}>
-                  {front && (units === "%" || units === "pp") ? directional(value, units) : formatValue(value, units)}
+                  {front && (units === "%" || units === "pp") ? directional(value, units) : metricDisplay(id, value, units)}
                 </dd>
               </div>)}
             </dl>
@@ -63,7 +64,7 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
                   ({severity === "review" ? "Review" : "Neutral"})
                 </span></p>
                 {!(front && id.startsWith("front_squat_")) && evidence.map(({ metricLabel, observedValue, unit }, index) => <p key={index} className="mt-1">
-                  {metricLabel} <span className={numericClass}>{formatValue(observedValue, unit)}</span>
+                  {metricLabel} <span className={numericClass}>{evidenceDisplay({ metricLabel, observedValue, unit }, false)}</span>
                 </p>)}
               </li>)}
             </ul>

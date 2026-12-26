@@ -80,7 +80,7 @@ it("shows withheld shallow squat readings before the technical disclosure opens"
     clock={createReplayClock()} durationMs={clip.clip.durationS * 1000} />);
   const summary = within(screen.getByRole("region", { name: "Movement analysis" }));
   expect(summary.getByText("Limited analysis")).toBeTruthy();
-  expect(summary.getByRole("list", { name: "Measurement limitations" }).textContent).toMatch(/unavailable/i);
+  expect(summary.getByRole("list", { name: "Measurement limitations" }).textContent).toMatch(/knee readings are unavailable.*15% hip drop/i);
   expect(screen.getByText("Technical measurements and charts").closest("details")?.open).toBe(false);
   expect(screen.queryByRole("list", { name: "Movement observations" })).toBeNull();
 });
@@ -92,8 +92,10 @@ it("renders front squat measurements and valid zero without presenting side meas
   expect(within(summary).getByText("Squat — Front")).toBeTruthy();
   expect(within(summary).getByText("3 complete reps")).toBeTruthy();
   const technical = within(screen.getByRole("region", { name: "Technical measurements" }));
-  expect(technical.getByText("Left knee median positional peak").nextElementSibling?.textContent).toBe("0.0%");
-  expect(technical.getByText("Right knee median change at positional peaks").nextElementSibling?.textContent).toBe("+15.0\u00a0pp");
+  const knees = within(technical.getByRole("table", { name: "Knee measurements" }));
+  expect(knees.getByRole("columnheader", { name: "Left knee" })).toBeTruthy();
+  expect(knees.getByRole("rowheader", { name: "Median positional peak" }).nextElementSibling?.textContent).toBe("0.0%");
+  expect(knees.getByText("Median change at positional peaks").nextElementSibling?.nextElementSibling?.textContent).toBe("+15.0\u00a0pp");
   expect(technical.getByText("Hip standing alignment").nextElementSibling?.textContent).toBe("0.0%");
   expect(technical.getByText("Median of largest hip excursions from standing").nextElementSibling?.textContent).toBe("0.0\u00a0pp");
   const rep = screen.getByRole("rowheader", { name: "Rep 1, complete" }).closest("tr")!;
@@ -101,9 +103,15 @@ it("renders front squat measurements and valid zero without presenting side meas
   expect(within(rep).getByText("Largest hip excursion from standing").nextElementSibling?.textContent).toContain("0.0\u00a0pp");
   const panel = assessmentPanel();
 
+  expect(panel.getByText("Right knee · Flagged in 3 of 3 measured reps")).toBeTruthy();
+  expect(panel.getByText(/farther inward/).textContent).not.toContain("2.000");
+  fireEvent.click(panel.getByText("What does this mean?"));
+  const evidence = panel.getByText("Measurements and review criteria");
+  expect(evidence.closest("details")?.open).toBe(false);
+  fireEvent.click(evidence);
   expect(panel.getAllByText("+15.0%")[0]).toBeTruthy();
   expect(panel.getByText(scopeDisclaimer)).toBeTruthy();
-  fireEvent.click(panel.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
+  fireEvent.click(panel.getByRole("button", { name: /View rep 1 at 2.0.*Rep 1 right knee offset/ }));
   expect(onJump.mock.calls).toEqual([[2000]]);
   fireEvent.click(panel.getByText("Not evaluated in this view"));
   expect(panel.getByText("Side-on knee flexion").closest("details")?.open).toBe(true);
@@ -117,7 +125,7 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
   obscure(arm, [15]);
   const first = renderReview(arm);
   expect(screen.getByText("Limited analysis", { selector: "[role=status]" })).toBeTruthy();
-  expect(screen.getByText(/Wrist visibility was low/)).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Movement analysis" })).getByText(/Wrist visibility was low/)).toBeTruthy();
   expect(screen.getAllByText("Left arm elevation from vertical").length).toBeGreaterThan(0);
   expect(screen.getAllByText("Left upper-arm angle from torso").length).toBeGreaterThan(0);
   expect(screen.getByText("Limited analysis")).toBeTruthy();
@@ -132,7 +140,7 @@ it("presents cautionary wrist and facing states with eligible measurements", () 
   }
   renderReview(squat);
   expect(screen.getByText("Facing unclear")).toBeTruthy();
-  expect(screen.getByText(/Facing direction is unclear/)).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Movement analysis" })).getByText(/Facing direction is unclear/)).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
   expect(screen.queryByText("Peak timing offset")).toBeNull();
   expect(screen.queryByText("Left knee offset")).toBeNull();
@@ -145,7 +153,7 @@ it.each([1, 5])("renders the review badge for %d of 5 eligible reps", affected =
   }
   renderReview(clip);
   const card = assessmentPanel().getByRole("heading", { name: "Knee position inside the ankle" }).closest("li")!;
-  expect(within(card).getByText(`${affected} of 5 eligible reps above the review range`)).toBeTruthy();
+  expect(within(card).getByText(`Right knee · Flagged in ${affected} of 5 measured reps`)).toBeTruthy();
 });
 
 it("jumps to the peak forward trunk sample when it follows the squat bottom", () => {
@@ -173,6 +181,7 @@ it("shows requested arm protocol and mismatch guidance while withholding metrics
 it("distinguishes static recordings from partial-only clips", () => {
   const first = renderReview(fixture("squat", "front", { motion: () => 0 }));
   expect(screen.getByText("0 complete reps")).toBeTruthy();
+  expect(screen.getByText(/No complete repetitions detected/)).toBeTruthy();
   expect(screen.getByText("No repetitions detected in this clip.")).toBeTruthy();
   expect(screen.getAllByText("Unavailable")).toHaveLength(7);
   expect(screen.getByText("Limited analysis")).toBeTruthy();
@@ -181,6 +190,7 @@ it("distinguishes static recordings from partial-only clips", () => {
 
   renderReview(fixture("squat", "front", { count: 65 }));
   expect(screen.getByText("0 complete reps · 1 partial")).toBeTruthy();
+  expect(screen.getByText(/Only partial reps were detected/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /Jump to rep 1 Bottom \d+\.\d{3}\s+s/ })).toBeTruthy();
   expect(screen.queryByText("No repetitions detected in this clip.")).toBeNull();
 });
@@ -263,7 +273,9 @@ it("waits for a positive chart width and jumps to the same exact sample from plo
   expect(values.getByText(/2000 ms/)).toBeTruthy();
   expect(values.getByText(groups[0].series[0].label)).toBeTruthy();
   const trace = groups[0].series[0];
-  expect(values.getAllByText(`${groups[0].rows[60][trace.id + "-smoothed"]}${groups[0].unit}`).length).toBeGreaterThan(0);
+  const exact = values.getByText("Exact smoothed values");
+  fireEvent.click(exact);
+  expect(exact.closest("details")?.textContent).toContain(`${groups[0].rows[60][trace.id + "-smoothed"]}${groups[0].unit}`);
   expect(container.querySelector(".recharts-tooltip-wrapper")).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "Show raw trace" }));
   expect(container.querySelectorAll(".recharts-line-curve")).toHaveLength(4);
@@ -303,7 +315,7 @@ it("shows usable movement tracking and no squat guidance for a hidden wrist", ()
 it("seeks to the hip position and excursion separately and shows one knee crossing", async () => {
   const { onJump } = renderReview(frontReviewFixture());
   const chart = within(await screen.findByRole("region", { name: "Movement over time" }));
-  expect(assessmentPanel().getByText("1 of 3 eligible reps above the review range")).toBeTruthy();
+  expect(assessmentPanel().getByText(/knee · Flagged in 1 of 3 measured reps/)).toBeTruthy();
   fireEvent.click(chart.getByRole("button", { name: /Hip review peak.*1.800/ }));
   fireEvent.click(chart.getByRole("button", { name: "Changes from standing (pp)" }));
   fireEvent.click(chart.getByRole("button", { name: /Hip change at review peak.*1.800/ }));

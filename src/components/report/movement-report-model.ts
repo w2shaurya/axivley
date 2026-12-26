@@ -7,6 +7,7 @@ import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { assessmentLabel } from "../assess/analysis-summary";
 import { directional, frontGuide, frontLabels, frontRows, repRows } from "../assess/front-squat-presentation";
+import { metricDisplay, evidenceDisplay } from "../assess/measurement-display";
 import { formatMeasurement, formatTime, turningPointLabel } from "../assess/analysis-view-model";
 import { answerLabel, questions, summaries } from "../assess/investigation-copy";
 import type { PrintRequest } from "./print-controls";
@@ -98,7 +99,7 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
         rows: repRows(assessment.frontSquat!, rep.repIndex) })) } : null,
     metrics: analysis.summaryMetrics.map(({ id, label, value, units, status, convention }) => ({
       label: frontLabels[id] ?? label, value: frontLabels[id] && (units === "%" || units === "pp")
-        ? directional(value, units) : formatMeasurement(value, units), status, convention,
+        ? directional(value, units) : metricDisplay(id, value, units), status, convention,
     })),
     turningPoint: turningPointLabel(analysis.movement),
     reps: analysis.reps.map(rep => ({ ...rep, start: exactTime(rep.startMs), turn: exactTime(rep.peakOrBottomMs), end: exactTime(rep.endMs) })),
@@ -107,8 +108,7 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
       cue: paused ? null : observation.cue,
       readings: observation.evidence.map(item => ({
         label: item.metricLabel,
-        value: [observation.id.startsWith("front_squat_") && (item.unit === "%" || item.unit === "pp")
-          ? directional(item.observedValue, item.unit) : formatMeasurement(item.observedValue, item.unit), item.sample && `Rep ${item.sample.repIndex} at ${exactTime(item.sample.timestampMs)}`,
+        value: [evidenceDisplay(item, observation.id.startsWith("front_squat_")), item.sample && `Rep ${item.sample.repIndex} at ${exactTime(item.sample.timestampMs)}`,
           item.ruleDescription].filter(Boolean).join(" · "),
       })),
       recurrence: observation.recurrence?.map(row => recurrenceRow(row, observation.id.startsWith("front_squat_"))) ?? [],

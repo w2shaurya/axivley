@@ -1,4 +1,4 @@
-import type { Highlight, MovementAnalysisResult, Rep, Series, SummaryMetric } from "@/lib/biomechanics/types";
+import type { Highlight, MovementAnalysisResult, Rep, Series } from "@/lib/biomechanics/types";
 
 export type ChartRow = Record<string, number | null> & { timestampMs: number };
 export type ChartGroup = { unit: Series["units"]; label: string; series: Series[]; rows: ChartRow[] };
@@ -81,16 +81,7 @@ export function groupReviewHighlights(highlights: Highlight[]): ReviewInterval[]
   return intervals.sort((a, b) => a.startMs - b.startMs);
 }
 
-export function formatMeasurement(value: number | null | undefined, unit: SummaryMetric["units"]) {
-  if (value == null || !Number.isFinite(value)) return "Unavailable";
-  const places = unit === "ms" ? 0 : 1;
-  const rounded = Number(value.toFixed(places)).toFixed(places);
-  return `${rounded}${unit === "°" || unit === "%" ? "" : "\u00a0"}${unit}`;
-}
-
-export function formatTime(timestampMs: number) {
-  return `${(timestampMs / 1000).toFixed(3)}\u00a0s`;
-}
+export { formatMeasurement, formatTime } from "@/lib/format/numbers";
 
 export function turningPointLabel(movement: MovementAnalysisResult["movement"]) {
   return movement === "squat" ? "Bottom" : "Peak";

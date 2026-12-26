@@ -48,11 +48,17 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   expect(within(screen.getByRole("region", { name: "Movement observations" }))
     .getByText(/farther inward than it was while standing/).closest("details")).toBeNull();
   expect(screen.queryByLabelText("Choose your video")).toBeNull();
+  expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
+  expect(sample.getByText(/Frame 61/)).toBeTruthy();
+  expect(sample.getByText(/Frame 61/).closest("section")?.querySelector("line[stroke-dasharray]")).toBeTruthy();
+  expect(sample.getByRole("button", { name: "Play" })).toBeTruthy();
+  fireEvent.click(sample.getByRole("button", { name: "Replay from start" }));
+  expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(0);
   const technical = screen.getByText("Technical measurements and charts");
   const guided = screen.getByText("Explore possible recording factors");
   expect(technical.closest("details")?.open).toBe(false);
   expect(guided.closest("details")?.open).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: /Jump to frame for Rep 1 right knee offset/ }));
+  fireEvent.click(screen.getByRole("button", { name: /View rep 1 at 2.0.*Rep 1 right knee offset/ }));
   for (const disclosure of [technical, guided, screen.getByText("What does this mean?")]) {
     fireEvent.click(disclosure);
     expect(sample.getByRole<HTMLInputElement>("slider").valueAsNumber).toBe(2000);
@@ -158,6 +164,8 @@ function setupInvestigation(input: PoseExtractionResult, protocol: "squat-front"
 
 it("renders knee evidence, seeks to its source frame, branches and clears the investigation on clip replacement", async () => {
   const investigation = within(await setupInvestigation(wideStanceSquat(15)));
+  expect(investigation.getByText(/Do you have another recording/)).toBeTruthy();
+  expect(investigation.getByRole("button", { name: "Review this recording only" })).toBeTruthy();
   expect(investigation.getAllByText(/3 of 3 eligible reps/)).toHaveLength(2);
   expect(investigation.getAllByText(/farther outward than while standing/)).toHaveLength(6);
   expect(investigation.getAllByText(/Standing reference 27.5%/)).toHaveLength(6);
@@ -179,6 +187,8 @@ it("renders knee evidence, seeks to its source frame, branches and clears the in
   const replacement = within(screen.getByRole("region", { name: "Guided investigation" }));
   expect(replacement.getByRole("button", { name: "Compare with a similar setup" })).toBeTruthy();
   expect(replacement.queryByRole("button", { name: /Change answer/ })).toBeNull();
+  fireEvent.click(replacement.getByRole("button", { name: "Review this recording only" }));
+  expect(replacement.getByRole("heading", { name: "Knee position summary" })).toBeTruthy();
   startOver();
   expect(screen.queryByRole("region", { name: "Guided investigation" })).toBeNull();
 });
@@ -263,7 +273,7 @@ it("uses the locked protocol and discards analysis on restart, cancel, replaceme
   expect(summary.textContent).toContain("3 complete reps");
   fireEvent.click(screen.getByText("Change video or camera angle"));
   const panel = screen.getByRole("region", { name: "Movement observations" });
-  fireEvent.click(within(panel).getByRole("button", { name: /Jump to frame/ }));
+  fireEvent.click(within(panel).getByRole("button", { name: /View rep/ }));
   expect(seekToMs.mock.calls).toEqual([[2000]]);
   chooseProtocol("raise-side");
   expect(summary.textContent).toContain("Squat — Front");

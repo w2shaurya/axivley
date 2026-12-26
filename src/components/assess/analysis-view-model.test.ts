@@ -77,7 +77,7 @@ describe("analysis view model", () => {
     ]);
     expect(formatMeasurement(0, "°")).toBe("0.0°");
     expect(formatMeasurement(14, "%")).toBe("14.0%");
-    expect(formatMeasurement(4, "pp")).toBe("4.0\u00a0pp");
+    expect(formatMeasurement(4, "pp")).toBe("+4.0\u00a0pp");
     expect(formatMeasurement(150, "ms")).toBe("150\u00a0ms");
     expect(formatMeasurement(null, "%")).toBe("Unavailable");
     expect(formatMeasurement(NaN, "°")).toBe("Unavailable");

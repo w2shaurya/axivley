@@ -1,3 +1,4 @@
+import { formatTime } from "@/lib/format/numbers";
 import { brand } from "@/lib/brand";
 import { movementReport } from "./movement-report-model";
 import { printDate, type PrintRequest } from "./print-controls";
@@ -33,7 +34,7 @@ export function MovementReport({ input, request }: { input: Parameters<typeof mo
           <tbody>{report.reps.map(rep => <tr key={rep.repIndex}>
             <th scope="row">{rep.repIndex}</th>
             <td>{rep.status === "complete" ? "Complete" : "Partial"}</td>
-            <td>{rep.start}</td><td>{rep.turn}</td><td>{rep.end}</td><td>{rep.durationMs} ms</td>
+            <td>{rep.start}</td><td>{rep.turn}</td><td>{rep.end}</td><td>{formatTime(rep.durationMs, 2)}</td>
           </tr>)}</tbody>
         </table>}
       </section>

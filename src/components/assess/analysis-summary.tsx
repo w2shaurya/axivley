@@ -1,8 +1,10 @@
 import type { FrontSquatReview, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
+import { defaultConfig } from "@/lib/biomechanics/config";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
-import { directional, frontGuide, frontLabels, frontRows, positionIds } from "./front-squat-presentation";
-import { formatMeasurement } from "./analysis-view-model";
+import { directional, frontGuide, frontLabels, hipRows, time } from "./front-squat-presentation";
+import { formatMeasurement } from "@/lib/format/numbers";
+import { metricDisplay } from "./measurement-display";
 
 export function assessmentLabel(analysis: MovementAnalysisResult, assessment: MovementAssessmentResult) {
   if (assessment.status === "assessed") return "Analysis complete";
@@ -46,11 +48,30 @@ export function AnalysisSummary({ analysis, assessment }: {
   const partialCount = analysis.reps.filter(rep => rep.status === "partial").length;
   const { effectiveView, effectiveProtocol, status: viewStatus } = analysis.viewCheck;
   const { label } = protocols[effectiveProtocol ?? protocolKeyFor(analysis.movement, analysis.requestedView)];
-  const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice));
+  const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice &&
+    !message.includes("standing alignment needs") && !message.startsWith("Some measurements are unavailable")));
+  if (analysis.limitations.some(message => message.includes("standing alignment needs"))) {
+    limitations.add("Some standing references are unavailable. Keep your hips, knees and ankles visible while standing.");
+  }
+  const complete = analysis.countEligible && analysis.completeRepCount > 0;
   const unavailable = analysis.summaryMetrics.filter(metric => metric.value === null);
-  const missing = assessment.suppressedCategories.filter(item =>
-    item.reason !== "view" && item.reason !== "capture" && item.reason !== "no_complete_rep");
-
+  const missing = assessment.suppressedCategories.some(item => item.reason === "missing_metric");
+  if (analysis.countEligible && !complete) {
+    limitations.add(partialCount ? "Only partial reps were detected. Record a full rep from start to finish."
+      : "No complete repetitions detected. Record the full movement, including the return to your starting position.");
+    limitations.add(analysis.movement === "squat" ? "Knee and hip measurements are unavailable." : "Arm measurements are unavailable.");
+  } else if (complete && analysis.viewCheck.metricEligibility === "count_only") {
+    limitations.add("You can review rep timing. The camera view limits joint measurements.");
+  } else if (complete && (unavailable.length || missing || analysis.reasons.includes("incomplete_measurement"))) {
+    const knees = unavailable.filter(metric => /KneeOffset$/.test(metric.id));
+    if (knees.length) {
+      const subject = knees.length === 2 ? "Both knee readings are" : "The " + knees[0].id.split("Knee")[0] + " knee reading is";
+      limitations.add(subject + ` unavailable. Knee readings need a clear view of the knees and ankles and at least ${defaultConfig.kneeOffsetMinHipDropPct}% hip drop.`);
+    }
+    const hip = unavailable.some(metric => metric.id === "hipDisplacement");
+    if (hip) limitations.add("Hip position is unavailable. Keep both hips and ankles in frame.");
+    if (!knees.length && !hip) limitations.add("Some measurements are unavailable. See Technical measurements for details.");
+  }
   return (
     <section aria-label="Movement analysis" className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -68,12 +89,9 @@ export function AnalysisSummary({ analysis, assessment }: {
         {analysis.measuredSide === "none" ? "Measured side unavailable" : `Measured side ${analysis.measuredSide}`}
         {analysis.facingDirection === "unknown" && <> · <span>Facing unclear</span></>}
       </p>}
-      {(limitations.size > 0 || unavailable.length > 0 || missing.length > 0) && (
+      {limitations.size > 0 && (
         <ul aria-label="Measurement limitations" className="grid gap-1 border-l-2 border-caution pl-3 text-sm text-muted">
           {Array.from(limitations, message => <li key={message}>{message}</li>)}
-          {missing.map(item => <li key={item.id}>{item.detail}</li>)}
-          {unavailable.length > 0 && <li>Measurements unavailable for {unavailable.map(metric =>
-            frontLabels[metric.id] ?? metric.label).join(", ")}.</li>}
         </ul>
       )}
     </section>
@@ -83,6 +101,60 @@ export function AnalysisSummary({ analysis, assessment }: {
 function effectiveTracking(analysis: MovementAnalysisResult) {
   if (analysis.viewCheck.effectiveView !== "side" || analysis.measuredSide === "none") return null;
   return <p className="text-sm text-muted">Facing {analysis.facingDirection} on screen</p>;
+}
+
+type Reading = { label: string; cells: string[] };
+
+function MeasurementTable({ title, columns, rows }: { title: string; columns: string[]; rows: Reading[] }) {
+  return (
+    <div role="region" aria-label={title} tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2">
+      <table aria-label={title} className="w-full min-w-96 text-left text-sm tabular-nums [&_td]:p-2 [&_th]:p-2">
+        <thead>
+          <tr>
+            <th scope="col">Measurement</th>
+            {columns.map(name => <th scope="col" key={name}>{name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => <tr key={row.label} className="border-t border-line align-top">
+            <th scope="row" className="font-medium text-muted">{row.label}</th>
+            {row.cells.map((value, index) => <td key={columns[index]}>{value}</td>)}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FrontTables({ front, analysis }: { front: FrontSquatReview; analysis: MovementAnalysisResult }) {
+  const knees = [front.knees.left, front.knees.right];
+  const readings = knees.map((joint, index) => {
+    const { standing, peak, thresholdPct, eligibleReps, crossingReps } = joint;
+    const median = analysis.summaryMetrics.find(metric => metric.id === (index === 0 ? "leftKneeInwardChange" : "rightKneeInwardChange"));
+    return {
+      "Standing alignment": standing.status === "available" ? directional(standing.alignmentPct, "%") :
+        standing.reason === "not_recorded" ? "Standing alignment wasn’t saved in this session." : "Standing reference unavailable",
+      "Median positional peak": directional(joint.medianOffsetPct, "%", thresholdPct),
+      "Positional peak": peak ? `${directional(peak.offsetPct, "%", thresholdPct)} · ${time(peak)}` : "Unavailable",
+      "Change from standing at positional peak": peak?.change.status === "available"
+        ? `${directional(peak.change.changePp, "pp")} · ${time(peak)}` : "Unavailable",
+      "Repetitions flagged": peak ? `${crossingReps} of ${eligibleReps} eligible reps above ${formatMeasurement(thresholdPct, "%")}` : "Unavailable",
+      "Median change at positional peaks": directional(median?.value ?? null, "pp"),
+    };
+  });
+  const hip = hipRows(front.hip).map(row => ({ label: row.label, cells: [row.value] }));
+  for (const metric of analysis.summaryMetrics) {
+    if (metric.id.startsWith("hip") && metric.units === "pp") {
+      hip.push({ label: frontLabels[metric.id] ?? metric.label, cells: [directional(metric.value, "pp")] });
+    }
+  }
+  return <>
+    <MeasurementTable title="Knee measurements" columns={["Left knee", "Right knee"]}
+      rows={Object.keys(readings[0]).map(label => ({
+        label, cells: readings.map(values => values[label as keyof typeof values]),
+      }))} />
+    <MeasurementTable title="Hip measurements" columns={["Reading"]} rows={hip} />
+  </>;
 }
 
 export function TechnicalSummary({ analysis, front, rulesVersion }: {
@@ -106,33 +178,18 @@ export function TechnicalSummary({ analysis, front, rulesVersion }: {
       {effectiveTracking(analysis)}
       {front ? <>
         <p className="text-sm text-muted">{frontGuide}</p>
-        <dl className="grid gap-2">
-          {analysis.summaryMetrics.filter(metric => positionIds.includes(metric.id)).map(metric =>
-            <div key={metric.id} className="flex flex-wrap justify-between gap-2">
-              <dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "%")}</dd>
-            </div>)}
-        </dl>
-        <h3 className="font-medium">Standing alignment and peak frames</h3>
-          <dl className="mt-2 grid gap-2">
-            {frontRows(front).filter(row => !row.label.endsWith("median positional peak")).map(row =>
-              <div key={row.label}><dt className="text-muted">{row.label}</dt><dd>{row.value}</dd></div>)}
-            {analysis.summaryMetrics.filter(metric => metric.units === "pp").map(metric =>
-              <div key={metric.id}><dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "pp")}</dd></div>)}
-          </dl>
+        <FrontTables front={front} analysis={analysis} />
       </> : analysis.summaryMetrics.length > 0 ? (
-        <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line min-[410px]:grid-cols-2">
-          {analysis.summaryMetrics.map((metric) => (
-            <div key={metric.id} className="min-w-0 bg-canvas p-3">
-              <dt className="text-sm text-muted">{summaryLabels[metric.id] ?? metric.label}</dt>
-              <dd className="mt-1 font-mono text-lg tabular-nums">
-                {formatMeasurement(metric.value, metric.units)}
-                {metric.status === "partial" ? <span className="ml-2 font-sans text-xs text-caution">Partial</span> : null}
-              </dd>
-              <dd className="mt-1 text-xs text-muted">{conventions[metric.id] ?? metric.convention}</dd>
-            </div>
-          ))}
-        </dl>
+        <MeasurementTable title="Movement measurements" columns={["Reading", "Definition"]} rows={analysis.summaryMetrics.map(metric => ({
+          label: summaryLabels[metric.id] ?? metric.label,
+          cells: [metricDisplay(metric.id, metric.value, metric.units) + (metric.status === "partial" ? " · Partial" : ""),
+            conventions[metric.id] ?? metric.convention],
+        }))} />
       ) : null}
+      {analysis.limitations.length > 0 && <details>
+        <summary className="cursor-pointer text-sm">Tracking and measurement limitations</summary>
+        <ul className="list-disc pl-4 text-sm">{analysis.limitations.map(message => <li key={message}>{message}</li>)}</ul>
+      </details>}
       {analysis.summaryMetrics.length > 0 && <details>
         <summary className="cursor-pointer text-sm focus-visible:outline-2 focus-visible:outline-accent">Exact values and availability</summary>
         <dl className="grid gap-2 text-sm">

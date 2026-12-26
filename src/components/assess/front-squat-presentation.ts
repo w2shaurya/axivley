@@ -1,12 +1,15 @@
 import type { FrontSquatReview, PositionReview } from "@/lib/assessment/types";
-import { formatTime } from "./analysis-view-model";
+import { formatMeasurement, formatTime } from "@/lib/format/numbers";
+import { defaultAssessmentRules } from "@/lib/assessment/config";
 
-export function directional(value: number | null, unit: "%" | "pp") {
-  if (value === null || !Number.isFinite(value)) return "Unavailable";
-  const rounded = Number(value.toFixed(1));
-  const preserve = (rounded === 0 && value !== 0) || (unit === "%" && Math.abs(rounded) === 10 && Math.abs(value) > 10);
-  const number = preserve ? String(value) : value.toFixed(1);
-  return (value > 0 ? "+" : "") + number + (unit === "%" ? "%" : " pp");
+export function markedKnee(front: FrontSquatReview | undefined, timestampMs: number | undefined) {
+  return (["right", "left"] as const).find(side => front?.knees[side].trigger?.timestampMs === timestampMs &&
+    timestampMs !== undefined);
+}
+
+export function directional(value: number | null, unit: "%" | "pp", threshold = defaultAssessmentRules.medialKneeOffsetPct) {
+  const limits = unit === "%" ? [threshold, 0] : [0];
+  return formatMeasurement(value, unit, true, limits);
 }
 
 export const frontLabels: Record<string, string> = {
@@ -25,7 +28,7 @@ export const frontLabels: Record<string, string> = {
 export const positionIds = ["leftKneeOffset", "rightKneeOffset", "hipDisplacement"];
 export const frontGuide = "Positions use % of neutral pelvic width. Changes from standing use percentage points (pp). Positive means inward for each knee and toward your left for your hips.";
 
-function time(event: { repIndex: number; timestampMs: number }) {
+export function time(event: { repIndex: number; timestampMs: number }) {
   return `Rep ${event.repIndex} at ${formatTime(event.timestampMs)} (${event.timestampMs} ms)`;
 }
 
@@ -35,9 +38,9 @@ function positionRows(name: string, review: PositionReview) {
     ? directional(standing.alignmentPct, "%") : standing.reason === "not_recorded"
       ? "Standing alignment wasn’t saved in this session." : "Standing reference unavailable" }];
   if (!peak) return [...rows, { label: name + " positional peak", value: "Unavailable" }];
-  rows.push({ label: name + " review range", value: `${crossingReps} of ${eligibleReps} eligible reps above ${thresholdPct}%` },
-    { label: name + " median positional peak", value: directional(review.medianOffsetPct, "%") },
-    { label: name + (trigger ? " review peak" : " positional peak"), value: `${directional(peak.offsetPct, "%")} · ${time(peak)}` },
+  rows.push({ label: name + " review range", value: `${crossingReps} of ${eligibleReps} eligible reps above ${formatMeasurement(thresholdPct, "%")}` },
+    { label: name + " median positional peak", value: directional(review.medianOffsetPct, "%", thresholdPct) },
+    { label: name + (trigger ? " review peak" : " positional peak"), value: `${directional(peak.offsetPct, "%", thresholdPct)} · ${time(peak)}` },
     { label: name + " change from standing at positional peak", value: peak.change.status === "available"
       ? `${directional(peak.change.changePp, "pp")} · ${time(peak)}` : "Unavailable at this frame" });
   return rows;
@@ -59,7 +62,7 @@ export function repRows(review: FrontSquatReview, repIndex: number) {
   const rows = [];
   for (const [name, joint] of [["Left knee", review.knees.left], ["Right knee", review.knees.right], ["Hip", review.hip]] as const) {
     const peak = joint.events.find(event => event.repIndex === repIndex);
-    rows.push({ label: name + " positional peak", value: peak ? `${directional(peak.offsetPct, "%")} · ${time(peak)}` : "Unavailable" });
+    rows.push({ label: name + " positional peak", value: peak ? `${directional(peak.offsetPct, "%", joint.thresholdPct)} · ${time(peak)}` : "Unavailable" });
     if (peak) rows.push({ label: name + " change from standing at positional peak", value: peak.change.status === "available"
       ? `${directional(peak.change.changePp, "pp")} · ${time(peak)}` : "Unavailable at this frame" });
   }

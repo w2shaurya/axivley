@@ -134,6 +134,8 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
           <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis}
             assessment={session.assessment} comparison={comparison} />
         )}
+        {session.source === "local" && session.assessment.status !== "assessed" &&
+          <button type="button" className={buttonClass} onClick={() => onSetup("file")}>Try another recording</button>}
         <PrintControls key={pauseNote} label="Print summary" noteAvailable={Boolean(pauseNote.trim())}
           document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
       </>}
@@ -223,7 +225,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     try {
       const { loadSampleSession } = await import("@/lib/sample/session");
       if (active.current === controller) {
-        setSession({ status: "complete", source: "sample", run, ...loadSampleSession(run) });
+        const sample = loadSampleSession(run);
+        const target = sample.assessment.observations.find(item => item.jumpTarget)?.jumpTarget;
+        clock.publish(target?.timestampMs ?? 0);
+        setSession({ status: "complete", source: "sample", run, ...sample });
       }
     } catch {
       if (active.current === controller) {
@@ -233,7 +238,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     } finally {
       if (active.current === controller) active.current = null;
     }
-  }, [clear]);
+  }, [clear, clock]);
 
   useEffect(() => {
     if (!launchSample) return;
@@ -337,7 +342,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     <div ref={replayArea} className={session.status === "complete"
       ? "grid min-w-0 gap-2 order-1 lg:col-start-2 lg:row-start-1" : "grid min-w-0 gap-3"}>
       {showingSample ? (
-        <SampleReplay key={session.run} ref={replay} clock={clock} result={session.result} />
+        <SampleReplay front={session.assessment.frontSquat} key={session.run} ref={replay} clock={clock} result={session.result} />
       ) : session.status === "loading-sample" ? (
         <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the synthetic sample…</p>
       ) : !localSelection ? (

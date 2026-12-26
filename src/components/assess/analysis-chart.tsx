@@ -7,7 +7,8 @@ import {
   CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis, ZIndexLayer, usePlotArea,
 } from "recharts";
 import type { Rep } from "@/lib/biomechanics/types";
-import { chartEvents, formatMeasurement, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
+import { chartEvents, formatTime, nearestChartRow, type ChartGroup, type ChartRow, type ReviewInterval } from "./analysis-view-model";
+import { metricDisplay } from "./measurement-display";
 import { initialPlaybackTime, type ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
@@ -66,7 +67,7 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
           margin={{ top: 16, right: 26, bottom: 8, left: 0 }}>
           <CartesianGrid stroke="var(--kinema-divider)" vertical={false} />
           <XAxis dataKey="timestampMs" type="number" domain={[0, durationMs]} allowDataOverflow tickCount={5}
-            tick={axisText} tickFormatter={(ms: number) => `${Number((ms / 1000).toFixed(2))} s`} />
+            tick={axisText} tickFormatter={(ms: number) => formatTime(ms, 1)} />
           <YAxis unit={selected.unit === "pp" ? " pp" : selected.unit} tick={axisText} width={54} />
           {highlights.map(({ seriesId, frameIndex, startMs, endMs }) => startMs === endMs
             ? <ReferenceLine key={`${seriesId}-${frameIndex}`} x={startMs} stroke="var(--kinema-trace-slate)" strokeDasharray="2 3" />
@@ -103,8 +104,8 @@ function SampleJump({ group, showRaw, onJump, clock }: Pick<ChartProps, "clock" 
   const index = group.rows.indexOf(row);
   const exact = (value: number | null) => value === null ? "Unavailable" : `${value}${group.unit === "pp" ? " pp" : group.unit}`;
   const readout = group.series.map(({ id, label }) => {
-    const smoothed = `${label} ${formatMeasurement(row[`${id}-smoothed`], group.unit)}`;
-    return showRaw ? `${smoothed}, raw ${formatMeasurement(row[`${id}-raw`], group.unit)}` : smoothed;
+    const smoothed = `${label} ${metricDisplay(id, row[`${id}-smoothed`], group.unit)}`;
+    return showRaw ? `${smoothed}, raw ${metricDisplay(id, row[`${id}-raw`], group.unit)}` : smoothed;
   }).join(", ");
   return (
     <div className="grid min-w-0 gap-3">
@@ -115,12 +116,18 @@ function SampleJump({ group, showRaw, onJump, clock }: Pick<ChartProps, "clock" 
             <div key={id} className="min-w-0">
               <dt className="text-muted">{label}</dt>
               <dd className="wrap-anywhere font-mono tabular-nums">
-                {exact(row[`${id}-smoothed`])}
+                {metricDisplay(id, row[`${id}-smoothed`], group.unit)}
                 {showRaw && ` · Raw ${exact(row[`${id}-raw`])}`}
               </dd>
             </div>
           ))}
         </dl>
+        <details>
+          <summary className="cursor-pointer">Exact smoothed values</summary>
+          {group.series.map(({ id, label }) => <p key={id} className="wrap-anywhere font-mono">
+            {label} · {exact(row[`${id}-smoothed`])}
+          </p>)}
+        </details>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-32 flex-1 gap-1 text-xs text-muted">

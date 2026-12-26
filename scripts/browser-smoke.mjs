@@ -184,6 +184,9 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await check("sample launch");
 
   const timeline = 'section[aria-labelledby="sample-replay-title"] input[type="range"]';
+  await page.see("initial evidence frame", 'section[aria-labelledby="sample-replay-title"]', "Frame 61");
+  await page.click("button", "Replay from start");
+  await waitFor("restart paused", () => page.evaluate(selector => document.querySelector(selector)?.value === "0", timeline));
   await page.click("button", "Play");
   await waitFor("sample clock advance", () => page.evaluate(selector => Number(document.querySelector(selector)?.value) > 0, timeline));
   await page.click("button", "Pause");

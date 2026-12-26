@@ -72,6 +72,10 @@
     outline-offset: 2px;
   }
 
+  summary {
+    border: 1px solid ButtonText;
+  }
+
   .primary-action, button, input, select, textarea, [aria-pressed] {
     border: 1px solid ButtonText;
   }

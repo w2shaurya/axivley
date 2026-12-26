@@ -43,7 +43,19 @@ function renderedResults() {
     analysisDetails: [...technical.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
     analysisLimitations: [...analysis.querySelectorAll('[aria-label="Measurement limitations"] li')].map(item => item.textContent.trim()),
     summary: analysis.querySelector("h2")?.parentElement.nextElementSibling?.innerText,
-    measurements: definitionRows(technical),
+    measurements: [
+      ...[...technical.querySelectorAll("table")].flatMap(table => {
+        const columns = [...table.querySelectorAll("thead th")].slice(1);
+        return [...table.querySelectorAll("tbody tr")].flatMap(row => {
+          const label = row.querySelector("th").textContent.trim();
+          const readings = [...row.querySelectorAll("td")].map(cell => cell.textContent.trim());
+          return table.getAttribute("aria-label") === "Knee measurements"
+            ? readings.map((value, index) => ({ label: columns[index].textContent + " " + label.toLowerCase(), readings: [value] }))
+            : [{ label, readings }];
+        });
+      }),
+      ...definitionRows(technical),
+    ],
     events: [...document.querySelectorAll('section[aria-labelledby="reps-title"] [aria-label^="Jump to rep "]')].map(item => item.getAttribute("aria-label")),
     observations: [...assessment.querySelectorAll('[aria-label="Movement observations"] > li')].map(item => ({
       label: item.querySelector("h3")?.textContent.trim(),

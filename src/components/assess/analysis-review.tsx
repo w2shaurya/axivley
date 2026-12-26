@@ -6,6 +6,8 @@ import { ruleLabels, type MovementAssessmentResult } from "@/lib/assessment/type
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { isArmComparisonRule, visibleMovementReview } from "@/lib/investigation/arm-comparison";
 import type { ArmComparisonDecision } from "@/lib/investigation/types";
+import { evidenceDisplay } from "./measurement-display";
+import { formatMeasurement, formatTime } from "@/lib/format/numbers";
 import { AssessmentPanel } from "./assessment-panel";
 import { AnalysisSummary, TechnicalSummary } from "./analysis-summary";
 import { buildChartGroups, groupReviewHighlights, turningPointLabel } from "./analysis-view-model";
@@ -51,7 +53,7 @@ export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump
           {visibleAssessment.withinBandNoObservation?.filter(rule =>
             comparison.status === "confirmed" || !isArmComparisonRule(rule.id)).map(rule => (
             <p className="text-sm text-muted" key={rule.id}>
-              {ruleLabels[rule.id]} · Review threshold {rule.threshold} {rule.recurrence.unit}
+              {ruleLabels[rule.id]} · Review threshold {formatMeasurement(rule.threshold, rule.recurrence.unit, false)}
             </p>
           ))}
           {visibleAssessment.observations.map(observation => (
@@ -59,7 +61,8 @@ export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump
               <h3 className="font-semibold">{ruleLabels[observation.id]}</h3>
               {observation.evidence.map(item => (
                 <p key={item.metricLabel} className="wrap-anywhere">
-                  {item.metricLabel} · {item.observedValue} {item.unit}. {item.ruleDescription}
+                  {item.metricLabel} · {evidenceDisplay(item, observation.id.startsWith("front_squat_"))}. {item.ruleDescription}
+                  {item.sample && ` Rep ${item.sample.repIndex} at ${formatTime(item.sample.timestampMs)}.`}
                 </p>
               ))}
             </section>

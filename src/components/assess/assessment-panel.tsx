@@ -1,5 +1,5 @@
 import { ruleLabels, type AssessmentEvidence, type AssessmentObservation, type MovementAssessmentResult, type RepRecurrence } from "@/lib/assessment/types";
-import { directional } from "./front-squat-presentation";
+import { evidenceDisplay, observationText } from "./measurement-display";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass } from "./workbench-styles";
 
@@ -11,7 +11,7 @@ function EvidenceChip({ evidence, front }: { evidence: AssessmentEvidence; front
   return (
     <div className="min-w-0 rounded-control border border-line bg-canvas px-3 py-2">
       <dt className="text-xs text-muted">{metricLabel}</dt>
-      <dd className="mt-1 font-mono text-sm tabular-nums">{front && (unit === "%" || unit === "pp") ? directional(observedValue, unit) : formatMeasurement(observedValue, unit)}</dd>
+      <dd className="mt-1 font-mono text-sm tabular-nums">{evidenceDisplay(evidence, front)}</dd>
       <dd className="mt-1 text-xs text-muted">{ruleDescription}</dd>
       {sample ? <dd className="mt-1 text-xs text-muted">Rep {sample.repIndex} at {formatTime(sample.timestampMs)}</dd> : null}
       {rounded !== observedValue ? (
@@ -67,26 +67,26 @@ function ObservationCard({ observation, onJump, movementPaused }: {
   const front = observation.id.startsWith("front_squat_");
   const { title, detail, evidence, cue, jumpTarget, recurrence } = observation;
   return (
-    <li className="grid min-w-0 gap-2 border-t border-divider pt-3">
+    <li className="grid min-w-0 gap-2 border-l-2 border-accent bg-canvas px-3 py-3">
       <h3 className="text-lg font-semibold">{title}</h3>
-      <p className="text-sm text-muted">{detail}</p>
+      <p className="text-sm text-muted">{observationText(detail)}</p>
       {recurrence?.length ? <div role="group" aria-label="Repetition evidence" className="grid gap-1">
         {recurrence.map(row => (
           <p key={row.scope} className="text-sm font-medium">
-            {recurrenceLabels[row.scope] && `${recurrenceLabels[row.scope]} · `}
+            {recurrenceLabels[row.scope] && `${recurrenceLabels[row.scope]}${front && row.scope !== "overall" ? " knee" : ""} · `}
             {row.status === "unavailable" ? "Measurement unavailable" : row.affectedReps === null
               ? `${row.eligibleReps} of ${row.completedReps} complete reps measured`
-              : `${row.affectedReps} of ${row.eligibleReps} measured reps ${front ? "above the review range" : "met the review criterion"}`}
+              : `Flagged in ${row.affectedReps} of ${row.eligibleReps} measured ${row.eligibleReps === 1 ? "rep" : "reps"}`}
           </p>
         ))}
+        {recurrence.some(row => row.affectedReps !== null) && <p className="text-xs text-muted">A flag marks a measurement for review. It carries no clinical conclusion.</p>}
       </div> : null}
       {jumpTarget && (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={buttonClass} onClick={() => onJump(jumpTarget.timestampMs)}
-            aria-label={`Jump to frame for ${jumpTarget.label} at ${formatTime(jumpTarget.timestampMs)}`}>
-            Jump to frame
+            aria-label={`View rep ${jumpTarget.repIndex} at ${formatTime(jumpTarget.timestampMs, 1)} · ${jumpTarget.label}`}>
+            View rep {jumpTarget.repIndex} at {formatTime(jumpTarget.timestampMs, 1)}
           </button>
-          <span className="font-mono text-xs text-muted tabular-nums">{formatTime(jumpTarget.timestampMs)}</span>
         </div>
       )}
       <details>
@@ -96,11 +96,14 @@ function ObservationCard({ observation, onJump, movementPaused }: {
           A review range cannot tell you whether a movement is healthy or what caused it.
         </p>
         {!movementPaused && <p className="mb-2 text-sm">{cue}</p>}
-        {recurrence?.length ? <Recurrence rows={recurrence} front={front} /> : null}
-        <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-          {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} front={front} />)}
-        </dl>
-        {front && <p className="text-xs text-muted">Each comparison describes one frame. Position may change direction elsewhere in the rep.</p>}
+        {front && <p className="text-sm text-muted">The comparison uses one frame. Position may change direction elsewhere in the rep.</p>}
+        <details>
+          <summary className={disclosureClass}>Measurements and review criteria</summary>
+          {recurrence?.length ? <Recurrence rows={recurrence} front={front} /> : null}
+          <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+            {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} front={front} />)}
+          </dl>
+        </details>
       </details>
     </li>
   );
@@ -115,7 +118,7 @@ export function AssessmentPanel({ assessment, onJump, movementPaused = false }: 
     <section aria-labelledby="assessment-title" className="@container grid min-w-0 gap-3">
       <h2 id="assessment-title" className="sr-only">Movement observations</h2>
       {movementPaused && <p className="text-sm text-muted">Movement prompts are paused.</p>}
-      {!movementPaused && !assessment.observations.length && <div>
+      {!movementPaused && !assessment.observations.length && assessment.status === "capture_guidance_only" && <div>
         <p className="font-medium">{assessment.headline}</p>
         <p className="text-sm text-muted">{assessment.summary}</p>
       </div>}

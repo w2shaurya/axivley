@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTime } from "@/lib/format/numbers";
 import { useState } from "react";
 import { savedFrontSquat } from "@/lib/history/front-squat";
 import { frontLabels, frontRows, frontGuide } from "../assess/front-squat-presentation";
@@ -83,8 +84,8 @@ export function CompareSessions({ sessions }: { sessions: readonly SavedSessionR
                 comparison={formatValue(comparison.completeRepCount)} difference={formatValue(result.completeRepDelta, undefined, true)} />
               <MeasurementRow label="Partial reps" baseline={formatValue(baseline.partialRepCount)}
                 comparison={formatValue(comparison.partialRepCount)} difference={formatValue(result.partialRepDelta, undefined, true)} />
-              <MeasurementRow label="Median complete rep duration" baseline={formatValue(result.repTiming.baseline, "ms")}
-                comparison={formatValue(result.repTiming.comparison, "ms")} difference={formatValue(result.repTiming.delta, "ms", true)} />
+              <MeasurementRow label="Median complete rep duration" baseline={formatTime(result.repTiming.baseline, 2)}
+                comparison={formatTime(result.repTiming.comparison, 2)} difference={formatTime(result.repTiming.delta, 2, true)} />
             </tbody>
           </table>
           {[baseline, comparison].map((session, index) => {

@@ -2,17 +2,20 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { clampTimestamp, formatTime } from "./analysis-view-model";
+import type { FrontSquatReview } from "@/lib/assessment/types";
+import { markedKnee } from "./front-squat-presentation";
 import { SampleSkeleton } from "./sample-skeleton";
 import type { ReplayClock } from "./replay-clock";
 import type { ReplayHandle } from "./video-replay";
 import { buttonClass } from "./workbench-styles";
 
-export function SampleReplay({ result, clock, ref }: {
+export function SampleReplay({ result, clock, ref, front }: {
+  front?: FrontSquatReview;
   result: PoseExtractionResult; clock: ReplayClock; ref: Ref<ReplayHandle>;
 }) {
   const { frames, clip } = result;
   const durationMs = Math.round(clip.durationS * 1000);
-  const [timeMs, setTimeMs] = useState(0);
+  const [timeMs, setTimeMs] = useState(clock.read);
   const [playing, setPlaying] = useState(false);
   const animation = useRef<number>(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -57,7 +60,7 @@ export function SampleReplay({ result, clock, ref }: {
         <h2 id="sample-replay-title" ref={heading} tabIndex={-1} className="font-semibold focus-visible:outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent">Squat replay</h2>
       </header>
       <div className="bg-canvas p-2">
-        <SampleSkeleton frame={frame} width={clip.widthPx} height={clip.heightPx} />
+        <SampleSkeleton frame={frame} kneeSide={markedKnee(front, frame?.timestampMs)} width={clip.widthPx} height={clip.heightPx} />
       </div>
       <div className="grid gap-3 border-t border-line p-4">
         <label className="grid gap-1 text-sm">
@@ -74,6 +77,7 @@ export function SampleReplay({ result, clock, ref }: {
               setPlaying(true);
             }
           }}>{playing ? "Pause" : "Play"}</button>
+          <button type="button" className={buttonClass} onClick={() => seekToMs(0)}>Replay from start</button>
           <button type="button" className={buttonClass} onClick={() => step(-1)} disabled={!frame || frame.frameIndex === 0}>Previous frame</button>
           <button type="button" className={buttonClass} onClick={() => step(1)} disabled={!frame || frame.frameIndex === frames.length - 1}>Next frame</button>
         </div>

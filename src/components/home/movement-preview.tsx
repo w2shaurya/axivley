@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatTime } from "@/components/assess/analysis-view-model";
+import { markedKnee } from "@/components/assess/front-squat-presentation";
 import { SampleSkeleton } from "@/components/assess/sample-skeleton";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import { loadSampleSession } from "@/lib/sample/session";
@@ -13,8 +14,7 @@ export function SampleMovementPreview() {
   if (!evidence || analysis.completeRepCount === null) return null;
   const frame = findNearestPoseFrame(result.frames, evidence.timestampMs);
   if (!frame?.detected || frame.timestampMs !== evidence.timestampMs) return null;
-  const knees = assessment.frontSquat?.knees;
-  const side = (["right", "left"] as const).find(key => knees?.[key].trigger?.timestampMs === evidence.timestampMs);
+  const side = markedKnee(assessment.frontSquat, evidence.timestampMs);
 
   return (
     <MovementPreview title="Front squat" label="Synthetic example" href={sampleHref}
@@ -39,7 +39,7 @@ function MovementPreview({ title, label, href, count, rep, timestampMs, observat
         {children}
         <div>
           <p className="text-xl font-semibold text-accent sm:text-2xl">{count} complete reps</p>
-          <p className="mt-4 font-mono text-xs text-muted">Rep {rep} · {formatTime(timestampMs)}</p>
+          <p className="mt-4 font-mono text-xs text-muted">Rep {rep} · {formatTime(timestampMs, 1)}</p>
           <p className="mt-1 text-lg leading-snug font-semibold sm:text-2xl">{observation}</p>
           {reference && <p className="mt-2 text-sm text-muted">{reference}</p>}
         </div>
