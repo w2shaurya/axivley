@@ -55,7 +55,7 @@ The front torso geometry agreed in 613/613 samples. The side geometry agreed in 
 
 ## Production browser check
 
-Chromium displayed the adaptation notice, preserved Squat — Front in the selector and pose export, and saved the session under Squat — Side. History showed the saved protocol after reload. The desktop and mobile checks recorded zero console or hydration warnings, CSP violations, or third-party requests. Headless Chromium could not open the private MOV with usable video frames, so the passing check used a generated MP4 and synthetic side landmarks. The real-clip results above use the exported landmark files. [Progress](PROGRESS.md) records the commands and exits.
+Chromium displayed the adaptation notice, preserved Squat — Front in the selector and pose export, and saved the session under Squat — Side. History showed the saved protocol after reload. The desktop and mobile checks recorded zero console or hydration warnings, CSP violations, or third-party requests. Headless Chromium could not open the private MOV with usable video frames, so the passing check used a generated MP4 and synthetic side landmarks. The real-clip results above use the exported landmark files. The Day 8 MOV check exited 1. The fixture check exited 0 after processing 494 samples at each viewport size.
 
 ## Calibration and limits
 
@@ -90,7 +90,7 @@ npm.cmd run browser:smoke
 
 The smoke check uses an installed Chromium browser and a temporary profile. It opens and cancels native print preview, so run it in a desktop session. To use a different executable or loopback port, pass `npm.cmd run browser:smoke -- --browser <executable> --base-url http://127.0.0.1:3000`.
 
-It exercises the synthetic Assess sample, evidence seek and chart cursor, keyboard symptom intake with an invented note, print layout and note consent, and History after reload at 375 × 812 and 1440 × 960. It checks for horizontal overflow, console and hydration errors, third-party requests, and symptom data in URLs, requests, or browser storage. [Progress](PROGRESS.md#milestone-8d-prep) records the observed results.
+It exercises the synthetic Assess sample, evidence seek and chart cursor, keyboard symptom intake with an invented note, print layout and note consent, and History after reload at 375 × 812 and 1440 × 960. It checks for horizontal overflow, console and hydration errors, third-party requests, and symptom data in URLs, requests, or browser storage. The final 8D prep run of `npm.cmd run browser:smoke` exited 0. All eight check groups passed at each viewport size. Both runs recorded zero console or hydration errors, failed requests, third-party requests, CSP violations, horizontal overflow, or symptom data leaks.
 
 ## Milestone 9 — Locked benchmark accuracy
 
@@ -174,4 +174,4 @@ Manual digitization aligned 12/12 frames at 0 ms. After unblinding, a separate a
 | Side knee flexion / trunk inclination (°) | 3.95 / 2.14 | 3.95 / 2.14 |
 | Side hip drop (pp) | 1.90 | 1.90 |
 
-[Batch 2 results](docs/evaluation/BATCH_2_RESULTS.md) · [Limitations](docs/evaluation/LIMITATIONS.md) · [Error analysis](docs/evaluation/ERROR_ANALYSIS.md)
+[Batch 2 results](evaluation/BATCH_2_RESULTS.md) · [Limitations](evaluation/LIMITATIONS.md) · [Error analysis](evaluation/ERROR_ANALYSIS.md)

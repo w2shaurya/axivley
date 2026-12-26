@@ -28,7 +28,7 @@ All 36 bottom errors were non-negative, with 29 late and seven exact. The mean w
 
 **Hypotheses.** The raw lag could reflect differences between the visible pelvis and the estimated hip landmarks, placement of the reference mark on a broad bottom, or timing differences between requested and displayed frames. The data do not identify the cause. All 12 digitized frames matched the requested grid at 0 ms. The pose timestamps follow the requested 30 Hz grid. The browser counted 8,183 finite `video.currentTime` readings after seeks and zero repeated media-clock samples. The log retained no per-frame decoded presentation timestamps. A sub-frame decoder offset remains unverified.
 
-[Reference definitions](../../BENCHMARK_PROTOCOL.md#L63-L70) · [Cycle detection](../../src/lib/biomechanics/cycles.ts#L36-L65) · [Filtering](../../src/lib/biomechanics/signal.ts#L46-L73) · [Pose timestamps](../../src/lib/pose/extract-pose.ts#L101-L113)
+[Reference definitions](../BENCHMARK_PROTOCOL.md#L63-L70) · [Cycle detection](../../src/lib/biomechanics/cycles.ts#L36-L65) · [Filtering](../../src/lib/biomechanics/signal.ts#L46-L73) · [Pose timestamps](../../src/lib/pose/extract-pose.ts#L101-L113)
 
 ## 3. Front-view review thresholds
 
@@ -48,7 +48,7 @@ The percentages use neutral pelvic width. Medial knee offset is positive. Negati
 
 **Open rule question.** Should the review address position relative to the ankle, movement from standing neutral, or both? All five left-knee review peaks were less medial than standing neutral in 2D. That finding leaves transient inward motion at other phases and 3D valgus unresolved. The corrected manual comparison covered only two front clips. It cannot establish stance geometry as the cause of all five reviews.
 
-[Assessment rules](../../ASSESSMENT_RULES.md#L27-L28) · [Front measurements](../../src/lib/biomechanics/squat.ts#L76-L166) · [Review logic](../../src/lib/assessment/squat.ts#L13-L62) · [Median aggregation](../../src/lib/biomechanics/metrics.ts#L17-L39)
+[Assessment rules](../ASSESSMENT_RULES.md#L27-L28) · [Front measurements](../../src/lib/biomechanics/squat.ts#L76-L166) · [Review logic](../../src/lib/assessment/squat.ts#L13-L62) · [Median aggregation](../../src/lib/biomechanics/metrics.ts#L17-L39)
 
 ## 4. Cropped clips and count coverage
 
@@ -60,7 +60,7 @@ Capture guidance withheld both front rules on `SQ_HO_17` and all three side rule
 
 The guard prevents a count when the scale for hip drop is unavailable. The benchmark scores both withheld counts as misses. Refusal performance is unavailable to estimate from Batch 2 because there were zero expected-withhold cases (0/0).
 
-[Count policy](../../BENCHMARK_PROTOCOL.md#L140) · [Standing reference](../../src/lib/biomechanics/squat.ts#L37-L54) · [Analysis guard](../../src/lib/biomechanics/analyze.ts#L134-L145)
+[Count policy](../BENCHMARK_PROTOCOL.md#L140) · [Standing reference](../../src/lib/biomechanics/squat.ts#L37-L54) · [Analysis guard](../../src/lib/biomechanics/analyze.ts#L134-L145)
 
 ## 5. Windows report path casing
 

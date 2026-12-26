@@ -43,6 +43,11 @@ yarn-error.log*
 # generated MediaPipe runtime assets
 /public/mediapipe/
 
+# local workflow notes
+/AGENTS.md
+/PROGRESS.md
+/PROJECT_CONTEXT.md
+
 # project-local skills
 /.agents/
 /skills-lock.json
