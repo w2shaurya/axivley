@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { brand } from "@/lib/brand";
 import { AxivotLogo } from "./brand/axivot-logo";
 import { sampleHref } from "@/lib/sample/source";
@@ -14,12 +14,25 @@ const links = [
   { href: "/history", label: "History" },
 ];
 
+const SampleActive = createContext(false);
+export const SampleNavigation = createContext<(active: boolean) => void>(() => {});
+
+export function NavigationState({ children }: { children: ReactNode }) {
+  const [sample, setSample] = useState(false);
+  return (
+    <SampleNavigation.Provider value={setSample}>
+      <SampleActive.Provider value={sample}>{children}</SampleActive.Provider>
+    </SampleNavigation.Provider>
+  );
+}
+
 export function PrimaryNav() {
   const pathname = usePathname();
   return <Navigation key={pathname} pathname={pathname} />;
 }
 
 function Navigation({ pathname }: { pathname: string }) {
+  const current = useContext(SampleActive) && pathname === "/assess" ? sampleHref : pathname;
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -58,7 +71,7 @@ function Navigation({ pathname }: { pathname: string }) {
               href={href}
               onNavigate={() => setOpen(false)}
               prefetch={href === sampleHref || href === "/symptoms" ? false : undefined}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={current === href ? "page" : undefined}
               className="flex min-h-11 items-center justify-center rounded-control px-1 text-center text-sm font-medium text-muted hover:bg-panel hover:text-ink aria-[current=page]:bg-elevated aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-accent aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-4 md:px-3"
             >
               {label}

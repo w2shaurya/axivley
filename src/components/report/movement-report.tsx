@@ -47,8 +47,8 @@ export function MovementReport({ input, request }: { input: Parameters<typeof mo
         </section>)}
       </section>}
       <section className="report-section">
-        <h2>Review findings</h2>
-        {!report.findings.length && <p>No review findings are shown for the available measurements.</p>}
+        <h2>Movement observations</h2>
+        {!report.findings.length && <p>There are no observations for the available measurements.</p>}
         {report.findings.map(finding => <section key={finding.id}>
           <h3>{finding.title}</h3>
           <p>{finding.detail}</p>

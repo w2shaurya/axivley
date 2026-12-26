@@ -1,14 +1,16 @@
-import type { FrontSquatReview } from "@/lib/assessment/types";
+import type { FrontSquatReview, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import { directional, frontGuide, frontLabels, frontRows, positionIds } from "./front-squat-presentation";
 import { formatMeasurement } from "./analysis-view-model";
 
-const assessmentStatus = {
-  assessed: { label: "Assessed", tone: "text-accent" },
-  partial: { label: "Partial", tone: "text-caution" },
-  unable_to_assess: { label: "Unable to assess", tone: "text-muted" },
-};
+export function assessmentLabel(analysis: MovementAnalysisResult, assessment: MovementAssessmentResult) {
+  if (assessment.status === "assessed") return "Analysis complete";
+  if (assessment.status === "limited") return "Limited analysis";
+  if (analysis.countEligible && analysis.viewCheck.metricEligibility === "count_only" &&
+    analysis.movementQuality.trackingQualityClass !== "unusable") return "Rep count only";
+  return "Unable to assess";
+}
 
 const conventions: Record<string, string> = {
   leftKneeInwardChange: "From neutral · + more medial",
@@ -36,52 +38,72 @@ const summaryLabels: Record<string, string> = {
   trunkChange: "Median of each rep’s largest trunk change",
 };
 
-export function AnalysisSummary({ analysis, sourceLabel, front }: { front?: FrontSquatReview; analysis: MovementAnalysisResult; sourceLabel?: string }) {
-  const status = assessmentStatus[analysis.assessmentStatus];
-  const partialCount = analysis.reps.filter((rep) => rep.status === "partial").length;
+export function AnalysisSummary({ analysis, assessment }: {
+  analysis: MovementAnalysisResult;
+  assessment: MovementAssessmentResult;
+}) {
+  const status = assessmentLabel(analysis, assessment);
+  const partialCount = analysis.reps.filter(rep => rep.status === "partial").length;
   const { effectiveView, effectiveProtocol, status: viewStatus } = analysis.viewCheck;
   const { label } = protocols[effectiveProtocol ?? protocolKeyFor(analysis.movement, analysis.requestedView)];
-  const chips: string[] = viewStatus === "adapted" ? [] : [viewLabels[viewStatus]];
-  if (effectiveView === "side") {
-    chips.push(analysis.measuredSide === "none" ? "Measured side unavailable" : `Measured side ${analysis.measuredSide}`);
-    if (analysis.measuredSide !== "none") {
-      chips.push(analysis.facingDirection === "unknown" ? "Facing unclear" : `Facing ${analysis.facingDirection} on screen`);
-    }
-  }
+  const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice));
+  const unavailable = analysis.summaryMetrics.filter(metric => metric.value === null);
+  const missing = assessment.suppressedCategories.filter(item =>
+    item.reason !== "view" && item.reason !== "capture" && item.reason !== "no_complete_rep");
+
+  return (
+    <section aria-label="Movement analysis" className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="font-semibold">{effectiveView ? label : `Requested ${label}`}</h2>
+        <p role="status" className={`text-sm font-semibold ${assessment.status === "assessed" ? "text-accent" : "text-caution"}`}>{status}</p>
+      </div>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
+        {analysis.countEligible ? `${analysis.completeRepCount} complete ${analysis.completeRepCount === 1 ? "rep" : "reps"}` : "Rep count unavailable"}
+        {partialCount > 0 ? ` · ${partialCount} partial` : ""}
+      </p>
+      {viewStatus !== "matched" && <p className="text-sm text-muted">
+        {viewStatus === "adapted" ? analysis.viewAdaptationNotice : viewLabels[viewStatus]}
+      </p>}
+      {effectiveView === "side" && <p className="text-sm text-muted">
+        {analysis.measuredSide === "none" ? "Measured side unavailable" : `Measured side ${analysis.measuredSide}`}
+        {analysis.facingDirection === "unknown" && <> · <span>Facing unclear</span></>}
+      </p>}
+      {(limitations.size > 0 || unavailable.length > 0 || missing.length > 0) && (
+        <ul aria-label="Measurement limitations" className="grid gap-1 border-l-2 border-caution pl-3 text-sm text-muted">
+          {Array.from(limitations, message => <li key={message}>{message}</li>)}
+          {missing.map(item => <li key={item.id}>{item.detail}</li>)}
+          {unavailable.length > 0 && <li>Measurements unavailable for {unavailable.map(metric =>
+            frontLabels[metric.id] ?? metric.label).join(", ")}.</li>}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function effectiveTracking(analysis: MovementAnalysisResult) {
+  if (analysis.viewCheck.effectiveView !== "side" || analysis.measuredSide === "none") return null;
+  return <p className="text-sm text-muted">Facing {analysis.facingDirection} on screen</p>;
+}
+
+export function TechnicalSummary({ analysis, front, rulesVersion }: {
+  analysis: MovementAnalysisResult;
+  front?: FrontSquatReview;
+  rulesVersion: string;
+}) {
   const { scope, trackingQualityClass } = analysis.movementQuality;
   const tracking = { usable: "Usable", caution: "Review", unusable: "Unusable" }[trackingQualityClass];
   const source = scope.kind === "squat-front" ? "both sides" : scope.kind === "squat-side" ? scope.side + " side" : null;
-  chips.push(source ? `Squat tracking · ${source} · ${tracking}` : `Movement tracking · ${tracking}`);
-  chips.push(`Config ${analysis.configVersion}`);
-  const limitations = new Set(analysis.limitations.filter(message => message !== analysis.viewAdaptationNotice));
-
+  const chips = [
+    source ? `Squat tracking · ${source} · ${tracking}` : `Movement tracking · ${tracking}`,
+    `Config ${analysis.configVersion}`, `Rules ${rulesVersion}`,
+  ];
   return (
-    <section aria-labelledby="analysis-title" className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="analysis-title" className="text-lg font-semibold">Movement analysis</h2>
-        <p role="status" className={`text-sm font-semibold ${status.tone}`}>{status.label}</p>
-      </div>
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <p>{effectiveView ? label : `Requested ${label}`}</p>
-        <p className="font-mono text-xs tabular-nums">
-          {analysis.countEligible ? `${analysis.completeRepCount} complete ${analysis.completeRepCount === 1 ? "rep" : "reps"}` : "Rep count unavailable"}
-          {partialCount > 0 ? ` · ${partialCount} partial` : ""}
-        </p>
-      </div>
-      {analysis.viewAdaptationNotice ? (
-        <p role="status" className="rounded-control border border-line bg-canvas p-3 text-sm text-muted">
-          {analysis.viewAdaptationNotice}
-        </p>
-      ) : null}
+    <section aria-label="Technical measurements" className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
+      <h2 className="text-lg font-semibold">Measurements and tracking</h2>
       <ul aria-label="Analysis details" className="flex flex-wrap gap-2 text-xs text-muted">
-        {sourceLabel && <li className="rounded-control border border-accent px-2 py-1 font-medium text-accent">{sourceLabel}</li>}
-        {chips.map((chip) => <li key={chip} className="rounded-control border border-line bg-canvas px-2 py-1">{chip}</li>)}
+        {chips.map(chip => <li key={chip}>{chip}</li>)}
       </ul>
-      {limitations.size > 0 ? (
-        <ul aria-label="Measurement limitations" className="grid gap-1 border-l-2 border-caution pl-3 text-sm text-muted">
-          {Array.from(limitations, (message) => <li key={message}>{message}</li>)}
-        </ul>
-      ) : null}
+      {effectiveTracking(analysis)}
       {front ? <>
         <p className="text-sm text-muted">{frontGuide}</p>
         <dl className="grid gap-2">
@@ -90,15 +112,13 @@ export function AnalysisSummary({ analysis, sourceLabel, front }: { front?: Fron
               <dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "%")}</dd>
             </div>)}
         </dl>
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Standing alignment and peak frames</summary>
+        <h3 className="font-medium">Standing alignment and peak frames</h3>
           <dl className="mt-2 grid gap-2">
             {frontRows(front).filter(row => !row.label.endsWith("median positional peak")).map(row =>
               <div key={row.label}><dt className="text-muted">{row.label}</dt><dd>{row.value}</dd></div>)}
             {analysis.summaryMetrics.filter(metric => metric.units === "pp").map(metric =>
               <div key={metric.id}><dt>{frontLabels[metric.id]}</dt><dd>{directional(metric.value, "pp")}</dd></div>)}
           </dl>
-        </details>
       </> : analysis.summaryMetrics.length > 0 ? (
         <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line min-[410px]:grid-cols-2">
           {analysis.summaryMetrics.map((metric) => (
@@ -113,6 +133,15 @@ export function AnalysisSummary({ analysis, sourceLabel, front }: { front?: Fron
           ))}
         </dl>
       ) : null}
+      {analysis.summaryMetrics.length > 0 && <details>
+        <summary className="cursor-pointer text-sm focus-visible:outline-2 focus-visible:outline-accent">Exact values and availability</summary>
+        <dl className="grid gap-2 text-sm">
+          {analysis.summaryMetrics.map(metric => <div key={metric.id}>
+            <dt>Exact value for {frontLabels[metric.id] ?? metric.label}</dt>
+            <dd className="wrap-anywhere font-mono">{metric.value === null ? "Unavailable" : `${metric.value} ${metric.units}`} · {metric.status}</dd>
+          </div>)}
+        </dl>
+      </details>}
       {analysis.intendedArmPlane && analysis.series.length > 0 ? (
         <p className="text-xs text-muted">Both angles describe the upper arm in the 2D image. They combine motion at the shoulder joint with motion of the shoulder blade. Trunk position and movement toward or away from the camera can affect the readings.</p>
       ) : null}

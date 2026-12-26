@@ -1,14 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
-import type { MovementAssessmentResult } from "@/lib/assessment/types";
+import { useMemo, type ReactNode } from "react";
+import { ruleLabels, type MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
-import { visibleMovementReview } from "@/lib/investigation/arm-comparison";
+import { isArmComparisonRule, visibleMovementReview } from "@/lib/investigation/arm-comparison";
 import type { ArmComparisonDecision } from "@/lib/investigation/types";
-import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { AssessmentPanel } from "./assessment-panel";
-import { AnalysisSummary } from "./analysis-summary";
+import { AnalysisSummary, TechnicalSummary } from "./analysis-summary";
 import { buildChartGroups, groupReviewHighlights, turningPointLabel } from "./analysis-view-model";
 import { RepetitionBreakdown } from "./repetition-breakdown";
 import type { ReplayClock } from "./replay-clock";
@@ -19,7 +18,7 @@ const AnalysisChart = dynamic(() => import("./analysis-chart").then((module) => 
 });
 
 export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump,
-  comparison = { status: "not_applicable" }, movementPaused = false, source = "local" }: {
+  comparison = { status: "not_applicable" }, movementPaused = false, actions, guided, diagnostics }: {
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
   durationMs: number;
@@ -27,21 +26,53 @@ export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump
   onJump: (timestampMs: number) => void;
   comparison?: ArmComparisonDecision;
   movementPaused?: boolean;
-  source?: SessionSource;
+  actions?: ReactNode;
+  guided?: ReactNode;
+  diagnostics?: ReactNode;
 }) {
   const groups = useMemo(() => buildChartGroups(analysis.series), [analysis.series]);
   const highlights = useMemo(() => groupReviewHighlights(analysis.highlights), [analysis.highlights]);
   const { analysis: visibleAnalysis, assessment: visibleAssessment } = visibleMovementReview(analysis, assessment, comparison);
   return (
     <>
-      {comparison.status === "withheld" && <p className="rounded-control border-l-2 border-accent bg-panel px-3 py-2 text-sm text-muted">{comparison.notice}</p>}
-      <AnalysisSummary front={visibleAssessment.frontSquat} analysis={visibleAnalysis} sourceLabel={source === "sample" ? syntheticSampleLabel : undefined} />
-      <AssessmentPanel assessment={visibleAssessment} onJump={onJump} movementPaused={movementPaused} />
-      {groups.length > 0 ? (
-        <AnalysisChart front={visibleAssessment.frontSquat} groups={groups} reps={analysis.reps} turningPoint={turningPointLabel(analysis.movement)}
-          highlights={highlights} durationMs={durationMs} clock={clock} onJump={onJump} />
-      ) : null}
-      <RepetitionBreakdown front={visibleAssessment.frontSquat} analysis={visibleAnalysis} clock={clock} onJump={onJump} />
+      <div className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
+        <AnalysisSummary analysis={visibleAnalysis} assessment={visibleAssessment} />
+        <AssessmentPanel assessment={visibleAssessment} onJump={onJump} movementPaused={movementPaused} />
+        {comparison.status === "withheld" && <p className="border-l-2 border-caution pl-3 text-sm text-muted">{comparison.notice}</p>}
+        {actions && <div className="flex flex-wrap items-end gap-3 border-t border-line pt-3">{actions}</div>}
+      </div>
+      {guided}
+      <details className="order-2 min-w-0 lg:col-span-2 rounded-panel border border-line bg-panel">
+        <summary className="cursor-pointer rounded-panel p-4 font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+          Technical measurements and charts
+        </summary>
+        <div className="grid min-w-0 gap-4 p-2 sm:p-4">
+          <TechnicalSummary front={visibleAssessment.frontSquat} analysis={visibleAnalysis} rulesVersion={assessment.rulesVersion} />
+          {visibleAssessment.withinBandNoObservation?.filter(rule =>
+            comparison.status === "confirmed" || !isArmComparisonRule(rule.id)).map(rule => (
+            <p className="text-sm text-muted" key={rule.id}>
+              {ruleLabels[rule.id]} · Review threshold {rule.threshold} {rule.recurrence.unit}
+            </p>
+          ))}
+          {visibleAssessment.observations.map(observation => (
+            <section key={observation.id} className="grid gap-2 text-sm">
+              <h3 className="font-semibold">{ruleLabels[observation.id]}</h3>
+              {observation.evidence.map(item => (
+                <p key={item.metricLabel} className="wrap-anywhere">
+                  {item.metricLabel} · {item.observedValue} {item.unit}. {item.ruleDescription}
+                </p>
+              ))}
+            </section>
+          ))}
+          {groups.length > 0 ? (
+            <AnalysisChart front={visibleAssessment.frontSquat} groups={groups} reps={analysis.reps}
+              turningPoint={turningPointLabel(analysis.movement)} highlights={highlights}
+              durationMs={durationMs} clock={clock} onJump={onJump} />
+          ) : null}
+          <RepetitionBreakdown front={visibleAssessment.frontSquat} analysis={visibleAnalysis} clock={clock} onJump={onJump} />
+          {diagnostics}
+        </div>
+      </details>
     </>
   );
 }

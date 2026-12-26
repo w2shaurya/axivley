@@ -19,7 +19,7 @@ export function SampleSkeleton({ frame, width, height, variant = "replay", kneeS
     : null;
   return (
     <svg aria-hidden="true" viewBox={preview ? "335 260 410 705" : "335 160 410 805"}
-      className={preview ? "w-full text-accent" : "mx-auto block h-[min(52vh,26rem)] w-full text-accent"}>
+      className={preview ? "w-full text-accent" : "mx-auto block h-64 sm:h-[min(45vh,24rem)] w-full text-accent"}>
       <path d="M350 908h380" stroke="currentColor" strokeOpacity=".7" strokeWidth="2" />
       <g stroke="currentColor" strokeWidth={preview ? 9 : 5} strokeLinecap="round">
         {head && <>

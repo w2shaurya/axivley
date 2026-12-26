@@ -4,7 +4,7 @@ import { anatomyRegions, anatomyScope } from "@/lib/anatomy/regions";
 import { symptomNoteLimit } from "@/lib/investigation/session";
 import { stepOrder, type ArmComparisonDecision, type ArmEvidence, type Evidence, type InvestigationAction,
   type InvestigationState, type ReplayEvidence } from "@/lib/investigation/types";
-import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
+import type { SessionSource } from "@/lib/sample/source";
 import { hipRows } from "./front-squat-presentation";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
@@ -151,12 +151,14 @@ type LocalAction<T = InvestigationAction> = T extends InvestigationAction ? Omit
 
 export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetup, source = "local" }: PanelProps) {
   const headingId = useId();
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const previousRevision = useRef(state.revision);
   const { decision, evidence, runId, revision } = state;
   useEffect(() => {
     if (previousRevision.current === revision) return;
     previousRevision.current = revision;
+    if (disclosure.current) disclosure.current.open = true;
     if (decision.currentStep === "retry_capture" && evidence.kind === "capture") onSetup(evidence.target);
     else if (decision.currentStep === "adjust_timing") onSetup("file");
     else stepHeading.current?.focus();
@@ -169,53 +171,60 @@ export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetu
   const retake = decision.status === "completed" &&
     (decision.currentStep === "withheld_plane" || decision.currentStep === "withheld_visibility" || decision.currentStep === "matched_recheck");
   return (
-    <section aria-labelledby={headingId} className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
-      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-panel py-2">
-        <div>
-          <h2 id={headingId} className="font-semibold">Guided investigation</h2>
-          {source === "sample" && <p className="text-xs font-medium text-accent">{syntheticSampleLabel}</p>}
-        </div>
-        {decision.status !== "paused_for_symptoms" ? <button className={buttonClass} type="button"
-          onClick={() => send({ type: "report_symptoms" })}>I felt pain or discomfort</button> : null}
-      </header>
-      <div className="grid gap-1">
-        <h3 tabIndex={-1} ref={stepHeading} className="rounded-control text-lg font-semibold focus-visible:outline-2 focus-visible:outline-accent">{title}</h3>
-        <p role="status" className="text-sm text-muted">{decision.reason}</p>
-      </div>
-      {decision.status === "paused_for_symptoms" ? <SymptomDetails decision={decision} send={send} /> : <>
-        {state.completeRepCount !== null && (evidence.kind === "summary" || evidence.kind === "timing")
-          ? <p className="text-sm">{state.completeRepCount} complete {state.completeRepCount === 1 ? "rep" : "reps"}</p> : null}
-        {evidence.kind === "capture" ? <p className="text-sm">{evidence.correction}</p> : null}
-        {evidence.kind === "timing" ? <Timing state={state} onJump={onJump} /> : null}
-        {evidence.kind === "knee" ? <KneeReadings evidence={evidence} onJump={onJump} /> : null}
-        {evidence.kind === "knee" && evidence.prior && decision.currentStep === "compare_saved"
-          ? <SavedKnees prior={evidence.prior} /> : null}
-        {state.hip?.trigger && <section className="grid gap-2 text-sm">
-          <h4 className="font-medium">{state.hip.trigger.change.status === "available"
-            ? "Where were your hips relative to your ankles while standing and at the marked frame?"
-            : "Where were your hips relative to your ankles at the marked frame?"}</h4>
-          {hipRows(state.hip).map(row => <p key={row.label}>{row.label} · {row.value}</p>)}
-          <Jump evidence={{ ...state.hip.trigger, label: `Rep ${state.hip.trigger.repIndex}, hip offset` }} onJump={onJump} />
-          {state.hip.maxExcursion && <Jump evidence={{ ...state.hip.maxExcursion,
-            label: `Rep ${state.hip.maxExcursion.repIndex}, largest hip excursion` }} onJump={onJump} />}
-        </section>}
-        {evidence.kind === "arm" && comparison.status === "confirmed"
-          ? <ArmReadings reps={evidence.reps} onJump={onJump} /> : null}
-        <p className="text-xs text-muted">These readings describe movement in a 2D image. Camera angle and what stays in frame affect what can be measured.</p>
-        {decision.status === "active" ? <div className="flex flex-wrap gap-2">
-          {Object.entries(choices[decision.currentStep]).map(([choice, label]) =>
-            <button key={choice} type="button" className={choice === "skip" ? buttonClass : primaryButtonClass}
-              onClick={() => send({ type: "answer", step: decision.currentStep, choice })}>{label}</button>)}
-          <button type="button" className={buttonClass} onClick={() => send({ type: "stop" })}>Stop</button>
-        </div> : null}
-        {retake ? <div><button className={buttonClass} type="button" onClick={() => onSetup("file")}>Choose another recording</button></div> : null}
-        {editing ? <div className="flex flex-wrap gap-2 empty:hidden">
-          {stepOrder.filter(step => Object.hasOwn(state.answers, step)).map(step =>
-            <button className={buttonClass} type="button" key={step} onClick={() => send({ type: "revise", step })}>
-              Change answer · {step === "arm_plane" ? "Movement plane" : step === "arm_visibility" ? "Visibility" : "Setup"}
-            </button>)}
-        </div> : null}
-      </>}
-    </section>
+    <div className="order-2 grid min-w-0 gap-2 lg:col-span-2">
+      <details ref={disclosure} className="min-w-0">
+          <summary className="cursor-pointer rounded-control py-3 font-semibold focus-visible:outline-2 focus-visible:outline-accent">
+            Explore possible recording factors
+          </summary>
+          <section aria-labelledby={headingId} className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
+            <header>
+              <h2 id={headingId} className="font-semibold">Guided investigation</h2>
+              <p className="text-sm text-muted">{source === "sample"
+                ? "Try the questions with this example. You can skip any question."
+                : "You can review this clip on its own. Skip any question that needs a previous recording."}</p>
+            </header>
+            <div className="grid gap-1">
+              <h3 tabIndex={-1} ref={stepHeading} className="rounded-control text-lg font-semibold focus-visible:outline-2 focus-visible:outline-accent">{title}</h3>
+              <p role="status" className="text-sm text-muted">{decision.reason}</p>
+            </div>
+            {decision.status === "paused_for_symptoms" ? <SymptomDetails decision={decision} send={send} /> : <>
+              {state.completeRepCount !== null && (evidence.kind === "summary" || evidence.kind === "timing")
+                ? <p className="text-sm">{state.completeRepCount} complete {state.completeRepCount === 1 ? "rep" : "reps"}</p> : null}
+              {evidence.kind === "capture" ? <p className="text-sm">{evidence.correction}</p> : null}
+              {evidence.kind === "timing" ? <Timing state={state} onJump={onJump} /> : null}
+              {evidence.kind === "knee" ? <KneeReadings evidence={evidence} onJump={onJump} /> : null}
+              {evidence.kind === "knee" && evidence.prior && decision.currentStep === "compare_saved"
+                ? <SavedKnees prior={evidence.prior} /> : null}
+              {state.hip?.trigger && <section className="grid gap-2 text-sm">
+                <h4 className="font-medium">{state.hip.trigger.change.status === "available"
+                  ? "Where were your hips relative to your ankles while standing and at the marked frame?"
+                  : "Where were your hips relative to your ankles at the marked frame?"}</h4>
+                {hipRows(state.hip).map(row => <p key={row.label}>{row.label} · {row.value}</p>)}
+                <Jump evidence={{ ...state.hip.trigger, label: `Rep ${state.hip.trigger.repIndex}, hip offset` }} onJump={onJump} />
+                {state.hip.maxExcursion && <Jump evidence={{ ...state.hip.maxExcursion,
+                  label: `Rep ${state.hip.maxExcursion.repIndex}, largest hip excursion` }} onJump={onJump} />}
+              </section>}
+              {evidence.kind === "arm" && comparison.status === "confirmed"
+                ? <ArmReadings reps={evidence.reps} onJump={onJump} /> : null}
+              <p className="text-xs text-muted">These readings describe movement in a 2D image. Camera angle and what stays in frame affect what can be measured.</p>
+              {decision.status === "active" ? <div className="flex flex-wrap gap-2">
+                {Object.entries(choices[decision.currentStep]).map(([choice, label]) =>
+                  <button key={choice} type="button" className={choice === "skip" ? buttonClass : primaryButtonClass}
+                    onClick={() => send({ type: "answer", step: decision.currentStep, choice })}>{label}</button>)}
+                <button type="button" className={buttonClass} onClick={() => send({ type: "stop" })}>Stop</button>
+              </div> : null}
+              {retake ? <div><button className={buttonClass} type="button" onClick={() => onSetup("file")}>Choose another recording</button></div> : null}
+              {editing ? <div className="flex flex-wrap gap-2 empty:hidden">
+                {stepOrder.filter(step => Object.hasOwn(state.answers, step)).map(step =>
+                  <button className={buttonClass} type="button" key={step} onClick={() => send({ type: "revise", step })}>
+                    Change answer · {step === "arm_plane" ? "Movement plane" : step === "arm_visibility" ? "Visibility" : "Setup"}
+                  </button>)}
+              </div> : null}
+            </>}
+          </section>
+      </details>
+      {decision.status !== "paused_for_symptoms" && <button className={`${buttonClass} justify-self-start`} type="button"
+        onClick={() => send({ type: "report_symptoms" })}>I felt pain or discomfort</button>}
+    </div>
   );
 }

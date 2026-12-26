@@ -5,6 +5,7 @@ import { stepOrder, type InvestigationState } from "@/lib/investigation/types";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
+import { assessmentLabel } from "../assess/analysis-summary";
 import { directional, frontGuide, frontLabels, frontRows, repRows } from "../assess/front-squat-presentation";
 import { formatMeasurement, formatTime, turningPointLabel } from "../assess/analysis-view-model";
 import { answerLabel, questions, summaries } from "../assess/investigation-copy";
@@ -78,8 +79,8 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
       { label: "Whole-pose tracking", value: qualityLabels[quality.qualityStatus] },
       ...(quality.messages.length ? [{ label: "Whole-pose diagnostic", value: quality.messages.join(" ") }] : []),
       { label: "Movement tracking", value: qualityLabels[analysis.movementQuality.trackingQualityClass] },
-      { label: "Movement analysis", value: analysis.assessmentStatus.replaceAll("_", " ") },
-      { label: "Assessment", value: assessment.status.replaceAll("_", " ") },
+      { label: "Measurement availability", value: analysis.assessmentStatus.replaceAll("_", " ") },
+      { label: "Assessment", value: assessmentLabel(analysis, assessment) },
       ...(analysis.viewCheck.effectiveView === "side" ? [
         { label: "Measured side", value: analysis.measuredSide },
         { label: "Facing on screen", value: analysis.facingDirection },
@@ -101,7 +102,7 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
     })),
     turningPoint: turningPointLabel(analysis.movement),
     reps: analysis.reps.map(rep => ({ ...rep, start: exactTime(rep.startMs), turn: exactTime(rep.peakOrBottomMs), end: exactTime(rep.endMs) })),
-    findings: assessment.observations.filter(observation => observation.severity === "review").map(observation => ({
+    findings: assessment.observations.map(observation => ({
       id: observation.id, title: observation.title, detail: observation.detail,
       cue: paused ? null : observation.cue,
       readings: observation.evidence.map(item => ({
@@ -115,7 +116,8 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
     })),
     comparisonNotice,
     limitations: [...new Set([assessment.scopeDisclaimer,
-      "Camera angle and what stays in frame affect these measurements.", ...analysis.limitations])],
+      "Camera angle and what stays in frame affect these measurements.", ...analysis.limitations,
+      ...assessment.suppressedCategories.filter(item => item.reason !== "view").map(item => item.detail)])],
     captureGuidance: paused ? [] : assessment.captureGuidance,
     investigation: summarizeInvestigation(investigation, request.note),
   };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type DragEvent } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState, type DragEvent } from "react";
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import { downloadPose } from "@/lib/benchmark/download-pose";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
@@ -15,6 +15,7 @@ import { defaultProtocolKey, protocolFromQuery, protocolKeyFor, protocols, type 
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import { hasSampleSelector, syntheticSampleLabel } from "@/lib/sample/source";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
+import { SampleNavigation } from "@/components/primary-nav";
 import { MovementReport } from "@/components/report/movement-report";
 import { PrintControls } from "@/components/report/print-controls";
 import { AnalysisReview } from "./analysis-review";
@@ -122,27 +123,31 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
   const [investigation, dispatch] = useReducer(advanceInvestigation, session.investigation);
   const comparison = armComparisonDecision(investigation);
   const pauseNote = investigation.decision.status === "paused_for_symptoms" ? investigation.decision.note : "";
-  return <>
-    <InvestigationPanel state={investigation} comparison={comparison} dispatch={dispatch} onJump={onJump} onSetup={onSetup} source={session.source} />
-    <section aria-label="Printable report" className="rounded-panel border border-line bg-panel p-4 sm:p-5">
-      <PrintControls key={pauseNote} label="Print movement report" noteAvailable={Boolean(pauseNote.trim())}
-        document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
-    </section>
+  return (
     <AnalysisReview analysis={session.analysis} assessment={session.assessment} clock={clock}
       durationMs={session.result.clip.durationS * 1000} onJump={onJump} comparison={comparison}
-      movementPaused={investigation.decision.status === "paused_for_symptoms"} source={session.source} />
-    {session.source === "local" && <>
-      <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis} assessment={session.assessment}
-        comparison={comparison} />
-      <Diagnostics {...session} />
-    </>}
-  </>;
+      movementPaused={investigation.decision.status === "paused_for_symptoms"}
+      actions={<>
+        {session.source === "sample" ? (
+          <button type="button" className={primaryButtonClass} onClick={() => onSetup("file")}>Analyze your own video</button>
+        ) : (
+          <SaveSession clip={session.result.clip} quality={session.quality} analysis={session.analysis}
+            assessment={session.assessment} comparison={comparison} />
+        )}
+        <PrintControls key={pauseNote} label="Print summary" noteAvailable={Boolean(pauseNote.trim())}
+          document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
+      </>}
+      guided={<InvestigationPanel state={investigation} comparison={comparison} dispatch={dispatch}
+        onJump={onJump} onSetup={onSetup} source={session.source} />}
+      diagnostics={session.source === "local" && <Diagnostics {...session} />}
+    />
+  );
 }
 
 export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchSample = false }: {
   initialProtocolKey?: ProtocolKey; launchSample?: boolean;
 }) {
-  const [session, setSession] = useState<Session>({ status: "empty" });
+  const [session, setSession] = useState<Session>({ status: launchSample ? "loading-sample" : "empty" });
   const [protocolKey, setProtocolKey] = useState(initialProtocolKey);
   const [fileError, setFileError] = useState("");
   const [replayError, setReplayError] = useState("");
@@ -154,9 +159,23 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
   const protocolPicker = useRef<HTMLSelectElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const [clock] = useState(createReplayClock);
-  const jumpToFrame = useCallback((timestampMs: number) => replay.current?.seekToMs(timestampMs), []);
-  const focusSetup = useCallback((target: "protocol" | "file") =>
-    (target === "protocol" ? protocolPicker : filePicker).current?.focus(), []);
+  const setup = useRef<HTMLDetailsElement>(null);
+  const replayArea = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<"protocol" | "file" | null>(null);
+  const setSampleActive = useContext(SampleNavigation);
+  const showingSample = session.status === "complete" && session.source === "sample";
+  const example = showingSample || session.status === "loading-sample";
+  useLayoutEffect(() => {
+    setSampleActive(example);
+    return () => setSampleActive(false);
+  }, [example, setSampleActive]);
+
+  const jumpToFrame = useCallback((timestampMs: number) => {
+    replay.current?.seekToMs(timestampMs);
+    const area = replayArea.current;
+    const top = area?.getBoundingClientRect().top;
+    if (top !== undefined && (top < 0 || top > window.innerHeight)) area?.scrollIntoView({ block: "start" });
+  }, []);
 
   const clear = useCallback(() => {
     active.current?.abort();
@@ -169,6 +188,23 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     setNotice("");
     setSession({ status: "empty" });
   }, [clock]);
+
+  const focusSetup = useCallback((target: "protocol" | "file") => {
+    if (showingSample) {
+      pendingFocus.current = target;
+      clear();
+      return;
+    }
+    if (setup.current) setup.current.open = true;
+    (target === "protocol" ? protocolPicker : filePicker).current?.focus();
+  }, [clear, showingSample]);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current && !example) {
+      focusSetup(pendingFocus.current);
+      pendingFocus.current = null;
+    }
+  }, [example, focusSetup]);
 
   useLayoutEffect(() => {
     window.addEventListener("pagehide", clear);
@@ -203,7 +239,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     if (!launchSample) return;
     const frame = requestAnimationFrame(() => {
       const url = new URL(window.location.href);
-      if (!hasSampleSelector(url.searchParams)) return;
+      if (!hasSampleSelector(url.searchParams)) {
+        setSession(current => current.status === "loading-sample" ? { status: "empty" } : current);
+        return;
+      }
       url.searchParams.delete("sample");
       window.history.replaceState(null, "", url);
       void loadSample();
@@ -284,7 +323,6 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
   }
 
   const busy = session.status === "extracting";
-  const showingSample = session.status === "complete" && session.source === "sample";
   let stage = notice;
   if (session.status === "extracting") {
     stage = session.progress.completed ? "Analyzing video…" : "Preparing video…";
@@ -295,78 +333,85 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
   const { movement, requestedView } = protocols[protocolKey];
   const error = fileError || (session.status === "failed" ? session.message : replayError);
   const selectClass = "min-h-11 min-w-0 w-full rounded-control border border-line bg-canvas px-2 text-base";
+  const playback = (
+    <div ref={replayArea} className={session.status === "complete"
+      ? "grid min-w-0 gap-2 order-1 lg:col-start-2 lg:row-start-1" : "grid min-w-0 gap-3"}>
+      {showingSample ? (
+        <SampleReplay key={session.run} ref={replay} clock={clock} result={session.result} />
+      ) : session.status === "loading-sample" ? (
+        <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the synthetic sample…</p>
+      ) : !localSelection ? (
+        <RecordingChecklist protocolKey={protocolKey} />
+      ) : (
+        <VideoReplay key={localSelection.url} ref={replay} clock={clock} url={localSelection.url}
+          onError={setReplayError} result={session.status === "complete" ? { frames: session.result.frames } : undefined} />
+      )}
+      {session.status === "complete" && <p className="text-xs text-muted">Frame numbers refer to the samples shown on the timeline.</p>}
+    </div>
+  );
   return (
-    <div data-private-screen className={`grid items-start gap-5 ${session.status === "complete"
-      ? "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]"
-      : "lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]"}`}>
-      <div className="grid min-w-0 gap-4">
-        <section aria-labelledby="clip-title" data-protocol={protocolKey}
-          className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
-          <h2 id="clip-title" className="text-lg font-semibold">Your video</h2>
-          <fieldset disabled={busy} className="grid min-w-0 grid-cols-2 gap-3">
-            <legend className="sr-only">Movement and camera angle</legend>
-            <label className="grid min-w-0 gap-1 text-sm">
-              Movement
-              <select ref={protocolPicker} value={movement} className={selectClass}
-                onChange={event => setProtocolKey(protocolKeyFor(event.currentTarget.value as typeof movement, requestedView))}>
-                <option value="squat">Squat</option>
-                <option value="arm-raise">Arm raise</option>
-              </select>
-            </label>
-            <label className="grid min-w-0 gap-1 text-sm">
-              Camera angle
-              <select value={requestedView} className={selectClass}
-                onChange={event => setProtocolKey(protocolKeyFor(movement, event.currentTarget.value as typeof requestedView))}>
-                <option value="front">Front</option>
-                <option value="side">Side</option>
-              </select>
-            </label>
-          </fieldset>
-          <label onDragOver={event => event.preventDefault()} onDrop={drop}
-            className="relative grid cursor-pointer justify-items-center gap-1 rounded-control border border-dashed border-accent bg-canvas p-4 text-center hover:bg-elevated focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
-            <span className="text-lg font-semibold text-accent">Choose your video</span>
-            <span id="video-formats" className="text-sm text-muted">
-              <span className="hidden md:inline">Drop a file here or browse · </span>MP4, MOV or WebM
-            </span>
-            <input ref={filePicker} type="file" accept={videoAccept} aria-label="Choose your video" aria-describedby="video-formats"
-              className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event => {
-                select(event.currentTarget.files);
-                event.currentTarget.value = "";
-              }} />
-          </label>
-          {localSelection && <p className="break-all font-mono text-xs text-muted">{localSelection.fileName}</p>}
-          {error && <p role="alert" className="text-sm text-stop">{error}</p>}
-          <div role="status" aria-live="polite" aria-atomic="true" className="empty:hidden text-sm text-muted">
-            {stage}
-          </div>
-          {session.status === "extracting"
-            ? <ExtractionStatus progress={session.progress} started={session.started} onCancel={cancel} />
-            : <button type="button" onClick={extract} disabled={!localSelection} className={primaryButtonClass}>Analyze video</button>}
-          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            {session.status !== "empty" && <button type="button" onClick={clear} className={buttonClass}>Start over</button>}
-            {showingSample
-              ? <>
-                <p className="w-full text-sm text-muted">{syntheticSampleLabel} · This demo stays out of History.</p>
-                <button type="button" className={buttonClass} onClick={() => filePicker.current?.click()}>Choose your own video</button>
-              </>
-              : <button type="button" onClick={loadSample} disabled={session.status === "loading-sample"} className={buttonClass}>Try an example</button>}
-          </div>
-        </section>
+    <div data-private-screen className="grid min-w-0 gap-4">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{example ? "Interactive example" : "Analyze a movement"}</h1>
+        <p className="text-sm text-muted">{example ? syntheticSampleLabel : "Video stays in this browser."}</p>
+      </header>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         {session.status === "complete" && <CompletedReview key={session.run} session={session} clock={clock}
           onJump={jumpToFrame} onSetup={focusSetup} />}
-      </div>
-      <div className={`grid min-w-0 gap-3 lg:sticky lg:top-4 ${session.status === "complete" ? "order-first" : ""}`}>
-        {showingSample ? (
-          <SampleReplay key={session.run} ref={replay} clock={clock} result={session.result} />
-        ) : session.status === "loading-sample" ? (
-          <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the synthetic sample…</p>
-        ) : !localSelection ? (
-          <RecordingChecklist protocolKey={protocolKey} />
-        ) : (
-          <VideoReplay key={localSelection.url} ref={replay} clock={clock} url={localSelection.url}
-            onError={setReplayError} result={session.status === "complete" ? { frames: session.result.frames } : undefined} />
-        )}
-        {session.status === "complete" && <p className="text-xs text-muted">Frame numbers refer to the samples shown on the timeline.</p>}
+        {!example && <details ref={setup} open={session.status !== "complete"}
+          className={session.status === "complete" ? "order-3 min-w-0 lg:col-span-2" : "min-w-0"}>
+          <summary className={session.status === "complete" ? "cursor-pointer py-3 font-semibold focus-visible:outline-2 focus-visible:outline-accent" : "hidden"}>
+            Change video or camera angle
+          </summary>
+          <section aria-labelledby="clip-title" data-protocol={protocolKey}
+            className="grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
+            <h2 id="clip-title" className="text-lg font-semibold">Your video</h2>
+            <fieldset disabled={busy} className="grid min-w-0 grid-cols-2 gap-3">
+              <legend className="sr-only">Movement and camera angle</legend>
+              <label className="grid min-w-0 gap-1 text-sm">
+                Movement
+                <select ref={protocolPicker} value={movement} className={selectClass}
+                  onChange={event => setProtocolKey(protocolKeyFor(event.currentTarget.value as typeof movement, requestedView))}>
+                  <option value="squat">Squat</option>
+                  <option value="arm-raise">Arm raise</option>
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-sm">
+                Camera angle
+                <select value={requestedView} className={selectClass}
+                  onChange={event => setProtocolKey(protocolKeyFor(movement, event.currentTarget.value as typeof requestedView))}>
+                  <option value="front">Front</option>
+                  <option value="side">Side</option>
+                </select>
+              </label>
+            </fieldset>
+            <label onDragOver={event => event.preventDefault()} onDrop={drop}
+              className="relative grid cursor-pointer justify-items-center gap-1 rounded-control border border-dashed border-accent bg-canvas p-4 text-center hover:bg-elevated focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+              <span className="text-lg font-semibold text-accent">Choose your video</span>
+              <span id="video-formats" className="text-sm text-muted">
+                <span className="hidden md:inline">Drop a file here or browse · </span>MP4, MOV or WebM
+              </span>
+              <input ref={filePicker} type="file" accept={videoAccept} aria-label="Choose your video" aria-describedby="video-formats"
+                className="absolute inset-0 size-full cursor-pointer opacity-0" onChange={event => {
+                  select(event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }} />
+            </label>
+            {localSelection && <p className="break-all font-mono text-xs text-muted">{localSelection.fileName}</p>}
+            {error && <p role="alert" className="text-sm text-stop">{error}</p>}
+            <div role="status" aria-live="polite" aria-atomic="true" className="empty:hidden text-sm text-muted">
+              {stage}
+            </div>
+            {session.status === "extracting"
+              ? <ExtractionStatus progress={session.progress} started={session.started} onCancel={cancel} />
+              : <button type="button" onClick={extract} disabled={!localSelection} className={primaryButtonClass}>Analyze video</button>}
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+              {session.status !== "empty" && <button type="button" onClick={clear} className={buttonClass}>Start over</button>}
+              <button type="button" onClick={loadSample} className={buttonClass}>Try an example</button>
+            </div>
+          </section>
+        </details>}
+        {playback}
       </div>
     </div>
   );

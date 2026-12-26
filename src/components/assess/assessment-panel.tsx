@@ -3,12 +3,6 @@ import { directional } from "./front-squat-presentation";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
 import { buttonClass } from "./workbench-styles";
 
-const statusStyles = {
-  assessed: { label: "Assessed", tone: "border-accent text-accent" },
-  limited: { label: "Limited", tone: "border-caution text-caution" },
-  capture_guidance_only: { label: "Capture guidance only", tone: "border-caution text-caution" },
-};
-
 const disclosureClass = "cursor-pointer rounded-control py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent";
 
 function EvidenceChip({ evidence, front }: { evidence: AssessmentEvidence; front: boolean }) {
@@ -59,7 +53,7 @@ function RecurrenceRow({ row, front }: { row: RepRecurrence; front: boolean }) {
 
 function Recurrence({ rows, front = false }: { rows: readonly RepRecurrence[]; front?: boolean }) {
   return (
-    <ul aria-label="Repetition evidence" className="grid gap-2">
+    <ul aria-label="Detailed repetition evidence" className="grid gap-2">
       {rows.map(row => <RecurrenceRow key={row.scope} row={row} front={front} />)}
     </ul>
   );
@@ -71,34 +65,43 @@ function ObservationCard({ observation, onJump, movementPaused }: {
   movementPaused: boolean;
 }) {
   const front = observation.id.startsWith("front_squat_");
-  const { title, severity, detail, evidence, cue, jumpTarget, recurrence } = observation;
+  const { title, detail, evidence, cue, jumpTarget, recurrence } = observation;
   return (
-    <li className="grid min-w-0 gap-3 rounded-control border border-line p-3 sm:p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="font-semibold">{title}</h3>
-        <span className={`text-xs font-medium ${severity === "review" ? "text-caution" : "text-muted"}`}>
-          {severity === "review" ? "Review" : "Neutral"}
-        </span>
-      </div>
+    <li className="grid min-w-0 gap-2 border-t border-divider pt-3">
+      <h3 className="text-lg font-semibold">{title}</h3>
       <p className="text-sm text-muted">{detail}</p>
-      {recurrence?.length ? <Recurrence rows={recurrence} front={front} /> : null}
-      <details open={!front}>
-        <summary className={disclosureClass}>Measurement details</summary>
-        <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-        {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} front={front} />)}
-        </dl>
-        {front && <p className="text-xs text-muted">Each comparison describes one frame. Position may change direction elsewhere in the rep.</p>}
-      </details>
-      {movementPaused ? null : <p className="text-sm">{cue}</p>}
-      {jumpTarget ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {recurrence?.length ? <div role="group" aria-label="Repetition evidence" className="grid gap-1">
+        {recurrence.map(row => (
+          <p key={row.scope} className="text-sm font-medium">
+            {recurrenceLabels[row.scope] && `${recurrenceLabels[row.scope]} · `}
+            {row.status === "unavailable" ? "Measurement unavailable" : row.affectedReps === null
+              ? `${row.eligibleReps} of ${row.completedReps} complete reps measured`
+              : `${row.affectedReps} of ${row.eligibleReps} measured reps ${front ? "above the review range" : "met the review criterion"}`}
+          </p>
+        ))}
+      </div> : null}
+      {jumpTarget && (
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={buttonClass} onClick={() => onJump(jumpTarget.timestampMs)}
             aria-label={`Jump to frame for ${jumpTarget.label} at ${formatTime(jumpTarget.timestampMs)}`}>
             Jump to frame
           </button>
           <span className="font-mono text-xs text-muted tabular-nums">{formatTime(jumpTarget.timestampMs)}</span>
         </div>
-      ) : null}
+      )}
+      <details>
+        <summary className={disclosureClass} aria-label={`What does this mean? ${title}`}>What does this mean?</summary>
+        <p className="mb-2 text-sm text-muted">
+          These measurements describe positions in the image. Camera angle and visibility affect the readings.
+          A review range cannot tell you whether a movement is healthy or what caused it.
+        </p>
+        {!movementPaused && <p className="mb-2 text-sm">{cue}</p>}
+        {recurrence?.length ? <Recurrence rows={recurrence} front={front} /> : null}
+        <dl className="grid gap-2 @min-[28rem]:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
+          {evidence.map(item => <EvidenceChip key={item.metricLabel} evidence={item} front={front} />)}
+        </dl>
+        {front && <p className="text-xs text-muted">Each comparison describes one frame. Position may change direction elsewhere in the rep.</p>}
+      </details>
     </li>
   );
 }
@@ -108,21 +111,15 @@ export function AssessmentPanel({ assessment, onJump, movementPaused = false }: 
   onJump: (timestampMs: number) => void;
   movementPaused?: boolean;
 }) {
-  const status = statusStyles[assessment.status];
   return (
-    <section aria-labelledby="assessment-title" className="@container grid min-w-0 gap-4 rounded-panel border border-line bg-panel p-4 sm:p-5">
-      <header className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <h2 id="assessment-title" className="text-lg font-semibold">Observations &amp; Cues</h2>
-          <p role="status" className={`rounded-control border px-2 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</p>
-        </div>
-        {movementPaused ? <p className="text-sm text-muted">Movement prompts are paused.</p> : <>
-          <p className="font-medium">{assessment.headline}</p>
-          <p className="text-sm text-muted">{assessment.summary}</p>
-        </>}
-        <p className="text-xs text-muted">{assessment.scopeDisclaimer}</p>
-      </header>
-      {!movementPaused && assessment.captureGuidance.length ? (
+    <section aria-labelledby="assessment-title" className="@container grid min-w-0 gap-3">
+      <h2 id="assessment-title" className="sr-only">Movement observations</h2>
+      {movementPaused && <p className="text-sm text-muted">Movement prompts are paused.</p>}
+      {!movementPaused && !assessment.observations.length && <div>
+        <p className="font-medium">{assessment.headline}</p>
+        <p className="text-sm text-muted">{assessment.summary}</p>
+      </div>}
+      {(!movementPaused || assessment.status === "capture_guidance_only") && assessment.captureGuidance.length ? (
         <div className="grid gap-1 border-l-2 border-caution bg-canvas px-3 py-2 text-sm">
           <h3 className="font-semibold">For your next recording</h3>
           <ul className="grid list-disc gap-1 pl-4 text-muted">
@@ -136,6 +133,7 @@ export function AssessmentPanel({ assessment, onJump, movementPaused = false }: 
             onJump={onJump} movementPaused={movementPaused} />)}
         </ul>
       ) : null}
+      <p className="text-xs text-muted">{assessment.scopeDisclaimer}</p>
       {!movementPaused && assessment.suppressedCategories.length ? (
         <details className="border-t border-line pt-2">
           <summary className={disclosureClass}>Not evaluated in this view</summary>

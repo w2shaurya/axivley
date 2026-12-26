@@ -51,7 +51,7 @@ export function PrintControls({ label, noteAvailable, document }: {
   }
 
   return (
-    <div className="grid justify-items-start gap-2">
+    <div className="grid min-w-0 justify-items-start gap-2">
       {noteAvailable && (
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" className="accent-accent focus-visible:outline-2 focus-visible:outline-accent"

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import type { PoseExtractionResult } from "@/lib/pose/types";
-import { syntheticSampleLabel } from "@/lib/sample/source";
 import { clampTimestamp, formatTime } from "./analysis-view-model";
 import { SampleSkeleton } from "./sample-skeleton";
 import type { ReplayClock } from "./replay-clock";
@@ -55,8 +54,7 @@ export function SampleReplay({ result, clock, ref }: {
   return (
     <section aria-labelledby="sample-replay-title" className="min-w-0 rounded-panel border border-line bg-panel">
       <header className="border-b border-line p-4">
-        <p className="text-xs font-medium text-accent">{syntheticSampleLabel}</p>
-        <h2 id="sample-replay-title" ref={heading} tabIndex={-1} className="font-semibold focus-visible:outline-2 focus-visible:outline-accent">Squat replay</h2>
+        <h2 id="sample-replay-title" ref={heading} tabIndex={-1} className="font-semibold focus-visible:outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent">Squat replay</h2>
       </header>
       <div className="bg-canvas p-2">
         <SampleSkeleton frame={frame} width={clip.widthPx} height={clip.heightPx} />
@@ -65,7 +63,7 @@ export function SampleReplay({ result, clock, ref }: {
         <label className="grid gap-1 text-sm">
           Sample timeline
           <input type="range" min={0} max={durationMs} step={1} value={timeMs} aria-valuetext={formatTime(timeMs)}
-            className="w-full accent-accent focus-visible:outline-2 focus-visible:outline-accent"
+            className="w-full accent-accent focus-visible:outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
             onChange={event => seekToMs(event.currentTarget.valueAsNumber)} />
         </label>
         <div className="flex flex-wrap gap-2">

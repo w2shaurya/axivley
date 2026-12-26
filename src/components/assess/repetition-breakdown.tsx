@@ -16,7 +16,7 @@ type BreakdownProps = {
 function RepTiming({ rep, turningPoint, onJump }: { rep: Rep; turningPoint: string; onJump: BreakdownProps["onJump"] }) {
   const events = [["Start", rep.startMs], [turningPoint, rep.peakOrBottomMs], ["End", rep.endMs]] as const;
   return (
-    <div className="grid grid-cols-3 gap-1.5 @min-[34rem]:flex @min-[34rem]:flex-nowrap">
+    <div className="grid grid-cols-2 gap-1.5 @min-[18rem]:grid-cols-3 @min-[34rem]:flex @min-[34rem]:flex-nowrap">
       {events.map(([label, timestampMs]) => (
         <button
           key={label}

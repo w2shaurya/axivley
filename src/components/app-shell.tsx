@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { brand } from "@/lib/brand";
-import { PrimaryNav } from "./primary-nav";
+import { NavigationState, PrimaryNav } from "./primary-nav";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <>
+    <NavigationState>
       <a
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-10 focus:rounded-control focus:bg-panel focus:px-3 focus:py-2"
         href="#main-content"
@@ -14,7 +14,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="border-b border-divider">
         <PrimaryNav />
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-5 py-10 sm:px-8 sm:py-12">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-8 sm:py-8">
         {children}
       </main>
       <footer className="border-t border-divider">
@@ -23,6 +23,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p>{brand.scope}</p>
         </div>
       </footer>
-    </>
+    </NavigationState>
   );
 }
