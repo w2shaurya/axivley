@@ -46,7 +46,7 @@ export function Evaluation() {
             </p>
             <p>
               Axivot now checks tracking for each movement and reports position separately from change.
-              After confirming a squat, Candidate C looks for where hip motion settles around the start and end.
+              After confirming a squat, the refined timing algorithm looks for where hip motion settles around the start and end.
               This refines replay timing while measurements use the original interval.
             </p>
             <table className="my-4 w-full text-left text-sm [&_th]:font-semibold [&_th]:text-ink [&_tr]:border-b [&_tr]:border-line [&_tr>*]:py-2 sm:text-base">

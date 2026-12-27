@@ -33,6 +33,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each([
+  [3, "usable", "Rep count only"],
+  [0, "caution", "Rep count only"],
+  [null, "usable", "Unable to assess"],
+  [3, "unusable", "Unable to assess"],
+] as const)("shows the saved status for %s complete reps with %s tracking", (count, qualityStatus, label) => {
+  seed(savedSession("capture", {
+    configVersion: "8.5", rulesVersion: "8.5", qualityStatus,
+    assessmentStatus: "capture_guidance_only", analysisStatus: "unable_to_assess",
+    completeRepCount: count, summaryMetrics: [], observations: [],
+    reps: Array.from({ length: count ?? 0 }, (_, index) => ({ ...baseline.reps[0], repIndex: index + 1 })),
+  }));
+  render(<HistoryPage />);
+  expect(screen.getByText(label)).toBeTruthy();
+});
+
+it("keeps a limited assessment with zero complete reps distinct from count-only results", () => {
+  seed({ ...later, completeRepCount: 0, reps: [], observations: [], summaryMetrics: [] });
+  render(<HistoryPage />);
+  expect(screen.getByText("Limited assessment")).toBeTruthy();
+});
+
 it("explains opt-in on an empty history and disables empty data actions", () => {
   render(<HistoryPage />);
   expect(screen.getByText(/When a review finishes in Assess/)).toBeTruthy();

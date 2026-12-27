@@ -19,6 +19,11 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
 }) {
   const session = visibleSavedSession(saved);
   const { label, color } = statuses[session.assessmentStatus];
+  // Saved records omit view eligibility. Count-only squat analysis withholds all measurements.
+  const countOnly = session.assessmentStatus === "capture_guidance_only" &&
+    session.protocol.movement === "squat" && session.analysisStatus === "unable_to_assess" &&
+    session.qualityStatus !== "unusable" && session.completeRepCount !== null &&
+    session.summaryMetrics.length === 0;
   const savedAt = formatSavedTime(session.savedAtIso);
   const front = savedFrontSquat(session);
   const metrics = session.summaryMetrics;
@@ -28,7 +33,7 @@ export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDe
         <time dateTime={session.savedAtIso} className={`${numericClass} text-xs text-muted`}>{savedAt}</time>
         <h3 className="font-semibold">{session.protocol.label}</h3>
         <div className="flex flex-wrap gap-2 text-sm">
-          <span className={color}>{label}</span>
+          <span className={color}>{countOnly ? "Rep count only" : label}</span>
         </div>
       </div>
       <p className="text-sm text-muted">{session.completeRepCount === null ? "Complete rep count unavailable" :
