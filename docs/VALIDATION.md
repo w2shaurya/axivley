@@ -1,4 +1,4 @@
-# Axivot validation
+# Axivley validation
 
 The v8.5 evaluation records use the name Kinema.
 

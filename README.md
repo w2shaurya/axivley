@@ -1,6 +1,6 @@
-# Axivot
+# Axivley
 
-Axivot reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.6`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
+Axivley reviews 2D movement in videos of bodyweight squats and overhead arm raises. The app uses measurement configuration and assessment rules `8.6`. It includes guided review, symptom intake, printable reports, and a live synthetic sample.
 
 For complete squats, version 8.6 looks for the start of the descent and the return to standing after it confirms the rep. Replay and timing comparisons use those refined times. Measurements and highlights use the original confirmed interval.
 
@@ -13,7 +13,7 @@ The 8.6 timing results come from development work on 12 previously labeled clips
 | `/symptoms` | Explore the anatomy map, open related video checks, or complete a one-region intake and print the answers. |
 | `/history` | Review, compare, export, and delete saved session summaries. |
 
-The four protocols are Squat — Front, Squat — Side, Arm Raise — Front, and Arm Raise — Side. A single camera projects movement onto a flat image. Perspective, tilt, movement out of plane, and hidden joints can change the apparent angles and offsets. Axivot reports when the view or tracking quality prevents a measurement. The review is educational and excludes medical diagnoses.
+The four protocols are Squat — Front, Squat — Side, Arm Raise — Front, and Arm Raise — Side. A single camera projects movement onto a flat image. Perspective, tilt, movement out of plane, and hidden joints can change the apparent angles and offsets. Axivley reports when the view or tracking quality prevents a measurement. The review is educational and excludes medical diagnoses.
 
 Video decoding, MediaPipe pose extraction, and movement analysis run in the browser. The app serves its runtime and model assets from the same origin, makes zero third-party requests during use, and collects no telemetry.
 
@@ -21,7 +21,7 @@ Symptom intake stays in memory until you clear it or leave the page. Both report
 
 Save to History is optional. It keeps the summary, clip basename, and any History note you add in this browser’s `localStorage`. The saved summary contains no video, frame images, or landmark samples. Use History to review, export, or delete saved summaries. The separate pose export includes landmark samples.
 
-Axivot was formerly called Kinema. The v8.5 evaluation records use the original name. The app still reads the same saved sessions and export formats.
+Axivley was formerly called Kinema. The v8.5 evaluation records use the original name. The app still reads the same saved sessions and export formats.
 
 ## Run locally
 

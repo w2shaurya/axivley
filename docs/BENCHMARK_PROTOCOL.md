@@ -1,4 +1,4 @@
-# Axivot benchmark protocol
+# Axivley benchmark protocol
 
 ## 1. Recording catalog and freeze
 

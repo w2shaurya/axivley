@@ -6,7 +6,7 @@ import { Evaluation } from "@/components/methodology/evaluation";
 const title = `How ${brand.name} works`;
 export const metadata: Metadata = {
   title,
-  description: "See how Axivot measures movement from video, when it withholds observations and what the squat tests showed.",
+  description: `See how ${brand.name} measures movement from video, when it withholds observations and what the squat tests showed.`,
 };
 
 const steps = [
@@ -23,19 +23,19 @@ export default function MethodologyPage() {
   return (
     <article className="mx-auto max-w-4xl space-y-9 leading-relaxed text-muted [&_h2]:mb-3 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_p+p]:mt-3">
       <header>
-        <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl">{title}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight text-ink max-sm:-mr-[13px] sm:text-5xl">{title}</h1>
         <p className="mt-4 max-w-2xl text-lg">
-          Axivot measures what the camera sees in 2D. A front view can show a knee moving sideways.
+          {brand.name} measures what the camera sees in 2D. A front view can show a knee moving sideways.
           A side view can show how far it bends.
         </p>
       </header>
 
       <section>
-        <h2>Why Axivot exists</h2>
+        <h2>Why {brand.name} exists</h2>
         <p>
           Earlier smartphone squat research asked whether measurements were valid, repeatable and robust
-          to changes in camera placement, visibility and how movement was defined. Those questions shaped Axivot.
-          The research used a separate dataset and did not independently validate Axivot or its current rules.
+          to changes in camera placement, visibility and how movement was defined. Those questions shaped {brand.name}.
+          The research used a separate dataset and did not independently validate {brand.name} or its current rules.
         </p>
         <a href={brand.researchUrl} className="inline-flex min-h-11 items-center text-accent underline underline-offset-4">
           Explore the earlier squat research
@@ -53,7 +53,7 @@ export default function MethodologyPage() {
         </ol>
         <p className="mt-4">
           MediaPipe Pose is a pretrained model that estimates points such as your hips and knees.
-          Axivot uses its own code to measure movement, count reps and apply review rules.
+          Axivley uses its own code to measure movement, count reps and apply review rules.
           Select an observation to revisit its evidence in the video.
         </p>
       </section>
@@ -64,7 +64,7 @@ export default function MethodologyPage() {
         <h2>Position and movement</h2>
         <p>
           In a front view, knee position tells you where the knee sits relative to the ankle.
-          Axivot expresses this distance as a percentage of your standing hip width.
+          Axivley expresses this distance as a percentage of your standing hip width.
           Subtract the standing position to see how the offset changed.
         </p>
         <figure className="my-4 rounded-panel border border-line bg-panel p-4 sm:p-6">
@@ -90,14 +90,14 @@ export default function MethodologyPage() {
       </section>
 
       <section>
-        <h2>When Axivot can report a result</h2>
+        <h2>When {brand.name} can report a result</h2>
         <p>
           Each movement needs different visible points. A side squat uses the shoulder, hip, knee and ankle
           on the tracked side. Hidden wrists or elbows can still leave enough information for that review.
         </p>
         <p>
           If the view is uncertain, a clear hip and ankle trace may still support squat counts and timing.
-          Axivot withholds technique observations in that case. If tracking fails, Axivot reports “Unable to assess.”
+          Axivley withholds technique observations in that case. If tracking fails, {brand.name} reports “Unable to assess.”
           A missing measurement stays unavailable because zero would mean a measured value.
         </p>
         <Thresholds />
@@ -108,7 +108,7 @@ export default function MethodologyPage() {
       <section>
         <h2>Privacy and storage</h2>
         <p>
-          Your browser processes video locally. Axivot sends no video to a server.
+          Your browser processes video locally. {brand.name} sends no video to a server.
           Your browser still requests the site and its resources, including the pose model.
         </p>
         <p>
@@ -127,7 +127,7 @@ export default function MethodologyPage() {
       <section>
         <h2>Source code and attribution</h2>
         <p>
-          Axivot’s measurement and assessment code runs in a web app built with Next.js and React.
+          {brand.name}’s measurement and assessment code runs in a web app built with Next.js and React.
           Google’s MediaPipe Pose supplies the landmark estimates. Development included AI assistance.
         </p>
       </section>

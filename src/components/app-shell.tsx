@@ -19,7 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="border-t border-divider">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 text-sm leading-relaxed text-muted sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 text-sm leading-relaxed text-muted sm:px-8 xl:gap-x-5">
           <Link href="/methodology" className="inline-flex min-h-11 items-center text-accent underline underline-offset-4">
             How it works
           </Link>

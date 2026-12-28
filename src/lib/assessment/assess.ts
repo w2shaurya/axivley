@@ -73,7 +73,7 @@ function assessabilityTips(analysis: MovementAnalysisResult, quality: PoseQualit
     tips.push(analysis.movement === "squat" ? "Start and finish standing, with a brief pause." : "Start and finish with your arms down, with a brief pause.");
   }
   if (reasons.includes("unknown_facing") || (isSide && analysis.measuredSide !== "none" && analysis.facingDirection === "unknown")) {
-    tips.push("Keep your face and near foot visible in profile so Axivot can tell which way you’re facing.");
+    tips.push("Keep your face and near foot visible in profile so Axivley can tell which way you’re facing.");
   }
   if (reasons.includes("low_wrist_visibility") || analysis.series.some(trace => trace.reducedConfidenceMs.length > 0)) {
     tips.push("Keep your wrists in frame from arms down to the top of the reach.");

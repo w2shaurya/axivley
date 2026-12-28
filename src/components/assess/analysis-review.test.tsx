@@ -12,7 +12,7 @@ import { createReplayClock } from "./replay-clock";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const scopeDisclaimer = "Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const scopeDisclaimer = "Axivley provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
 function watchChartSize() {
   const callbacks = new Set<ResizeObserverCallback>();

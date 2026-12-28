@@ -160,6 +160,6 @@ export async function productionOrigin(url) {
   const probe = await fetch(base, { signal: AbortSignal.timeout(5_000), redirect: "error" });
   const csp = probe.headers.get("content-security-policy");
   await probe.body?.cancel();
-  assert.ok(probe.ok && csp && !csp.includes("'unsafe-eval'"), "Start the Kinema production server with npm run start before running the smoke check.");
+  assert.ok(probe.ok && csp && !csp.includes("'unsafe-eval'"), "Start the Axivley production server with npm run start before running the smoke check.");
   return base.origin;
 }

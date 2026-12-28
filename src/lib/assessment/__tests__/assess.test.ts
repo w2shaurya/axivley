@@ -8,7 +8,7 @@ import { assessMovementAnalysis } from "../assess";
 import { defaultAssessmentRules, type AssessmentRulesConfig } from "../config";
 import type { AssessmentRuleId, MovementAssessmentResult } from "../types";
 
-const allowedScope = "Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const allowedScope = "Axivley provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 const forbidden = [
   /diagnos|\btear(?:s|ing)?\b|impingement|damaged|patholog|patellofemoral|tendinopath/iu,
   /injury[\s_-]+risk|risk[\s_-]+of[\s_-]+injur|\bfault\w*\b|high[\s_-]+risk/iu,

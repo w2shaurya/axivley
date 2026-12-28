@@ -1,6 +1,6 @@
 # Architecture
 
-The Axivot workbench in `/assess` decodes a local clip, extracts pose samples, and displays the samples and movement measurements alongside the video.
+The Axivley workbench in `/assess` decodes a local clip, extracts pose samples, and displays the samples and movement measurements alongside the video.
 
 | Location | Responsibility |
 |---|---|
@@ -63,7 +63,7 @@ The comparison module groups sessions by the saved movement and view. Trends use
 
 ## Anatomy and movement context
 
-`/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Axivot and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
+`/symptoms` renders the catalog in an interactive front and back SVG map and a synchronized region index. The inspector shows video checks tied to measurements already available in Axivley and guidance on when to seek clinical evaluation. View, filter, and region selection stay in component state.
 
 The intake keeps one draft in React state. Its questions capture optional self-reported details for the selected region. An affirmative screening answer highlights the corresponding guidance from the region catalog. Clearing the draft removes its answers, note, and print state. The map’s educational selection can remain visible. The URL, browser storage, exports, and movement rules receive no intake data.
 

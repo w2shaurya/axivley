@@ -20,7 +20,7 @@ export function Evaluation() {
           <summary className="cursor-pointer font-semibold text-accent">Frozen {brand.formerName} v8.5 evaluation</summary>
           <div className="pb-5">
             <p>
-              The earlier Axivot build, then called Kinema (kinema-8.5-freeze), ran on 24 held-out
+              The earlier {brand.name} build, then called Kinema (kinema-8.5-freeze), ran on 24 held-out
               squat recordings from 1 participant across 2 sessions. This test covered squats only.
             </p>
             <p>
@@ -38,14 +38,14 @@ export function Evaluation() {
           </div>
         </details>
         <details>
-          <summary className="cursor-pointer font-semibold text-accent">Axivot v8.6 development results</summary>
+          <summary className="cursor-pointer font-semibold text-accent">{brand.name} v8.6 development results</summary>
           <div className="pb-5">
             <p className="border-l-4 border-accent pl-4 font-semibold text-ink">
               We reused the 12 timed Batch 2 recordings and 36 reps to develop and select the timing method.
               These are development results, not independent validation of v8.6.
             </p>
             <p>
-              Axivot now checks tracking for each movement and reports position separately from change.
+              {brand.name} now checks tracking for each movement and reports position separately from change.
               After confirming a squat, the refined timing algorithm looks for where hip motion settles around the start and end.
               This refines replay timing while measurements use the original interval.
             </p>
@@ -92,7 +92,7 @@ export function Evaluation() {
           <div className="pb-5">
             <p>
               The sample covers one person and mostly three-rep squats. A 2D view loses depth,
-              and hidden joints can change what Axivot reports. Axivot has no clinical validation
+              and hidden joints can change what {brand.name} reports. {brand.name} has no clinical validation
               and v8.6 still needs independent evaluation.
             </p>
             <p>

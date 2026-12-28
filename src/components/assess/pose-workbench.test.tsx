@@ -78,7 +78,7 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   fireEvent.click(screen.getByRole("button", { name: "Print summary" }));
   expect(print).toHaveBeenCalledOnce();
   const report = within(document.querySelector<HTMLElement>(".print-document")!);
-  expect(report.getByRole("heading", { name: "Axivot movement report" })).toBeTruthy();
+  expect(report.getByRole("heading", { name: "Axivley movement report" })).toBeTruthy();
   expect(report.getByText("Synthetic sample demo")).toBeTruthy();
   expect(report.getByText("Starting setup changed")).toBeTruthy();
   expect(report.getByText("Repetition timing")).toBeTruthy();

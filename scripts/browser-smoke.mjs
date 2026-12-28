@@ -231,7 +231,7 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await page.click("summary", "Explore possible recording factors");
   await page.click("summary", "Technical measurements and charts");
   assert.equal(await page.evaluate(selector => document.querySelector(selector).value, timeline), "2000");
-  await checkPrintLayout(page, "Print summary", "Axivot movement report", { needle: "Synthetic sample demo" });
+  await checkPrintLayout(page, "Print summary", "Axivley movement report", { needle: "Synthetic sample demo" });
   await checkNativePreview(devtools, page, "Print summary");
   await check("movement print rendering and native preview");
   await page.click("button", "Analyze your own video");
@@ -282,9 +282,9 @@ async function symptomFlow(devtools, page, width, check) {
   await check("keyboard intake, screening, and private draft");
 
   const handout = { needle: firstCheck };
-  await checkPrintLayout(page, "Print symptom summary", "Axivot symptom summary", handout);
+  await checkPrintLayout(page, "Print symptom summary", "Axivley symptom summary", handout);
   await page.press(`${intake} input[type="checkbox"]`, undefined, " ");
-  await checkPrintLayout(page, "Print symptom summary", "Axivot symptom summary", { ...handout, includeNote: true });
+  await checkPrintLayout(page, "Print symptom summary", "Axivley symptom summary", { ...handout, includeNote: true });
   assert.equal(await page.evaluate(selector => document.querySelector(`${selector} input[type="checkbox"]`)?.checked, intake), false);
   await checkNativePreview(devtools, page, "Print symptom summary");
   await check("symptom print rendering, one-print consent, and native preview");
@@ -325,7 +325,7 @@ async function runViewport(devtools, origin, viewport) {
     await page.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1 });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await page.send("Page.navigate", { url: `${origin}/methodology` });
-    await page.see("methodology heading", "h1", "How Axivot works");
+    await page.see("methodology heading", "h1", "How Axivley works");
     await waitFor("methodology load", () => page.evaluate(() => document.readyState === "complete"));
     await assertLayout(page, viewport.width, "Methodology");
     await page.press("main summary");

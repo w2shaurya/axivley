@@ -1,4 +1,4 @@
-# Axivot design
+# Axivley design
 
 Use IBM Plex Sans for labels and prose. Use IBM Plex Mono with tabular numerals for times and measurements. Keep controls at least 44 px high where space permits. Use 8 px corners for controls and 12 px corners for panels.
 

@@ -144,7 +144,7 @@ export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossVi
   const crossViewSources = (Object.keys(sources) as (keyof typeof sources)[]).flatMap(key =>
     crossViewPoseSources[key] ? [`${sources[key]} ${crossViewPoseSources[key]}`] : []);
   return [
-    "# Kinema benchmark", "",
+    "# Axivley benchmark", "",
     ...(evaluation ? [`Evaluated commit ${evaluation.commit}. Production deployment ${evaluation.deployment}.`,
       `Attempt-log SHA-256 ${evaluation.attemptLogSha256}.`, ""] : []),
     "| Clip ID | Case role | Requested | Effective | View | Side / facing | Reps | Assessment | Reviews | Highlights | Pose source |",

@@ -23,12 +23,12 @@ beforeEach(() => {
 });
 
 const routes = [
-  ["/", "Axivot", Home],
+  ["/", "Axivley", Home],
   ["/assess", "Analyze a movement", AssessPage],
   ["/symptoms", "Explore symptoms", SymptomsPage],
   ["/history", "History", HistoryPage],
 ] as const;
-const scope = "Axivot provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
+const scope = "Axivley provides educational 2D movement feedback. This feedback is not a medical diagnosis.";
 
 test.each(routes)("%s has one main landmark, skip link and current navigation item", (path, name, Page) => {
   usePathname.mockReturnValue(path);
@@ -39,7 +39,7 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
   );
 
   const nav = within(screen.getByRole("navigation", { name: "Primary navigation" }));
-  expect(screen.getByRole("link", { name: "Axivot" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Axivley" }).getAttribute("href")).toBe("/");
   expect(nav.getByRole("link", { name: "Try an example" }).getAttribute("href")).toBe("/assess?sample=front-squat");
   for (const [href, label] of routes.slice(1)) {
     expect(nav.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
@@ -181,13 +181,13 @@ test("Methodology explains the four views and separates held-out testing from de
   render(<AppShell><MethodologyPage /></AppShell>);
   const main = screen.getByRole("main");
   expect(main.id).toBe("main-content");
-  expect(screen.getByRole("heading", { level: 1, name: "How Axivot works" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "How Axivley works" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "How it works" }).getAttribute("href")).toBe("/methodology");
   const views = screen.getByRole("columnheader", { name: "Movement" }).closest("table")!;
   expect(within(views).getAllByRole("rowheader")).toHaveLength(4);
   for (const summary of main.querySelectorAll("summary")) fireEvent.click(summary);
   const frozen = screen.getByText("Frozen Kinema v8.5 evaluation").closest("details");
-  const development = screen.getByText("Axivot v8.6 development results").closest("details");
+  const development = screen.getByText("Axivley v8.6 development results").closest("details");
   expect(frozen?.textContent).toMatch(/held-out.*22\/24.*22\/22.*13\/24/);
   expect(development?.textContent).toMatch(/reused.*not independent validation of v8.6/);
   expect(screen.getByText("0.8871")).toBeTruthy();
