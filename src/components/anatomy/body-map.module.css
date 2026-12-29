@@ -1,3 +1,8 @@
+/*
+ * Styles Axivley's SVG anatomy map, including hit areas, pressed markers and keyboard focus in
+ * forced colors.
+ */
+
 .map {
   display: block;
   width: min(100%, 280px);
@@ -58,6 +63,7 @@
   fill: var(--kinema-accent-ink);
 }
 
+/* Draw focus on the full hit area so paired markers share one keyboard target. */
 .zone:focus-visible {
   outline: none;
 }

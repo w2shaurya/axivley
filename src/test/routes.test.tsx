@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's page landmarks, navigation focus, protocol links, example selection and
+ * educational scope.
+ */
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import AssessPage from "@/app/assess/page";

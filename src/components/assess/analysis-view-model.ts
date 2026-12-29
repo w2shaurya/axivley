@@ -1,3 +1,5 @@
+/** Aligns Axivley's chart data, repetition rows and evidence with the replay timeline. */
+
 import type { Highlight, MovementAnalysisResult, Rep, Series } from "@/lib/biomechanics/types";
 
 export type ChartRow = Record<string, number | null> & { timestampMs: number };
@@ -5,6 +7,10 @@ export type ChartGroup = { unit: Series["units"]; label: string; series: Series[
 
 const chartUnits = [["°", "Joint angles (°)"], ["%", "Depth and offsets (%)"], ["pp", "Changes from standing (pp)"]] as const;
 
+/**
+ * Group usable traces by unit and align them by clip milliseconds. Keep gaps visible even when a
+ * filtered value exists without a raw sample.
+ */
 export function buildChartGroups(series: Series[]): ChartGroup[] {
   return chartUnits.flatMap(([unit, label]) => {
     const traces = series.filter((trace) => trace.units === unit && trace.smoothed.some(Number.isFinite))
@@ -31,11 +37,16 @@ export function buildChartGroups(series: Series[]): ChartGroup[] {
   });
 }
 
+/** Bound a seek to the clip in milliseconds. Reject non-finite inputs and nonpositive durations. */
 export function clampTimestamp(timestampMs: number, durationMs: number) {
   if (!Number.isFinite(timestampMs) || !Number.isFinite(durationMs) || durationMs <= 0) return null;
   return Math.min(durationMs, Math.max(0, timestampMs));
 }
 
+/**
+ * Find the closest row in time order, preferring the earlier sample at a midpoint. Empty input
+ * yields undefined.
+ */
 export function nearestChartRow(rows: readonly ChartRow[], timestampMs: number) {
   let low = 0;
   let high = rows.length - 1;
@@ -49,6 +60,10 @@ export function nearestChartRow(rows: readonly ChartRow[], timestampMs: number) 
   return before && timestampMs - before.timestampMs <= after.timestampMs - timestampMs ? before : after;
 }
 
+/**
+ * Find the rep containing the current millisecond, including both endpoints. Return null between
+ * reps.
+ */
 export function activeRepIndex(reps: readonly Rep[], timestampMs: number) {
   let low = 0;
   let high = reps.length - 1;
@@ -64,6 +79,10 @@ export function activeRepIndex(reps: readonly Rep[], timestampMs: number) {
 
 export type ReviewInterval = Pick<Highlight, "seriesId" | "frameIndex"> & { startMs: number; endMs: number };
 
+/**
+ * Merge consecutive frame indices within each series and order the resulting intervals by start
+ * time.
+ */
 export function groupReviewHighlights(highlights: Highlight[]): ReviewInterval[] {
   const intervals: ReviewInterval[] = [];
   const lastBySeries = new Map<string, { frameIndex: number; interval: ReviewInterval }>();
@@ -83,10 +102,15 @@ export function groupReviewHighlights(highlights: Highlight[]): ReviewInterval[]
 
 export { formatMeasurement, formatTime } from "@/lib/format/numbers";
 
+/** Name the turning point consistently across charts, rep controls and reports. */
 export function turningPointLabel(movement: MovementAnalysisResult["movement"]) {
   return movement === "squat" ? "Bottom" : "Peak";
 }
 
+/**
+ * Show triggered positional peaks in percent and available same-frame changes in percentage
+ * points. Include the independent hip excursion on the change axis.
+ */
 export function chartEvents(front: import("@/lib/assessment/types").FrontSquatReview, unit: Series["units"]) {
   const events = [];
   for (const [name, review] of [["Left knee", front.knees.left], ["Right knee", front.knees.right], ["Hip", front.hip]] as const) {

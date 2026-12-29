@@ -1,3 +1,5 @@
+/** Provides Axivley's placeholder layout for an unfinished workspace. */
+
 import Link from "next/link";
 
 type PendingWorkflowProps = {
@@ -5,6 +7,7 @@ type PendingWorkflowProps = {
   milestone: string;
 };
 
+/** Show the supplied title and milestone with a navigation link back to Home. */
 export function PendingWorkflow({ title, milestone }: PendingWorkflowProps) {
   return (
     <div className="max-w-2xl">

@@ -1,3 +1,5 @@
+/** Displays Axivley's regional intake questions, answer review and printable symptom summary. */
+
 import { brand } from "@/lib/brand";
 import { useId, useRef, type Dispatch, type RefObject } from "react";
 import { currentPrompt, intakeSummary, selfReportScope, symptomNoteLimit, updateIntake, type Intake } from "@/lib/symptoms/intake";
@@ -9,6 +11,10 @@ type Action = Parameters<typeof updateIntake>[1];
 const controlClass = "min-h-11 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const inputClass = `w-full min-w-0 ${controlClass}`;
 
+/**
+ * Use the current prompt to choose a labeled control and dispatch edits. Announce guidance for a
+ * positive screening answer.
+ */
 function Question({ state, send }: { state: Extract<Intake, { status: "questions" }>; send: Dispatch<Action> }) {
   const id = useId();
   const prompt = currentPrompt(state);
@@ -71,6 +77,7 @@ function FlagList({ flags }: { flags: ReturnType<typeof intakeSummary>["flags"] 
   );
 }
 
+/** Build the printable answer list and screening items using the current request's note choice. */
 function SymptomHandout({ state, request }: { state: Extract<Intake, { status: "review" }>; request: PrintRequest }) {
   const { rows, flags } = intakeSummary(state, request.note);
   return (
@@ -86,6 +93,10 @@ function SymptomHandout({ state, request }: { state: Extract<Intake, { status: "
   );
 }
 
+/**
+ * Use the parent's draft and dispatch function. Move focus to the next heading after a transition
+ * or back to the start button after clearing.
+ */
 export function SymptomIntake({ state, region, dispatch, heading }: {
   state: Intake;
   region: AnatomyRegion | undefined;

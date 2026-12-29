@@ -1,3 +1,5 @@
+/** Maps Axivley's normalized pose landmarks onto the video replay canvas. */
+
 import { lowVisibility } from "@/lib/pose/quality";
 import { isInFrame } from "@/lib/pose/image-support";
 import type { PoseFrame } from "@/lib/pose/types";
@@ -10,6 +12,10 @@ export const poseConnections = [
   [24, 26], [26, 28], [28, 30], [30, 32], [28, 32],
 ] as const;
 
+/**
+ * Fit the video inside the display box without stretching. Return the centered content rectangle
+ * in CSS pixels.
+ */
 export function containVideoRect(width: number, height: number, videoWidth: number, videoHeight: number) {
   const scale = Math.min(width / videoWidth, height / videoHeight);
   const contentWidth = videoWidth * scale;
@@ -20,6 +26,10 @@ export function containVideoRect(width: number, height: number, videoWidth: numb
   };
 }
 
+/**
+ * Size the canvas for device pixel density and draw within the video bounds. Clear missing frames
+ * and mark hip and ankle midpoints only at the supplied evidence time.
+ */
 export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoElement, evidenceMs?: number) {
   const context = canvas.getContext("2d");
   const tokens = getComputedStyle(canvas);

@@ -1,3 +1,5 @@
+/** Prepares Axivley's movement report from a completed review and a single print request. */
+
 import type { MovementAssessmentResult, RepRecurrence } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { armComparisonDecision, visibleMovementReview } from "@/lib/investigation/arm-comparison";
@@ -31,6 +33,10 @@ const investigationPaths = {
 const percent = (value: number) => formatMeasurement(value * 100, "%");
 const exactTime = (ms: number) => `${formatTime(ms)} (${ms} ms)`;
 
+/**
+ * Describe eligible and affected reps with signed evidence and exact times when available. Keep
+ * separate peak times for paired arms.
+ */
 function recurrenceRow(rep: RepRecurrence, front: boolean) {
   const counts = `${rep.eligibleReps} of ${rep.completedReps} complete reps eligible`;
   const affected = rep.affectedReps === null ? "" : `. ${rep.affectedReps} of ${rep.eligibleReps} eligible reps ${front ? "above the review range" : "affected"}`;
@@ -44,6 +50,10 @@ function recurrenceRow(rep: RepRecurrence, front: boolean) {
   return `${scopeLabels[rep.scope]} · ${counts}${affected}. Median ${median}. ${front ? "Positional peak" : "Extreme"} ${extreme} at rep ${rep.evidence.repIndex}, ${exactTime(rep.evidence.timestampMs)}.${sides}${pair}`;
 }
 
+/**
+ * Use the current investigation branch and include a paused symptom note only with consent for
+ * this print.
+ */
 function summarizeInvestigation(state: InvestigationState, consent: PrintRequest["note"]) {
   const { decision } = state;
   if (decision.status === "paused_for_symptoms") return {
@@ -63,6 +73,10 @@ function summarizeInvestigation(state: InvestigationState, consent: PrintRequest
   };
 }
 
+/**
+ * Apply the live comparison decision to printed measurements and label example sources. A symptom
+ * pause hides cues and recording suggestions.
+ */
 export function movementReport(input: ReportInput, request: PrintRequest) {
   const { source, quality, investigation } = input;
   const comparison = armComparisonDecision(investigation);

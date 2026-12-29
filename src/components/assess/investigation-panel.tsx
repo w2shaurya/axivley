@@ -1,3 +1,5 @@
+/** Presents Axivley's guided investigation and symptom handoff within a completed movement review. */
+
 import Link from "next/link";
 import { useEffect, useId, useRef, type Dispatch } from "react";
 import { anatomyRegions, anatomyScope } from "@/lib/anatomy/regions";
@@ -17,12 +19,14 @@ type PanelProps = { state: InvestigationState; comparison: ArmComparisonDecision
 
 const fieldClass = "min-h-11 w-full min-w-0 rounded-control border border-line bg-canvas px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 
+/** Send the evidence timestamp in milliseconds to the shared replay control. */
 function Jump({ evidence, onJump }: { evidence: ReplayEvidence; onJump: PanelProps["onJump"] }) {
   return <button type="button" className={buttonClass} onClick={() => onJump(evidence.timestampMs)}>
     Replay {evidence.label} at {formatTime(evidence.timestampMs)}
   </button>;
 }
 
+/** Show standing alignment, measured offset and change at the marked frame for each affected knee. */
 function KneeReadings({ evidence, onJump }: { evidence: Extract<Evidence, { kind: "knee" }>; onJump: PanelProps["onJump"] }) {
   return (
     <div className="grid min-w-0 gap-3">
@@ -58,6 +62,10 @@ function KneeReadings({ evidence, onJump }: { evidence: Extract<Evidence, { kind
   );
 }
 
+/**
+ * Compare compatible saved and current median peaks by side, keeping percent offsets distinct from
+ * percentage-point changes.
+ */
 function SavedKnees({ prior }: { prior: NonNullable<Extract<Evidence, { kind: "knee" }>["prior"]> }) {
   const date = prior.savedAtIso.slice(0, 10);
   return (
@@ -76,6 +84,10 @@ function SavedKnees({ prior }: { prior: NonNullable<Extract<Evidence, { kind: "k
   );
 }
 
+/**
+ * Show paired arm evidence after confirmation. Vertical and torso-relative peaks may have
+ * different replay times.
+ */
 function ArmReadings({ reps, onJump }: { reps: ArmEvidence[]; onJump: PanelProps["onJump"] }) {
   if (!reps.length) return <p className="text-sm text-muted">Paired rep evidence is unavailable.</p>;
   return (
@@ -97,6 +109,10 @@ function ArmReadings({ reps, onJump }: { reps: ArmEvidence[]; onJump: PanelProps
   );
 }
 
+/**
+ * Present supported rep timing and recording limits when the investigation follows the timing
+ * branch.
+ */
 function Timing({ state, onJump }: Pick<PanelProps, "state" | "onJump">) {
   const { evidence, reps } = state;
   if (evidence.kind !== "timing") return null;
@@ -120,6 +136,10 @@ function Timing({ state, onJump }: Pick<PanelProps, "state" | "onJump">) {
 }
 
 type Symptoms = Extract<InvestigationState["decision"], { status: "paused_for_symptoms" }>;
+/**
+ * Keep optional region and note edits within the paused review. Skipping clears the details and
+ * focuses the symptom map link.
+ */
 function SymptomDetails({ decision, send }: { decision: Symptoms; send: (action:
   { type: "set_region" | "set_note"; value: string | null } | { type: "clear_symptoms" }) => void }) {
   const handoff = useRef<HTMLAnchorElement>(null);
@@ -150,6 +170,10 @@ function SymptomDetails({ decision, send }: { decision: Symptoms; send: (action:
 
 type LocalAction<T = InvestigationAction> = T extends InvestigationAction ? Omit<T, "runId" | "revision"> : never;
 
+/**
+ * Dispatch actions with the current run and revision. On a new step, open the disclosure and focus
+ * its heading or return to the requested setup control.
+ */
 export function InvestigationPanel({ state, comparison, dispatch, onJump, onSetup, source = "local" }: PanelProps) {
   const headingId = useId();
   const disclosure = useRef<HTMLDetailsElement>(null);

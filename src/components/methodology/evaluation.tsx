@@ -1,3 +1,5 @@
+/** Presents Axivley's squat evaluation, development results and software checks. */
+
 import { brand } from "@/lib/brand";
 
 const timing = [
@@ -7,6 +9,10 @@ const timing = [
   ["Mean temporal IoU", "0.6645", "0.8871"],
 ];
 
+/**
+ * Keep frozen results and reused development recordings in distinct disclosures with their
+ * limitations and timing definitions.
+ */
 export function Evaluation() {
   return (
     <section>

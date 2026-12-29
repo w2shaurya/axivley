@@ -1,3 +1,8 @@
+/*
+ * Connects Axivley's design tokens to Tailwind and defines shared focus, motion, contrast and
+ * print behavior.
+ */
+
 @import "tailwindcss";
 @import "../styles/tokens.css";
 
@@ -114,6 +119,7 @@
   margin: 16mm;
 }
 
+/* The print portal is a direct child of the body. Hide the live workspace while it is mounted. */
 @media print {
   [data-private-screen],
   body:has(> .print-document) > :not(.print-document) {

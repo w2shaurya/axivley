@@ -1,3 +1,5 @@
+/** Supplies Axivley's guided review prompts, answer labels and outcome headings. */
+
 import type { Choices, Outcome, Step } from "@/lib/investigation/types";
 
 export const questions = {
@@ -26,6 +28,10 @@ export const summaries = {
   withheld_visibility: "Arm comparison withheld", no_findings: "Review summary", other_findings: "Review summary",
 } satisfies Record<Outcome, string>;
 
+/**
+ * Resolve an answer within its question's choices, falling back to the stored answer when no label
+ * matches.
+ */
 export function answerLabel(step: Step, answer: Choices[Step]) {
   const labels: Record<Step, Partial<Record<Choices[Step], string>>> = choices;
   return labels[step][answer] ?? answer;

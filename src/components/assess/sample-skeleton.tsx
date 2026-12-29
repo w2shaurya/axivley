@@ -1,9 +1,15 @@
+/** Draws Axivley's synthetic pose and knee reference in SVG. */
+
 import { isInFrame } from "@/lib/pose/image-support";
 import { joints } from "@/lib/biomechanics/geometry";
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseFrame } from "@/lib/pose/types";
 import { poseConnections } from "./pose-overlay";
 
+/**
+ * Scale normalized landmarks into image pixels. Skip cropped or low-visibility points and draw the
+ * knee reference only when both endpoints are present.
+ */
 export function SampleSkeleton({ frame, width, height, variant = "replay", kneeSide }: {
   frame: PoseFrame | undefined; width: number; height: number; variant?: "preview" | "replay";
   kneeSide?: keyof typeof joints;

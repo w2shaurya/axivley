@@ -1,3 +1,5 @@
+/** Plots Axivley's saved measurements over time for a single unit. */
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +13,10 @@ const dashes = [undefined, "5 3", "2 3", "8 4"];
 const axisText = { fill: "var(--kinema-muted)", fontSize: 10, fontFamily: "var(--kinema-font-mono)" };
 const tickTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 
+/**
+ * Use a nonempty chronological group and wait for a positive container width. Preserve missing
+ * values as gaps and distinguish repeated labels by convention.
+ */
 export function TrendChart({ group }: { group: TrendGroup }) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);

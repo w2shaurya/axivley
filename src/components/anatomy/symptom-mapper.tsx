@@ -1,3 +1,5 @@
+/** Coordinates Axivley's anatomy map, regional guidance and in-memory symptom intake. */
+
 "use client";
 
 import Link from "next/link";
@@ -24,10 +26,15 @@ const filters = [
 const buttonStyle = "min-h-11 cursor-pointer touch-manipulation rounded-control border border-line px-2 py-2 text-sm text-ink hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-overlay aria-pressed:border-accent aria-pressed:bg-elevated aria-pressed:font-semibold aria-pressed:underline";
 const listStyle = "mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted";
 
+/** Use the same view and movement filter for the map and its text index. */
 function visibleRegions(view: AnatomyView, filter: MovementFilter) {
   return anatomyRegions.filter((region) => region.view === view && (filter === "all" || region.relatedMovements.includes(filter)));
 }
 
+/**
+ * Announce the selected region and list matching video checks. Each assessment link names its
+ * protocol.
+ */
 function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined; filter: MovementFilter }) {
   const checks = region?.recommendedChecks.filter(({ protocol }) => filter === "all" || protocols[protocol].queryMovement === filter);
 
@@ -78,6 +85,10 @@ function RegionInspector({ region, filter }: { region: AnatomyRegion | undefined
   );
 }
 
+/**
+ * Share one selection across the map and list. Keep an active intake anchored to its region when
+ * filters change and clear the draft on page exit.
+ */
 export function SymptomMapper() {
   const [view, setView] = useState<AnatomyView>("front");
   const [filter, setFilter] = useState<MovementFilter>("all");
@@ -102,6 +113,10 @@ export function SymptomMapper() {
     };
   }, []);
 
+  /**
+   * Choose a visible fallback region only when no intake is active and the selection leaves the
+   * filtered list.
+   */
   function changeScope(nextView: AnatomyView, nextFilter: MovementFilter) {
     setPending(undefined);
     const nextRegions = visibleRegions(nextView, nextFilter);
@@ -114,6 +129,10 @@ export function SymptomMapper() {
     if (pending) confirmation.current?.focus();
   }, [pending]);
 
+  /**
+   * Ask before replacing a draft with answers. Remember focus so canceling the switch can return
+   * to the original control.
+   */
   function selectRegion(id: RegionId) {
     const region = anatomyRegions.find(item => item.id === id);
     if (!region) return;

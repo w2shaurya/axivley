@@ -1,3 +1,5 @@
+/** Provides Axivley's camera and framing guidance before analysis. */
+
 import { protocols, type ProtocolKey } from "@/lib/pose/protocols";
 
 const framing = {
@@ -7,6 +9,10 @@ const framing = {
   "raise-side": "Keep your near shoulder, elbow, wrist and hip visible, even at full reach.",
 } satisfies Record<ProtocolKey, string>;
 
+/**
+ * Tailor the instructions to the chosen movement and view while retaining the common recording
+ * steps.
+ */
 export function RecordingChecklist({ protocolKey }: { protocolKey: ProtocolKey }) {
   const { movement, requestedView } = protocols[protocolKey];
   return (

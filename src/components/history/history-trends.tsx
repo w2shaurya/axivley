@@ -1,3 +1,5 @@
+/** Selects a measurement unit for Axivley's saved-session trends. */
+
 "use client";
 
 import dynamic from "next/dynamic";
@@ -13,6 +15,10 @@ const TrendChart = dynamic(() => import("./trend-chart").then((module) => module
 
 const unitNames = { "°": "Degrees", "%": "Percent", pp: "Percentage points", ms: "Milliseconds" } as const;
 
+/**
+ * Show a chart only when at least two sessions have plottable values. Fall back to the first
+ * available unit when the selected group disappears.
+ */
 export function HistoryTrends({ trend }: { trend: ReturnType<typeof buildLongitudinalSeries> }) {
   const [unit, setUnit] = useState<HistoryUnit>();
   const group = trend.groups.find((item) => item.unit === unit) ?? trend.groups[0];

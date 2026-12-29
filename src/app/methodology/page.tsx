@@ -1,3 +1,5 @@
+/** Explains Axivley's measurement pipeline, evaluation limits, privacy and sources. */
+
 import type { Metadata } from "next";
 import { brand } from "@/lib/brand";
 import { Measurements, Thresholds } from "@/components/methodology/measurements";
@@ -29,6 +31,10 @@ const references = [
   ["Earlier squat research", brand.researchUrl],
 ] as const;
 
+/**
+ * Present the method and supporting references in reading order, with separate sections for
+ * measurements, thresholds and evaluation.
+ */
 export default function MethodologyPage() {
   return (
     <article className="mx-auto max-w-4xl space-y-9 leading-relaxed text-muted [&_h2]:mb-3 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_p+p]:mt-3">

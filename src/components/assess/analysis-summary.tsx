@@ -1,3 +1,5 @@
+/** Presents Axivley's assessment status, measurement limits and technical tables. */
+
 import type { FrontSquatReview, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { defaultConfig } from "@/lib/biomechanics/config";
@@ -6,6 +8,10 @@ import { directional, frontGuide, frontLabels, hipRows, time } from "./front-squ
 import { formatMeasurement } from "@/lib/format/numbers";
 import { metricDisplay } from "./measurement-display";
 
+/**
+ * Distinguish count-only squats from limited analysis and unavailable results for both screen and
+ * print.
+ */
 export function assessmentLabel(analysis: MovementAnalysisResult, assessment: MovementAssessmentResult) {
   if (assessment.status === "assessed") return "Analysis complete";
   if (assessment.status === "limited") return "Limited analysis";
@@ -40,6 +46,10 @@ const summaryLabels: Record<string, string> = {
   trunkChange: "Median of each rep’s largest trunk change",
 };
 
+/**
+ * Show the effective protocol when available and explain missing measurements. Distinguish zero
+ * complete reps from an unavailable count.
+ */
 export function AnalysisSummary({ analysis, assessment }: {
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
@@ -105,6 +115,7 @@ function effectiveTracking(analysis: MovementAnalysisResult) {
 
 type Reading = { label: string; cells: string[] };
 
+/** Keep row and column headers associated with readings inside a keyboard-scrollable region. */
 function MeasurementTable({ title, columns, rows }: { title: string; columns: string[]; rows: Reading[] }) {
   return (
     <div role="region" aria-label={title} tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2">
@@ -126,6 +137,10 @@ function MeasurementTable({ title, columns, rows }: { title: string; columns: st
   );
 }
 
+/**
+ * Pair left and right knee readings by definition. Show hip excursion separately from change at
+ * the positional peak.
+ */
 function FrontTables({ front, analysis }: { front: FrontSquatReview; analysis: MovementAnalysisResult }) {
   const knees = [front.knees.left, front.knees.right];
   const readings = knees.map((joint, index) => {
@@ -157,6 +172,10 @@ function FrontTables({ front, analysis }: { front: FrontSquatReview; analysis: M
   </>;
 }
 
+/**
+ * Display tracking scope, versions and units with exact values available on demand. Use dedicated
+ * tables for front squats.
+ */
 export function TechnicalSummary({ analysis, front, rulesVersion }: {
   analysis: MovementAnalysisResult;
   front?: FrontSquatReview;

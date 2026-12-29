@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's map and region list for synchronized selection, filtering, keyboard access and
+ * protocol links.
+ */
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import SymptomsPage from "@/app/symptoms/page";

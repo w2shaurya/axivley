@@ -1,3 +1,5 @@
+/** Introduces Axivley's movement reviews and links to each workspace. */
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SampleMovementPreview } from "@/components/home/movement-preview";
@@ -10,6 +12,10 @@ export const metadata: Metadata = {
   description: brand.description,
 };
 
+/**
+ * Offer local analysis and a static example preview. Leave video and review loading to the
+ * interactive route.
+ */
 export default function Home() {
   return (
     <div className="space-y-10 sm:space-y-14">

@@ -1,3 +1,5 @@
+/** Checks Axivley's display of strict threshold crossings and small signed changes near zero. */
+
 import { expect, it } from "vitest";
 import { directional } from "./front-squat-presentation";
 

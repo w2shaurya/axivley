@@ -1,3 +1,5 @@
+/** Provides Axivley's opt-in form for saving a completed local review. */
+
 "use client";
 
 import Link from "next/link";
@@ -8,6 +10,10 @@ import { primaryButtonClass } from "./workbench-styles";
 
 type SaveState = { status: "ready" | "saving" | "saved" } | { status: "error"; message: string };
 
+/**
+ * Build a History record only on submission. Guard duplicate saves and reuse the record ID when
+ * retrying a failed write.
+ */
 export function SaveSession(summary: Omit<Parameters<typeof buildSavedSessionRecord>[0], "id" | "savedAtIso" | "note">) {
   const headingId = useId();
   const [state, setState] = useState<SaveState>({ status: "ready" });

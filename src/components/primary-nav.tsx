@@ -1,3 +1,5 @@
+/** Manages Axivley's current navigation item and responsive menu. */
+
 "use client";
 
 import Link from "next/link";
@@ -17,6 +19,7 @@ const links = [
 const SampleActive = createContext(false);
 export const SampleNavigation = createContext<(active: boolean) => void>(() => {});
 
+/** Share example activity between the workbench and navigation after the sample query is consumed. */
 export function NavigationState({ children }: { children: ReactNode }) {
   const [sample, setSample] = useState(false);
   return (
@@ -26,11 +29,16 @@ export function NavigationState({ children }: { children: ReactNode }) {
   );
 }
 
+/** Reset mobile menu state on pathname changes and let active examples override the assessment link. */
 export function PrimaryNav() {
   const pathname = usePathname();
   return <Navigation key={pathname} pathname={pathname} />;
 }
 
+/**
+ * Mark the current page and close the menu on navigation or focus leaving the header. Escape
+ * returns focus to the toggle.
+ */
 function Navigation({ pathname }: { pathname: string }) {
   const current = useContext(SampleActive) && pathname === "/assess" ? sampleHref : pathname;
   const [open, setOpen] = useState(false);

@@ -1,3 +1,5 @@
+/** Presents Axivley's static front squat example on the homepage. */
+
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatTime } from "@/components/assess/analysis-view-model";
@@ -5,6 +7,10 @@ import Image from "next/image";
 import { preview } from "@/lib/sample/preview";
 import { sampleHref } from "@/lib/sample/source";
 
+/**
+ * Pair the face-blurred poster with the precomputed evidence caption and a link to the interactive
+ * review.
+ */
 export function SampleMovementPreview() {
 
   return (

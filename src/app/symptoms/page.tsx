@@ -1,3 +1,5 @@
+/** Introduces Axivley's region-based symptom workspace. */
+
 import type { Metadata } from "next";
 import { SymptomMapper } from "@/components/anatomy/symptom-mapper";
 
@@ -6,6 +8,7 @@ export const metadata: Metadata = {
   description: "Explore an anatomy map and find video checks for squats and overhead arm raises by body region.",
 };
 
+/** Provide the page heading and explain how to start a regional intake or find a video check. */
 export default function SymptomsPage() {
   return (
     <>

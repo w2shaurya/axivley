@@ -1,3 +1,5 @@
+/** Plots Axivley's movement traces and connects chart selections to video replay. */
+
 "use client";
 
 import type { FrontSquatReview } from "@/lib/assessment/types";
@@ -28,11 +30,16 @@ type ChartProps = {
   onJump: (timestampMs: number) => void;
 };
 
+/** Subscribe to the shared clock so the cursor follows playback in clip milliseconds. */
 function PlaybackCursor({ clock }: { clock: ReplayClock }) {
   const timestampMs = useSyncExternalStore(clock.subscribe, clock.read, initialPlaybackTime);
   return <ReferenceLine className="kinema-playback-cursor" x={timestampMs} stroke="var(--kinema-ink)" strokeWidth={1.5} />;
 }
 
+/**
+ * Map a click within the plot to the nearest recorded sample using the clip duration in
+ * milliseconds.
+ */
 function PlotJump({ rows, durationMs, onJump }: { rows: ChartRow[]; durationMs: number; onJump: ChartProps["onJump"] }) {
   const plot = usePlotArea();
   if (!plot) return null;
@@ -49,6 +56,10 @@ function PlotJump({ rows, durationMs, onJump }: { rows: ChartRow[]; durationMs: 
   );
 }
 
+/**
+ * Wait for a measurable width before plotting. Preserve gaps and distinguish review markers from
+ * rep turning points.
+ */
 function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clock, onJump }:
   Omit<ChartProps, "groups" | "turningPoint"> & { selected: ChartGroup; showRaw: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -94,6 +105,10 @@ function ChartPlot({ front, selected, showRaw, reps, highlights, durationMs, clo
   );
 }
 
+/**
+ * Let keyboard users inspect a sample without seeking. A clock change restores the nearest
+ * playback sample and the jump button seeks to the selected time.
+ */
 function SampleJump({ group, showRaw, onJump, clock }: Pick<ChartProps, "clock" | "onJump"> & {
   group: ChartGroup;
   showRaw: boolean;
@@ -143,6 +158,10 @@ function SampleJump({ group, showRaw, onJump, clock }: Pick<ChartProps, "clock" 
   );
 }
 
+/**
+ * Accept nonempty unit groups and one replay clock. Switch axes without mixing units and expose
+ * raw samples alongside filtered readings.
+ */
 export function AnalysisChart({ groups, turningPoint, onJump, ...plot }: ChartProps) {
   const [unit, setUnit] = useState(groups[0].unit);
   const [showRaw, setShowRaw] = useState(false);

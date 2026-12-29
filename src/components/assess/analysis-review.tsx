@@ -1,3 +1,5 @@
+/** Combines Axivley's movement summary, guided review, technical evidence and replay controls. */
+
 "use client";
 
 import dynamic from "next/dynamic";
@@ -19,6 +21,10 @@ const AnalysisChart = dynamic(() => import("./analysis-chart").then((module) => 
   loading: () => <p role="status" className="text-sm text-muted">Loading chart…</p>,
 });
 
+/**
+ * Apply arm confirmation to visible results and share one millisecond clock across the chart and
+ * rep table. Callers supply actions, guidance and optional diagnostics.
+ */
 export function AnalysisReview({ analysis, assessment, durationMs, clock, onJump,
   comparison = { status: "not_applicable" }, movementPaused = false, actions, guided, diagnostics }: {
   analysis: MovementAnalysisResult;

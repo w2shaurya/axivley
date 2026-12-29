@@ -1,3 +1,5 @@
+/* Defines Axivley's shared colors and corner radii for the interface, charts and pose overlays. */
+
 :root {
   --kinema-canvas: #0A1420;
   --kinema-panel: #102232;

@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's review for withheld readings, accessible timing controls, chart alignment and
+ * separate hip events.
+ */
+
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";

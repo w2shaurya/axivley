@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's upload and example flows, cancellation, replay, guided review, privacy and
+ * opt-in saving.
+ */
+
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useImperativeHandle, type Ref } from "react";
 import { afterEach, expect, it, vi } from "vitest";

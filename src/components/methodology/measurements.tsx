@@ -1,3 +1,5 @@
+/** Explains Axivley's supported measurements and review thresholds by camera view. */
+
 import { defaultAssessmentRules as rules } from "@/lib/assessment/config";
 import { defaultConfig as config } from "@/lib/biomechanics/config";
 import { trackingThresholds as tracking } from "@/lib/pose/quality";
@@ -10,6 +12,7 @@ const capabilities = {
   "raise-side": ["Tracked arm elevation and change in trunk lean", "Far arm and side-to-side comparisons"],
 } satisfies Record<ProtocolKey, [string, string]>;
 
+/** Show each protocol as a table row with its available and unavailable measurements. */
 export function Measurements() {
   return (
     <section>
@@ -47,6 +50,10 @@ export function Measurements() {
   );
 }
 
+/**
+ * Read tracking and review limits from the active configuration so the methodology reflects the
+ * app's rules.
+ */
 export function Thresholds() {
   return (
     <details className="mt-4 rounded-control border border-line bg-panel px-4">

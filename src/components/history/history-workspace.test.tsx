@@ -1,3 +1,5 @@
+/** Checks Axivley's opt-in History, protocol filters, trend units, comparisons, export and deletion. */
+
 import { currentFrontSquat, legacyFrontSquat } from "@/lib/history/history-fixture.test-support";
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";

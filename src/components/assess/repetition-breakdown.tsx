@@ -1,3 +1,5 @@
+/** Displays Axivley's rep timing and measurements alongside the active replay position. */
+
 import type { FrontSquatReview } from "@/lib/assessment/types";
 import { useSyncExternalStore } from "react";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
@@ -14,6 +16,10 @@ type BreakdownProps = {
   onJump: (timestampMs: number) => void;
 };
 
+/**
+ * Label each jump with the rep, event and displayed time while sending the exact timestamp in
+ * milliseconds.
+ */
 function RepTiming({ rep, turningPoint, onJump }: { rep: Rep; turningPoint: string; onJump: BreakdownProps["onJump"] }) {
   const events = [["Start", rep.startMs], [turningPoint, rep.peakOrBottomMs], ["End", rep.endMs]] as const;
   return (
@@ -49,6 +55,10 @@ function RepMeasurements({ repIndex, metrics }: { repIndex: number; metrics: Sum
   );
 }
 
+/**
+ * Subscribe to the clock for the current row and preserve table semantics in the compact layout.
+ * Distinguish missing timing from an empty rep list.
+ */
 export function RepetitionBreakdown({ analysis, clock, onJump, front }: BreakdownProps) {
   const { reps } = analysis;
   const active = useSyncExternalStore(clock.subscribe, () => activeRepIndex(reps, clock.read()), () => null);

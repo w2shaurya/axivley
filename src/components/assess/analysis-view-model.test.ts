@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's chart grouping, missing samples, nearest-time ties, rep boundaries and evidence
+ * markers.
+ */
+
 import { describe, expect, it } from "vitest";
 import { fixture, frontReviewFixture, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
 import { chartEvents, activeRepIndex, buildChartGroups, clampTimestamp, formatMeasurement, groupReviewHighlights, nearestChartRow } from "./analysis-view-model";

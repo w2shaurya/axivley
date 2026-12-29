@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's sampling schedule, file validation, seek readiness, cancellation, timeout and
+ * video fit.
+ */
+
 import { expect, test, vi } from "vitest";
 import { seekVideoFrame, validateVideoFile } from "@/lib/video/local-video";
 import { getSampleSchedule } from "@/lib/video/sample-schedule";

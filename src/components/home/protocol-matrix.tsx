@@ -1,3 +1,8 @@
+/**
+ * Links Axivley's four recording protocols to assessment and explains camera setup and measurement
+ * limits.
+ */
+
 import Link from "next/link";
 import { protocolHref, protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 
@@ -51,6 +56,10 @@ const cameraSetup = [
   "Aim for a 10–25 s clip. Start with a brief neutral stand, with your arms down for arm raises.",
 ];
 
+/**
+ * Use the protocol catalog to build direct assessment links and keep each view's units and
+ * exclusions together.
+ */
 export function ProtocolMatrix() {
   return (
     <section aria-labelledby="protocols-heading">

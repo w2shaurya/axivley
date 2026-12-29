@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's nearest-frame lookup, tracking quality, missing detections and path-safe pose
+ * exports.
+ */
+
 import { describe, expect, test } from "vitest";
 import { buildPoseExport, poseExportFilename } from "@/lib/benchmark/exportPose";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";

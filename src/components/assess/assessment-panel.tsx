@@ -1,3 +1,5 @@
+/** Displays Axivley's observations, recording guidance and reasons for withheld measurements. */
+
 import { ruleLabels, type AssessmentEvidence, type AssessmentObservation, type MovementAssessmentResult, type RepRecurrence } from "@/lib/assessment/types";
 import { evidenceDisplay, observationText } from "./measurement-display";
 import { formatMeasurement, formatTime } from "./analysis-view-model";
@@ -5,6 +7,10 @@ import { buttonClass } from "./workbench-styles";
 
 const disclosureClass = "cursor-pointer rounded-control py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent";
 
+/**
+ * Show a formatted reading and its evidence time, with the exact rule input available when
+ * rounding changes the value.
+ */
 function EvidenceChip({ evidence, front }: { evidence: AssessmentEvidence; front: boolean }) {
   const { metricLabel, observedValue, unit, ruleDescription, sample } = evidence;
   const rounded = Number(observedValue.toFixed(unit === "ms" ? 0 : 1));
@@ -59,6 +65,10 @@ function Recurrence({ rows, front = false }: { rows: readonly RepRecurrence[]; f
   );
 }
 
+/**
+ * Keep the visible rep and time in the jump button's accessible name. Send exact milliseconds to
+ * replay and hide cues during a symptom pause.
+ */
 function ObservationCard({ observation, onJump, movementPaused }: {
   observation: AssessmentObservation;
   onJump: (timestampMs: number) => void;
@@ -109,6 +119,10 @@ function ObservationCard({ observation, onJump, movementPaused }: {
   );
 }
 
+/**
+ * Render the supplied assessment and scope note. A pause hides movement prompts while preserving
+ * observations and capture-only guidance.
+ */
 export function AssessmentPanel({ assessment, onJump, movementPaused = false }: {
   assessment: MovementAssessmentResult;
   onJump: (timestampMs: number) => void;

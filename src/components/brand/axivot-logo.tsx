@@ -1,3 +1,9 @@
+/**
+ * Choose the foreground for a dark or light surface. Hide the decorative SVG from assistive
+ * technology because the adjacent text names the brand.
+ */
+/** Draws Axivley's brand mark for the navigation header. */
+
 export function AxivotLogo({ variant = "dark" }: { variant?: "dark" | "light" }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 100 67" width="32" height="22">

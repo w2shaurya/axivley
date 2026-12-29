@@ -1,3 +1,5 @@
+/** Replays Axivley's synthetic front squat on the same clock as video sessions. */
+
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import type { PoseExtractionResult } from "@/lib/pose/types";
@@ -9,6 +11,10 @@ import type { ReplayClock } from "./replay-clock";
 import type { ReplayHandle } from "./video-replay";
 import { buttonClass } from "./workbench-styles";
 
+/**
+ * Animate the nearest synthetic pose from the shared clock. A seek pauses playback and publishes a
+ * bounded time in milliseconds.
+ */
 export function SampleReplay({ result, clock, ref, front }: {
   front?: FrontSquatReview;
   result: PoseExtractionResult; clock: ReplayClock; ref: Ref<ReplayHandle>;

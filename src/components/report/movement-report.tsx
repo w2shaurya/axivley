@@ -1,9 +1,15 @@
+/** Renders Axivley's movement report for the browser print dialog. */
+
 import { formatTime } from "@/lib/format/numbers";
 import { brand } from "@/lib/brand";
 import { movementReport } from "./movement-report-model";
 import { printDate, type PrintRequest } from "./print-controls";
 import { ReportRows } from "./report-rows";
 
+/**
+ * Render the requested snapshot with labeled measurements, rep timing and investigation details.
+ * Show front squat evidence only when supplied by the report model.
+ */
 export function MovementReport({ input, request }: { input: Parameters<typeof movementReport>[0]; request: PrintRequest }) {
   const report = movementReport(input, request);
   const { investigation } = report;

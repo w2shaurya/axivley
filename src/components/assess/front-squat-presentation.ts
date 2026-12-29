@@ -1,12 +1,22 @@
+/** Shares Axivley's front squat labels, units and evidence rows across review, History and print. */
+
 import type { FrontSquatReview, PositionReview } from "@/lib/assessment/types";
 import { formatMeasurement, formatTime } from "@/lib/format/numbers";
 import { defaultAssessmentRules } from "@/lib/assessment/config";
 
+/**
+ * Identify the knee triggered at the exact sample time in milliseconds. Prefer the right knee if
+ * both match.
+ */
 export function markedKnee(front: FrontSquatReview | undefined, timestampMs: number | undefined) {
   return (["right", "left"] as const).find(side => front?.knees[side].trigger?.timestampMs === timestampMs &&
     timestampMs !== undefined);
 }
 
+/**
+ * Format signed positions in percent or changes in percentage points without rounding away a
+ * threshold crossing or a nonzero change.
+ */
 export function directional(value: number | null, unit: "%" | "pp", threshold = defaultAssessmentRules.medialKneeOffsetPct) {
   const limits = unit === "%" ? [threshold, 0] : [0];
   return formatMeasurement(value, unit, true, limits);
@@ -28,10 +38,15 @@ export const frontLabels: Record<string, string> = {
 export const positionIds = ["leftKneeOffset", "rightKneeOffset", "hipDisplacement"];
 export const frontGuide = "Positions use % of neutral pelvic width. Changes from standing use percentage points (pp). Positive means inward for each knee and toward your left for your hips.";
 
+/** Show a rep number and clip time in seconds alongside the exact millisecond timestamp. */
 export function time(event: { repIndex: number; timestampMs: number }) {
   return `Rep ${event.repIndex} at ${formatTime(event.timestampMs)} (${event.timestampMs} ms)`;
 }
 
+/**
+ * Distinguish an unsaved standing reference from an unavailable reading and keep each peak paired
+ * with its own change.
+ */
 function positionRows(name: string, review: PositionReview) {
   const { standing, peak, trigger, thresholdPct, eligibleReps, crossingReps } = review;
   const rows = [{ label: name + " standing alignment", value: standing.status === "available"
@@ -46,6 +61,7 @@ function positionRows(name: string, review: PositionReview) {
   return rows;
 }
 
+/** Add the largest hip excursion and its own timestamp to the hip position summary. */
 export function hipRows(hip: FrontSquatReview["hip"]) {
   const rows = positionRows("Hip", hip);
   const excursion = hip.maxExcursion;
@@ -54,10 +70,12 @@ export function hipRows(hip: FrontSquatReview["hip"]) {
   return rows;
 }
 
+/** Combine both knees and the hip in a consistent order for session summaries. */
 export function frontRows(review: FrontSquatReview) {
   return [...positionRows("Left knee", review.knees.left), ...positionRows("Right knee", review.knees.right), ...hipRows(review.hip)];
 }
 
+/** Show each joint's peak and same-frame change for one rep, with a separate row for hip excursion. */
 export function repRows(review: FrontSquatReview, repIndex: number) {
   const rows = [];
   for (const [name, joint] of [["Left knee", review.knees.left], ["Right knee", review.knees.right], ["Hip", review.hip]] as const) {

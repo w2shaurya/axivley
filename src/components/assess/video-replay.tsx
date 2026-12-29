@@ -1,3 +1,5 @@
+/** Synchronizes Axivley's local and example videos with pose overlays and review controls. */
+
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
@@ -19,6 +21,10 @@ type ReplayProps = {
   onError: (message: string) => void;
 };
 
+/**
+ * Publish playback time in milliseconds and expose paused seeks through the replay ref. Validate
+ * example metadata before seeking to its evidence frame.
+ */
 export function VideoReplay({ url, result, clock, ref, onError, example }: ReplayProps) {
   const frames = result?.frames ?? emptyFrames;
   const evidenceMs = example?.timestampMs;
@@ -77,6 +83,10 @@ export function VideoReplay({ url, result, clock, ref, onError, example }: Repla
     };
   }, [frames, showOverlay, updateTime, evidenceMs]);
 
+  /**
+   * Clamp the requested clip time, pause the video and convert milliseconds to seconds for the
+   * browser media clock.
+   */
   const seekToMs = useCallback((timestampMs: number) => {
     const video = videoRef.current;
     if (!video) return;

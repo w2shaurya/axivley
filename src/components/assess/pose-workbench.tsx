@@ -1,3 +1,5 @@
+/** Manages Axivley's local video and example sessions from selection through review and export. */
+
 "use client";
 
 import { useSearchParams } from "next/navigation";
@@ -44,6 +46,10 @@ type Session =
 
 const percentage = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
+/**
+ * Show completed samples and elapsed time while exposing cancellation. Keep the progress indicator
+ * out of live announcements.
+ */
 function ExtractionStatus({ progress, started, onCancel }: { progress: ExtractionProgress; started: number; onCancel: () => void }) {
   const [now, setNow] = useState(started);
   useEffect(() => {
@@ -66,6 +72,10 @@ function ExtractionStatus({ progress, started, onCancel }: { progress: Extractio
   );
 }
 
+/**
+ * Show local tracking and inference details and export the original pose samples with their
+ * quality summary.
+ */
 function Diagnostics({ result, quality, protocolLabel }: Extract<Complete, { source: "local" }>) {
   const { clip, model } = result;
   const tone = quality.qualityStatus === "usable" ? "text-accent" : quality.qualityStatus === "caution" ? "text-caution" : "text-stop";
@@ -110,11 +120,16 @@ function Diagnostics({ result, quality, protocolLabel }: Extract<Complete, { sou
   );
 }
 
+/** Read the protocol and optional example selector from the assessment URL for initial setup. */
 export function LinkedPoseWorkbench() {
   const searchParams = useSearchParams();
   return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} launchSample={sampleKind(searchParams)} />;
 }
 
+/**
+ * Keep guided answers scoped to one run and share the arm comparison decision across review,
+ * saving and print. Only local sessions offer History saving.
+ */
 function CompletedReview({ session, clock, onJump, onSetup }: {
   session: Complete;
   clock: ReplayClock;
@@ -151,6 +166,10 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
   );
 }
 
+/**
+ * Own the active session, object URL and replay clock. Start from the initial protocol or example
+ * and discard stale async results when the session changes.
+ */
 export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchSample = null }: {
   initialProtocolKey?: ProtocolKey; launchSample?: ReturnType<typeof sampleKind>;
 }) {
@@ -178,6 +197,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     return () => setSampleActive(false);
   }, [example, setSampleActive]);
 
+  /**
+   * Seek through the current replay handle in milliseconds and bring the player into view when
+   * needed.
+   */
   const jumpToFrame = useCallback((timestampMs: number) => {
     replay.current?.seekToMs(timestampMs);
     const area = replayArea.current;
@@ -185,6 +208,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     if (top !== undefined && (top < 0 || top > window.innerHeight)) area?.scrollIntoView({ block: "start" });
   }, []);
 
+  /** Cancel pending work, release the owned URL and reset the clock and session messages. */
   const clear = useCallback(() => {
     active.current?.abort();
     active.current = null;
@@ -197,6 +221,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     setSession({ status: "empty" });
   }, [clock]);
 
+  /**
+   * Return focus to the requested setup control after the example has cleared and the controls
+   * have mounted.
+   */
   const focusSetup = useCallback((target: "protocol" | "file") => {
     if (showingSample) {
       pendingFocus.current = target;
@@ -222,6 +250,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     };
   }, [clear]);
 
+  /**
+   * Load the requested example on demand. Ignore canceled results and announce a synthetic
+   * fallback when the video is unavailable.
+   */
   const loadSample = useCallback(async (kind: "real-video" | "synthetic", fallback = false) => {
     clear();
     const controller = new AbortController();
@@ -291,6 +323,10 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     select(event.dataTransfer.files);
   }
 
+  /**
+   * Capture the selected protocol for the run and publish progress only while its controller is
+   * active. Read History only for a flagged front knee comparison.
+   */
   async function extract() {
     if (!("selection" in session) || active.current) return;
     const { selection } = session;
@@ -332,6 +368,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     }
   }
 
+  /** Abort an active extraction and keep the selected clip ready for another attempt. */
   function cancel() {
     if (session.status !== "extracting") return;
     active.current?.abort();

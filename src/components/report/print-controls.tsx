@@ -1,3 +1,5 @@
+/** Manages Axivley's print-only document, optional note consent and focus restoration. */
+
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -5,6 +7,10 @@ import { createPortal, flushSync } from "react-dom";
 
 export type PrintRequest = { generatedAt: Date; note: "include" | "omit" };
 
+/**
+ * Mount the requested document in a body portal before opening print. Reset note consent per
+ * request and restore button focus after printing.
+ */
 export function PrintControls({ label, noteAvailable, document }: {
   label: string;
   noteAvailable: boolean;
@@ -33,6 +39,10 @@ export function PrintControls({ label, noteAvailable, document }: {
     };
   }, []);
 
+  /**
+   * Flush the report into the DOM before the browser captures it. Remove the sheet and announce a
+   * failure if preview cannot open.
+   */
   function print() {
     const request: PrintRequest = { generatedAt: new Date(), note: noteAvailable && includeNote ? "include" : "omit" };
     printing.current = true;
@@ -69,6 +79,7 @@ export function PrintControls({ label, noteAvailable, document }: {
   );
 }
 
+/** Format the request time in the browser's locale with seconds and a time zone. */
 export function printDate(date: Date) {
   return new Intl.DateTimeFormat(undefined, {
     year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",

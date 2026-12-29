@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's printed front squat evidence for distinct hip events, knee counts and exact
+ * timestamps.
+ */
+
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { frontReviewFixture } from "@/lib/biomechanics/__tests__/fixtures";

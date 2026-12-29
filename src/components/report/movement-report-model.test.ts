@@ -1,3 +1,5 @@
+/** Checks Axivley's printable readings, example labels, arm confirmation and per-print note consent. */
+
 import { expect, it } from "vitest";
 import { fixture } from "@/lib/benchmark/synthetic-pose";
 import { shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";

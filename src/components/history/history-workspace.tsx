@@ -1,3 +1,5 @@
+/** Connects Axivley's History workspace to browser storage and saved-session comparisons. */
+
 "use client";
 
 import Link from "next/link";
@@ -16,10 +18,15 @@ import { DeleteControl, historyPanelClass, historySelectClass } from "./history-
 import { SessionCard } from "./session-card";
 
 const loading = Symbol("loading");
+/** Use a loading sentinel during hydration so an unread storage key cannot appear as empty History. */
 const getServerSnapshot = (): typeof loading => loading;
 type Deletion = { kind: "none" } | { kind: "all" } | { kind: "session"; id: string };
 type Feedback = { kind: "success" | "error"; message: string };
 
+/**
+ * Export all readable sessions as JSON, independent of the active filter. Release the temporary
+ * URL after the download starts.
+ */
 function downloadHistory(sessions: readonly SavedSessionRecord[]) {
   const link = document.createElement("a");
   const urlApi = URL;
@@ -35,6 +42,10 @@ function downloadHistory(sessions: readonly SavedSessionRecord[]) {
   }
 }
 
+/**
+ * Subscribe to storage changes and derive the visible list from the selected protocol. Offer
+ * trends and comparisons only for matching sessions.
+ */
 export function HistoryWorkspace() {
   const snapshot = useSyncExternalStore<string | null | undefined | typeof loading>(
     subscribeToHistory, readHistorySnapshot, getServerSnapshot,
@@ -50,6 +61,7 @@ export function HistoryWorkspace() {
     ? history.sessions : filterSessionsByProtocol(history.sessions, protocol)) : [], [history, protocol]);
   const trend = useMemo(() => protocol === "all" ? null : buildLongitudinalSeries(selected, protocol), [selected, protocol]);
 
+  /** Guard concurrent deletions and return focus to the list heading after a successful removal. */
   async function confirmDelete(target: Exclude<Deletion, { kind: "none" }>) {
     if (deleting.current) return;
     deleting.current = true;

@@ -1,3 +1,5 @@
+/** Presents Axivley's side-by-side comparison of saved sessions from one protocol. */
+
 "use client";
 
 import { formatTime } from "@/lib/format/numbers";
@@ -41,6 +43,10 @@ function MeasurementRow({ label, baseline, comparison, difference }: {
   </tr>;
 }
 
+/**
+ * Expect at least two chronologically ordered sessions. Default to the latest pair and swap
+ * selections when both pickers would otherwise select the same session.
+ */
 export function CompareSessions({ sessions }: { sessions: readonly SavedSessionRecord[] }) {
   const [selection, setSelection] = useState<{ baseline: string; comparison: string } | null>(null);
   // The workspace supplies at least two sessions in chronological order.

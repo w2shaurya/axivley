@@ -1,3 +1,5 @@
+/** Shares Axivley's History formatting, comparison notices and deletion controls. */
+
 import { formatMeasurement } from "@/lib/format/numbers";
 import { useRef, type ReactNode } from "react";
 import type { HistoryUnit } from "@/lib/history/compare";
@@ -11,20 +13,27 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeS
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
 const signedCount = new Intl.NumberFormat("en", { signDisplay: "exceptZero", useGrouping: false });
 
+/** Format an ISO timestamp or epoch milliseconds in the browser's locale. */
 export function formatSavedTime(savedAt: string | number) {
   return dateTime.format(typeof savedAt === "string" ? Date.parse(savedAt) : savedAt);
 }
 
+/** Format epoch milliseconds as a short date for the trend axis. */
 export function formatChartDate(savedAtMs: number) {
   return shortDate.format(savedAtMs);
 }
 
+/**
+ * Format counts or measurements, preserving signed changes and distinguishing missing values from
+ * zero.
+ */
 export function formatValue(value: number | null, unit?: HistoryUnit, signed = false) {
   if (value === null) return "Unavailable";
   if (!unit) return signed ? signedCount.format(value) : String(value);
   return formatMeasurement(value, unit, signed || unit === "pp");
 }
 
+/** List comparison limitations for the supplied sessions and omit the region when there are none. */
 export function Caveats({ items }: { items: readonly string[] }) {
   if (!items.length) return null;
   return <ul aria-label="Comparison caveats" className="list-disc space-y-1 border-l-2 border-caution pl-6 text-sm text-caution">
@@ -32,6 +41,10 @@ export function Caveats({ items }: { items: readonly string[] }) {
   </ul>;
 }
 
+/**
+ * Expose the parent's confirmation state through the trigger. Disable actions during writes and
+ * restore trigger focus on cancel.
+ */
 export function DeleteControl({ label, accessibleLabel, open, busy, disabled, onOpen, onConfirm, children }: {
   label: string;
   accessibleLabel?: string;

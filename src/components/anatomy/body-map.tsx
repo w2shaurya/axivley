@@ -1,3 +1,5 @@
+/** Renders Axivley's front and back anatomy diagrams as selectable regions. */
+
 import type { KeyboardEvent } from "react";
 import type { AnatomyRegion, AnatomyView, RegionId } from "@/lib/anatomy/regions";
 import styles from "./body-map.module.css";
@@ -31,7 +33,12 @@ type BodyMapProps = {
   onSelect: (id: RegionId) => void;
 };
 
+/**
+ * Use the supplied view and filtered region list. Each region has one named button, even when it
+ * has two markers. Enter and Space select once per key press.
+ */
 export function BodyMap({ view, regions, selectedId, onSelect }: BodyMapProps) {
+  /** Prevent Space from scrolling and ignore repeated key events when activating an SVG region. */
   function selectFromKey(event: KeyboardEvent<SVGGElement>, id: RegionId) {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();

@@ -1,8 +1,14 @@
+/** Provides Axivley's shared navigation, main landmark and privacy footer. */
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { brand } from "@/lib/brand";
 import { NavigationState, PrimaryNav } from "./primary-nav";
 
+/**
+ * Wrap route content in a single focusable main landmark. The skip link targets it and navigation
+ * state spans the page.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <NavigationState>

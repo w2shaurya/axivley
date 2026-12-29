@@ -1,3 +1,5 @@
+/** Introduces Axivley's browser-local History and its saved-session controls. */
+
 import type { Metadata } from "next";
 import { HistoryWorkspace } from "@/components/history/history-workspace";
 
@@ -6,6 +8,7 @@ export const metadata: Metadata = {
   description: "Review, export, or delete summaries saved in this browser and compare sessions with the same movement and camera angle.",
 };
 
+/** Explain the storage scope before the workspace reads saved summaries in the browser. */
 export default function HistoryPage() {
   return (
     <>

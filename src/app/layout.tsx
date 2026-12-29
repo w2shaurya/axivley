@@ -1,3 +1,5 @@
+/** Sets Axivley's document language, page metadata, fonts and shared layout. */
+
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import type { ReactNode } from "react";
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
   description: brand.description,
 };
 
+/** Wrap each route in the common shell and expose the font variables used by the global theme. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>

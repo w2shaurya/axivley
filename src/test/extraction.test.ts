@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's requested inference grid against irregular decoder times and repeated frame
+ * presentations.
+ */
+
 import { afterEach, expect, test, vi } from "vitest";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { parsePoseExport } from "@/lib/benchmark/readPose";

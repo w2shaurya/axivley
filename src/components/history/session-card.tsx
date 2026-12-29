@@ -1,3 +1,5 @@
+/** Displays one Axivley History record with its measurements, limitations and delete controls. */
+
 import { savedFrontSquat } from "@/lib/history/front-squat";
 import { directional, frontGuide, frontLabels, frontRows } from "../assess/front-squat-presentation";
 import { visibleSavedSession, type SavedSessionRecord } from "@/lib/history/record";
@@ -10,6 +12,10 @@ const statuses = {
   capture_guidance_only: { label: "Unable to assess", color: "text-caution" },
 } as const;
 
+/**
+ * Show visible saved readings and recover compatible front squat evidence. Distinguish count-only
+ * results and delegate deletion to the workspace.
+ */
 export function SessionCard({ session: saved, deleting, busy, onOpenDelete, onDelete }: {
   session: SavedSessionRecord;
   deleting: boolean;
