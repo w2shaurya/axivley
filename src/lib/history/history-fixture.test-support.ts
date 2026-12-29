@@ -1,3 +1,5 @@
+/** Supplies Axivley's History tests with synthetic summaries and versioned squat records. */
+
 import { frontReviewFixture } from "../biomechanics/__tests__/fixtures";
 import { reviewExtraction } from "../investigation/review-extraction";
 import { buildSavedSessionRecord } from "./record";
@@ -5,6 +7,7 @@ import type { SummaryMetric } from "@/lib/biomechanics/types";
 import { protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import { historySchemaVersion, type SavedSessionRecord } from "./record";
 
+/** Build a summary in the supplied units, marking null values unavailable. */
 export function savedMetric(value: number | null, units: SummaryMetric["units"] = "°", id = "angle"): SummaryMetric {
   return {
     id, label: id === "angle" ? "Projected angle" : "Hip drop", units, repValues: [],
@@ -13,6 +16,7 @@ export function savedMetric(value: number | null, units: SummaryMetric["units"] 
   };
 }
 
+/** Create a synthetic record for the chosen protocol with optional field overrides. */
 export function savedSession(id: string, overrides: Partial<SavedSessionRecord> = {}, protocolKey: ProtocolKey = "squat-side"): SavedSessionRecord {
   const { movement, requestedView, label } = protocols[protocolKey];
   return {
@@ -30,6 +34,7 @@ export function savedSession(id: string, overrides: Partial<SavedSessionRecord> 
   };
 }
 
+/** Model a v8.5 front squat with legacy offset definitions and millisecond evidence times. */
 export function legacyFrontSquat() {
   const offset = "Peak offset from the ankle at ≥ 15% filtered hip drop, in % of neutral pelvic width. The neutral hip axis fixes the medial-positive direction.";
   const change = "Peak change from neutral at ≥ 15% filtered hip drop, in percentage points. Positive is more medial.";
@@ -50,6 +55,7 @@ export function legacyFrontSquat() {
   }, "squat-front");
 }
 
+/** Run a synthetic front squat through the current review and History serializer. */
 export function currentFrontSquat() {
   const result = reviewExtraction(frontReviewFixture());
   return buildSavedSessionRecord({ ...result, id: "current", savedAtIso: "2026-12-19T12:00:00.000Z",

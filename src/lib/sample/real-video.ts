@@ -1,3 +1,5 @@
+/** Loads Axivley's precomputed front squat review and face-blurred video on demand. */
+
 import { defaultAssessmentRules } from "@/lib/assessment/config";
 import { parsePoseExport } from "@/lib/benchmark/readPose";
 import { defaultConfig } from "@/lib/biomechanics/config";
@@ -19,6 +21,10 @@ type Asset = Omit<Review, "result"> & {
   result: Omit<Review["result"], "frames"> & { frames: PackedFrames };
 };
 
+/**
+ * Fetch a same-origin asset without redirects and verify its bytes against the expected SHA-256
+ * digest.
+ */
 async function verifiedBytes(file: string, expected: string, signal: AbortSignal) {
   const response = await fetch(base + "/" + file, { signal, redirect: "error" });
   if (!response.ok) throw new Error("Example asset unavailable");
@@ -30,6 +36,10 @@ async function verifiedBytes(file: string, expected: string, signal: AbortSignal
   return bytes;
 }
 
+/**
+ * Restore lossless little-endian float64 coordinates from gzip-compressed byte planes. Each
+ * timestamp has 33 image and 33 world landmarks, with NaN encoding missing presence.
+ */
 async function unpackFrames({ encoding, data, timestampsMs }: PackedFrames): Promise<PoseFrame[]> {
   if (encoding !== "gzip-base64-float64le-byte-planes") throw new Error("Unknown pose encoding");
   const compressed = Uint8Array.from(atob(data), char => char.charCodeAt(0));
@@ -56,6 +66,10 @@ async function unpackFrames({ encoding, data, timestampsMs }: PackedFrames): Pro
   }));
 }
 
+/**
+ * Check the manifest, versions, clip dimensions and millisecond sample grid before restoring the
+ * pose frames and review.
+ */
 export async function decodeReview(asset: Asset): Promise<Review> {
   const { manifest, analysis, assessment, quality, result: { clip, model, frames } } = asset;
   const schedule = getSampleSchedule(clip.durationS, clip.sampleFps);
@@ -74,6 +88,10 @@ export async function decodeReview(asset: Asset): Promise<Review> {
   return { result, quality, analysis, assessment };
 }
 
+/**
+ * Verify the review before fetching the video. Return a local MP4 blob only after both checks
+ * succeed.
+ */
 export async function loadRealVideo(signal: AbortSignal) {
   const json = await verifiedBytes("review.json", reviewSha256, signal);
   const review = await decodeReview(JSON.parse(new TextDecoder().decode(json)));

@@ -1,3 +1,5 @@
+/** Defines Axivley's guided review evidence, decisions and revision-scoped actions. */
+
 import type { RegionId } from "@/lib/anatomy/regions";
 import type { AssessmentObservation, RepRecurrence } from "@/lib/assessment/types";
 import type { Rep, Side } from "@/lib/biomechanics/types";

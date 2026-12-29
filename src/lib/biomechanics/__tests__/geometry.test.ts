@@ -1,3 +1,5 @@
+/** Checks Axivley's pixel conversion, image borders, angle signs and handling of degenerate vectors. */
+
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { angleABC, toPixelPoint, verticalAngle } from "../geometry";

@@ -1,3 +1,8 @@
+/**
+ * Runs Axivley's knee-offset sensitivity sweep on generated cases or explicitly selected
+ * development and tuning data.
+ */
+
 import { mkdir, open, readFile, realpath, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +74,7 @@ async function readPose(directory, path) {
   }
 }
 
+/** Select eligible requests before reading pose files and reuse each parsed input for shared paths. */
 async function loadCases(manifest, splits, selectTuningCases) {
   let path, annotations;
   try {
@@ -100,6 +106,10 @@ async function reportDirectory() {
   return directory;
 }
 
+/**
+ * Create paired tuning reports under private storage and remove newly created files if the write
+ * fails.
+ */
 async function writeReports(stem, json, markdown) {
   const created = [];
   try {

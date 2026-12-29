@@ -1,3 +1,5 @@
+/** Exercises Axivley's local reference labeler and checks its output against downstream tools. */
+
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -115,6 +117,10 @@ async function digitizeOne(page) {
   await waitFor("saved digitization", () => page.evaluate(() => document.querySelector("#message").textContent === "Digitization saved."));
 }
 
+/**
+ * Build the extraction, benchmark and tuning checks for the saved fixture, including the expected
+ * unavailable tuning result.
+ */
 export function compatibilityCommands(root, manifest, production, browser) {
   return [
     { script: "batch-extract", args: ["--video-root", root, "--out-log", join(root, "browser.json"),

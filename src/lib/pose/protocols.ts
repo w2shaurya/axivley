@@ -1,3 +1,5 @@
+/** Maps Axivley's movement and view choices to stable protocol keys and assessment routes. */
+
 import type { PoseProtocol } from "./types";
 
 type Protocol = PoseProtocol & {
@@ -16,15 +18,18 @@ export type ProtocolKey = keyof typeof protocols;
 export const defaultProtocolKey: ProtocolKey = "squat-front";
 export const protocolKeys = Object.keys(protocols) as readonly ProtocolKey[];
 
+/** Look up the protocol for a supported movement and camera view. */
 export function protocolKeyFor(movement: PoseProtocol["movement"], view: PoseProtocol["requestedView"]): ProtocolKey {
   return protocolKeys.find((key) => protocols[key].movement === movement && protocols[key].requestedView === view)!;
 }
 
+/** Build the assessment link using the query spelling for the selected movement and view. */
 export function protocolHref(key: ProtocolKey) {
   const { queryMovement, requestedView } = protocols[key];
   return `/assess?movement=${queryMovement}&view=${requestedView}`;
 }
 
+/** Accept one movement and one view. Default to front squat for missing, duplicate or unknown values. */
 export function protocolFromQuery(params: Pick<URLSearchParams, "getAll"> | null): ProtocolKey {
   const movements = params?.getAll("movement");
   const views = params?.getAll("view");

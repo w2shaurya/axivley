@@ -1,3 +1,5 @@
+/** Formats Axivley's benchmark results as Markdown tables and per-case evidence. */
+
 import type { PositionReview } from "@/lib/assessment/types";
 import { events } from "./manifest";
 import type { BenchmarkReport } from "./run";
@@ -137,6 +139,10 @@ function caseDetails(clip: Clip) {
   return [...lines, ...caseOutcomes(clip), "", ...clip.summaryMetrics.map(metric => `- ${metric.label} ${metric.value === null ? "unavailable" : `${number(metric.value)} ${metric.units}`}`), ""];
 }
 
+/**
+ * Show all requests, unique primary clips and cross-view cases separately. Include evaluation
+ * provenance when supplied.
+ */
 export function formatBenchmarkMarkdown({ clips, aggregate, uniqueClips, crossViewRequests, crossViewPoseSources, evaluation }:
   BenchmarkReport & { evaluation?: { commit: string; deployment: string; attemptLogSha256: string } }) {
   const sources = { request_export: "Request export", browser_attempt: "Browser attempt", counterfactual: "Counterfactual replay",

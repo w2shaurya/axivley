@@ -1,3 +1,5 @@
+/** Centralizes Axivley's product copy, report titles and public research and documentation links. */
+
 const repositoryUrl = "https://github.com/w2shaurya/axivley";
 const docsUrl = `${repositoryUrl}/blob/main/docs`;
 

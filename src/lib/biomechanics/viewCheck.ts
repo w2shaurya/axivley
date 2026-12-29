@@ -1,3 +1,5 @@
+/** Checks Axivley's requested camera view and selects a supported side and facing direction. */
+
 import type { PoseFrame, PoseProtocol } from "@/lib/pose/types";
 import { isInFrame } from "@/lib/pose/image-support";
 import { protocolKeyFor } from "@/lib/pose/protocols";
@@ -10,6 +12,10 @@ function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+/**
+ * Scale shoulder and hip spans by torso height in pixels. Anatomical order and face landmarks help
+ * distinguish front from back.
+ */
 function torsoRatios(frame: PixelFrame, minLength: number) {
   const l = joints.left, r = joints.right;
   const a = frame[l.shoulder], b = frame[r.shoulder], c = frame[l.hip], d = frame[r.hip];
@@ -63,6 +69,10 @@ function sustainedRun(samples: readonly boolean[], times: readonly number[], min
   return false;
 }
 
+/**
+ * Require two supported arms-down intervals separated by elevation. Missing frames alone cannot
+ * establish a new rest.
+ */
 function hasTwoRests(positions: ReturnType<typeof armPosition>[], times: readonly number[], config: BiomechanicsConfig) {
   let start = 0, rests = 0, counted = false;
   for (let i = 0; i < positions.length; i++) {
@@ -77,6 +87,10 @@ function hasTwoRests(positions: ReturnType<typeof armPosition>[], times: readonl
   return false;
 }
 
+/**
+ * Use supported resting frames to confirm a front arm raise only when the clip lacks a sustained
+ * turn.
+ */
 function armsDownVotes(frames: PixelFrame[], times: readonly number[], ratios: (TorsoRatios | null)[], config: BiomechanicsConfig) {
   const turned = ratios.map(r => {
     if (!r) return false;
@@ -152,7 +166,10 @@ export function visibilityScore(frames: PoseFrame[], side: Side, chain: SideSele
   return count ? sum / count : 0;
 }
 
-/** Anatomical side with higher unitless mean visibility, treating out-of-frame points as unsupported. */
+/**
+ * Choose the anatomical side with higher mean visibility in the image. A tie or insufficient
+ * support leaves the side unresolved.
+ */
 export function selectSide(frames: PoseFrame[], minVisibility: number, chain: SideSelectionChain): MeasuredSide {
   const left = visibilityScore(frames, "left", chain), right = visibilityScore(frames, "right", chain);
   if (Math.max(left, right) < minVisibility || Math.abs(left - right) < Number.EPSILON) return "none";

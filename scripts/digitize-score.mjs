@@ -1,3 +1,5 @@
+/** Scores Axivley's manual keyframe references against matching pose exports. */
+
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -7,6 +9,7 @@ import { fileInfo, isMain, readJson, readManifest, requireValue, runCli } from "
 import { withNativeBenchmarkModules } from "./benchmark-native.mjs";
 import { requireHeldOutSeal } from "./lock-heldout.mjs";
 
+/** Join manual clips to primary requests and reject conflicting reference metadata. */
 function selectReferences(input, cases, schema) {
   const primary = primaryPaths(cases);
   const byId = new Map(cases.filter(entry => primary.get(entry.clipId) === entry.requestedProtocol)

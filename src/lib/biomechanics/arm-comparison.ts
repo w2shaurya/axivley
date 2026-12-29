@@ -1,5 +1,11 @@
+/** Defines when Axivley can compare left and right arm peaks within the same repetition. */
+
 import type { ArmComparisonSupport, Rep, Series, SummaryMetric } from "./types";
 
+/**
+ * Require an observed peak and uninterrupted raw elevation with wrist support throughout each
+ * complete rep.
+ */
 function eligible(trace: Series, metric: SummaryMetric, reps: readonly Rep[]) {
   const obscured = new Set(trace.reducedConfidenceMs);
   const reliable = new Set(metric.repValues.filter(value => value.value !== null && value.timestampMs !== null)

@@ -1,3 +1,5 @@
+/** Coordinates Axivley's pose conversion, view checks, movement analysis and measurement eligibility. */
+
 import type { PoseExtractionResult } from "@/lib/pose/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { isInFrame } from "@/lib/pose/image-support";
@@ -37,6 +39,10 @@ function block(result: MovementAnalysisResult, reason: MovementBlock, message = 
   return result;
 }
 
+/**
+ * Convert normalized landmarks to top-left image pixels while tracking cropped points separately
+ * from low visibility.
+ */
 function prepare({ frames, clip }: PoseExtractionResult, config: BiomechanicsConfig): Context {
   return {
     config, fps: clip.sampleFps, facing: "unknown",
@@ -46,6 +52,10 @@ function prepare({ frames, clip }: PoseExtractionResult, config: BiomechanicsCon
   };
 }
 
+/**
+ * Choose one anatomical source for the clip. An uncertain squat may support counts without
+ * view-specific measures.
+ */
 function sourceFor(ctx: Context, extraction: PoseExtractionResult, viewCheck: ViewCheck): TrackingSource | "none" {
   if (viewCheck.metricEligibility === "capture_only") return "none";
   if (viewCheck.metricEligibility === "count_only") return countingSource(ctx, extraction.frames);
@@ -105,6 +115,10 @@ function finish(result: MovementAnalysisResult, data: Measures, config: Biomecha
   };
 }
 
+/**
+ * Retry a front squat with a fixed single-leg counting source if bilateral tracking fails or a hip
+ * is cropped. Keep frontal measurements subject to their own checks.
+ */
 function assessSquat(ctx: Context, extraction: PoseExtractionResult, source: TrackingSource, countOnly: boolean) {
   const mode = countOnly ? "count" : "measure";
   const front = source === "bilateral" && !countOnly;

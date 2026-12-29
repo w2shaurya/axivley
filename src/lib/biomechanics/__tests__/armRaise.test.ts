@@ -1,3 +1,5 @@
+/** Checks Axivley's arm angles, signed comparisons and single-side tracking across missing landmarks. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { defaultConfig } from "../config";

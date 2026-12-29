@@ -1,3 +1,8 @@
+/**
+ * Checks region IDs, front and back placement, and links from Axivley's anatomy map to movement
+ * protocols.
+ */
+
 import { expect, it } from "vitest";
 import { protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import { anatomyRegions } from "./regions";

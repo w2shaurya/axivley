@@ -1,3 +1,5 @@
+/** Measures Axivley's squat depth, front offsets and side angles from image-plane landmark traces. */
+
 import type { PoseFrame } from "@/lib/pose/types";
 import { detectCycles, neutralIndices, peakIndex, refineSquatBoundaries } from "./cycles";
 import { angleABC, joints, midpoint, trunkAngle } from "./geometry";
@@ -34,6 +36,10 @@ export function countingSource(ctx: Context, frames: PoseFrame[]): TrackingSourc
 
 type DropTrace = { drop: Series; reps: Rep[]; neutral: number[] };
 
+/**
+ * Normalize downward hip motion by the standing hip-to-ankle span. Use percent drop for cycle
+ * detection.
+ */
 function dropTrace(ctx: Context, source: TrackingSource): DropTrace | MeasurementError {
   const { frames, config, timestampsMs } = ctx;
   const hips = frames.map(f => joint(f, source, "hip")?.y ?? null);
@@ -61,11 +67,16 @@ function hipDifference(f: PixelFrame, dimension: "width" | "horizontal"): Sample
   return dimension === "width" ? Math.hypot(dx, left.y - right.y) : dx;
 }
 
+/** Estimate a standing reference from observed neutral frames, requiring at least two readings. */
 function neutralMedian(raw: Sample[], neutral: number[]): Sample {
   const observed = neutral.map(i => raw[i]).filter(Number.isFinite);
   return observed.length >= 2 ? quantile(observed) : null;
 }
 
+/**
+ * Subtract the standing offset in percent to express signed change in percentage points. Missing
+ * references leave gaps.
+ */
 function changeFromNeutral(ctx: Context, offset: Series, baseline: Sample, id: string, label: string,
   landmarks: number[]): Series {
   // Center before filtering so both traces share the observed zero and a constant offset stays zero.
@@ -73,6 +84,10 @@ function changeFromNeutral(ctx: Context, offset: Series, baseline: Sample, id: s
     baseline === null || value === null ? null : value - baseline), { landmarks });
 }
 
+/**
+ * Select inward peaks only in the eligible drop window. An unresolved gap there invalidates the
+ * rep peak.
+ */
 function eligibleKneePeaks(ctx: Context, offset: Series, drop: Series, eligible: boolean[], reps: Rep[]) {
   const phase = offset.smoothed.map((value, i) => eligible[i] && offset.raw[i] !== null && drop.raw[i] !== null ? value : null);
   const highlights: Highlight[] = [];
@@ -102,6 +117,10 @@ function standingMetric(reps: Rep[], id: string, label: string, convention: stri
   return value === null ? { ...meta, status: "unavailable", value } : { ...meta, status: "available", value };
 }
 
+/**
+ * Use the standing hip axis for medial-positive offsets in percent of pelvic width. Sample change
+ * in percentage points at the same peak.
+ */
 function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: number,
   eligible: boolean[], { reps, neutral, drop }: DropTrace) {
   const name = side === "left" ? "Left knee" : "Right knee";
@@ -129,6 +148,10 @@ function kneeMeasurements(ctx: Context, side: Side, width: number, medialSign: n
   };
 }
 
+/**
+ * Measure hip midpoint relative to ankle midpoint, positive toward anatomical left. Keep the
+ * largest excursion separate from change at the positional peak.
+ */
 function hipMeasurements(ctx: Context, width: number, leftSign: number, { reps, neutral }: DropTrace) {
   const landmarks = [...jointIndices("bilateral", "hip"), ...jointIndices("bilateral", "ankle")];
   const offset = series(ctx, "hipDisplacement", "Hip offset from ankles", "%", ctx.frames.map(f => {
@@ -149,6 +172,10 @@ function hipMeasurements(ctx: Context, width: number, leftSign: number, { reps, 
   };
 }
 
+/**
+ * Derive scale and anatomical direction from standing hips. Without enough paired frames, retain
+ * drop and timing only.
+ */
 function frontSquat(ctx: Context, trace: DropTrace): Pipeline {
   const { drop, reps, neutral } = trace;
   const width = quantile(neutral.map(i => hipDifference(ctx.frames[i], "width")));
@@ -178,6 +205,10 @@ function frontSquat(ctx: Context, trace: DropTrace): Pipeline {
   };
 }
 
+/**
+ * Compute the range or population standard deviation in percentage points from at least two
+ * complete rep depths.
+ */
 function depthSpread(depth: SummaryMetric, reps: Rep[], mode: "range" | "sd"): SummaryMetric {
   const values = depth.repValues.flatMap(({ value }, i) =>
     value !== null && reps[i].status === "complete" ? [value] : []);
@@ -194,6 +225,10 @@ function depthSpread(depth: SummaryMetric, reps: Rep[], mode: "range" | "sd"): S
   return { ...meta, status: "available", value };
 }
 
+/**
+ * Measure flexion from a straight leg and trunk lean from image vertical in degrees. Forward lean
+ * is positive when facing is known.
+ */
 function sideSquat(ctx: Context, drop: Series, reps: Rep[], side: Side): Measures {
   const j = joints[side], min = ctx.config.minLengthPx;
   const knee = series(ctx, "kneeFlexion", "Projected knee flexion", "°", ctx.frames.map(f => {

@@ -1,3 +1,5 @@
+/** Tests how Axivley's knee measurement window affects evidence on development and tuning clips. */
+
 import { defaultAssessmentRules } from "@/lib/assessment/config";
 import { analyzePoseExtraction } from "@/lib/biomechanics/analyze";
 import { defaultConfig } from "@/lib/biomechanics/config";
@@ -28,6 +30,10 @@ function assertTuningSplit(value: unknown): asserts value is TuningSplit {
   }
 }
 
+/**
+ * Require explicit development or tuning splits and reject empty selections. Held-out cases are
+ * outside the sweep.
+ */
 export function selectTuningCases(input: unknown, splits: readonly TuningSplit[]): TuningCase[] {
   splits.forEach(assertTuningSplit);
   const selected = parseAnnotationManifest(input, { requireExplicitSplit: true }).cases.flatMap(entry => {
@@ -56,6 +62,10 @@ function countTimingMatch(baseline: Analysis, candidate: Analysis) {
     JSON.stringify(repTimes(baseline)) === JSON.stringify(repTimes(candidate));
 }
 
+/**
+ * Pair each eligible knee offset in percent with its same-frame change in percentage points by rep
+ * and side.
+ */
 function kneePeaks(analysis: Analysis): KneeRep[] {
   const [left, right] = legs.map(side => {
     const position = analysis.summaryMetrics.find(metric => metric.id === `${side}KneeOffset`);
@@ -95,6 +105,10 @@ function legChanges(reps: KneeRep[], baselineReps: KneeRep[], side: Side) {
   });
 }
 
+/**
+ * Vary the filtered hip-drop cutoff and compare knee evidence while checking count and millisecond
+ * timing parity.
+ */
 function sweep(extraction: ReturnType<typeof parsePoseExport>, quality: ReturnType<typeof evaluatePoseQuality>, baseline: Analysis) {
   const baselineReps = kneePeaks(baseline);
   const baselineLegs = summarize(baselineReps);
@@ -138,6 +152,10 @@ function analyzeCase(entry: TuningCase, input: TuningInput) {
       ? sweep(extraction, quality, baseline) : null };
 }
 
+/**
+ * Validate splits before analysis and pool primary cases only. Retain per-request results and
+ * unavailable comparisons.
+ */
 export function buildTuningReport(cases: readonly { entry: TuningCase; input: TuningInput }[]) {
   for (const { entry } of cases) assertTuningSplit(resolveCaseSplit(entry.clipId, entry.split, true));
   const primary = new Map<string, TuningCase>();
@@ -161,6 +179,10 @@ function formatNumber(value: number | null | undefined) {
   return value == null ? "—" : Number(value.toFixed(3)).toString();
 }
 
+/**
+ * Present cutoff sensitivity, coverage and parity with knee offsets in percent and changes in
+ * percentage points.
+ */
 export function formatTuningMarkdown(report: TuningReport) {
   const header = "| Cutoff (%) | Left eligible / complete | Left peak (%) | Left ΔK (pp) | Right eligible / complete | Right peak (%) | Right ΔK (pp) | Rep parity |";
   const divider = "| --- | --- | --- | --- | --- | --- | --- | --- |";
@@ -200,6 +222,7 @@ export function formatTuningMarkdown(report: TuningReport) {
   return lines.join("\n");
 }
 
+/** Generate a front squat whose knee readings vary across the tested hip-drop windows. */
 export function syntheticSensitivityCase() {
   const motion = (index: number) => {
     const distance = Math.abs(index - 150) / 120;
@@ -217,6 +240,7 @@ export function syntheticSensitivityCase() {
   return { entry, input: { pose: buildPoseExport(extraction, evaluatePoseQuality(extraction)) } };
 }
 
+/** Combine generated regression cases and the sensitivity fixture under the development split. */
 export function syntheticTuningCases() {
   return [...syntheticBenchmarkCases().map(({ entry, pose }) => ({
     entry: { ...entry, split: "development" as const }, input: { pose },

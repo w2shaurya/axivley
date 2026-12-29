@@ -1,3 +1,5 @@
+/** Defines Axivley's versioned review thresholds and minimum rep counts for each movement. */
+
 export type AssessmentRulesConfig = Readonly<{
   rulesVersion: "8.6";
   minimumCompleteReps: 1;

@@ -1,3 +1,5 @@
+/** Builds Axivley's versioned pose export for local download and offline replay. */
+
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseLandmarkPoint } from "@/lib/pose/types";
 import { videoBasename } from "@/lib/video/local-video";
@@ -6,6 +8,10 @@ const serializePoint = ({ x, y, z, visibility, presence }: PoseLandmarkPoint) =>
   x, y, z, visibility, presence,
 });
 
+/**
+ * Copy clip, model, quality and landmark data with strictly increasing integer timestamps in
+ * milliseconds. Keep image and world coordinates in their original frames.
+ */
 export function buildPoseExport(result: PoseExtractionResult, quality: PoseQualitySummary) {
   const {
     fileName, durationS, widthPx, heightPx, sampleFps, sampledFrameCount, movement, requestedView,
@@ -37,6 +43,7 @@ export function buildPoseExport(result: PoseExtractionResult, quality: PoseQuali
   };
 }
 
+/** Derive a JSON filename from the clip basename, using a fallback when the stem is empty. */
 export function poseExportFilename(fileName: string) {
   return `${videoBasename(fileName).replace(/\.[^.]+$/, "") || "video"}_pose_v1.json`;
 }

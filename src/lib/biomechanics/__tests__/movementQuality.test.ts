@@ -1,3 +1,5 @@
+/** Checks Axivley's joint-specific support, coverage thresholds and missing standing references. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { reviewExtraction } from "@/lib/investigation/review-extraction";

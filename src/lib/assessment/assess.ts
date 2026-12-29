@@ -1,3 +1,5 @@
+/** Combines tracking, view eligibility and movement rules into Axivley's review and capture guidance. */
+
 import { brand } from "@/lib/brand";
 import type { MovementAnalysisResult, MovementQualityReason } from "@/lib/biomechanics/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
@@ -88,6 +90,10 @@ function withheldProtocol(analysis: MovementAnalysisResult, reason: "capture" | 
   return [...viewExclusion(analysis), ...protocolRules[analysis.movement][view].map(id => ({ id, reason, detail }))];
 }
 
+/**
+ * Withhold movement observations when tracking or view checks fail. An eligible squat can still
+ * show timing.
+ */
 function captureOnly(analysis: MovementAnalysisResult, rulesVersion: AssessmentRulesConfig["rulesVersion"],
   tips: string[]): MovementAssessmentResult {
   const timingAvailable = analysis.movement === "squat" && analysis.countEligible && analysis.viewCheck.status === "uncertain";

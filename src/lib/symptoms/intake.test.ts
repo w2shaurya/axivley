@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's symptom intake for skipped answers, regional screening, note limits and print
+ * consent.
+ */
+
 import { describe, expect, it } from "vitest";
 import { anatomyRegions, type RegionId } from "@/lib/anatomy/regions";
 import { currentPrompt, intakeSummary, symptomNoteLimit, updateIntake, type Intake } from "./intake";

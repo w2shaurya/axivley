@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's local labeling server for isolation, path containment, atomic saves and view
+ * corrections.
+ */
+
 // @vitest-environment node
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";

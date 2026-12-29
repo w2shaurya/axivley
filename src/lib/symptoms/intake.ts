@@ -1,3 +1,5 @@
+/** Manages Axivley's in-memory regional symptom questions and printable answers. */
+
 import type { AnatomyRegion, RegionId } from "@/lib/anatomy/regions";
 
 const choices = (labels: readonly string[]) => labels.map(label => ({ value: label, label }));
@@ -128,6 +130,7 @@ function prompts(draft: Draft): Prompt[] {
   ];
 }
 
+/** Resolve the active question from the current answers, falling back to the first context prompt. */
 export function currentPrompt(state: Extract<Intake, { status: "questions" }>): Prompt {
   return prompts(state).find(prompt => prompt.id === state.field) ?? contextPrompts[0];
 }
@@ -138,6 +141,10 @@ function nextField(draft: Draft, field: Field, direction: 1 | -1): Intake {
   return next ? { ...draft, status: "questions", field: next.id } : { ...draft, status: "review" };
 }
 
+/**
+ * Clear the current response and remove dependent side and screening answers when location is
+ * cleared.
+ */
 function withoutAnswer(state: Extract<Intake, { status: "questions" }>): Answers {
   const answers = { ...state.answers };
   delete answers[state.field];
@@ -164,6 +171,10 @@ function setAnswer(state: Extract<Intake, { status: "questions" }>, value: strin
   return { ...state, answers };
 }
 
+/**
+ * Apply navigation and answer changes to the active draft. Clearing discards the intake and
+ * starting selects one region.
+ */
 export function updateIntake(state: Intake, action: Action): Intake {
   if (action.type === "clear") return { status: "idle" };
   if (action.type === "start") return { status: "questions", region: action.region, field: "location", answers: {} };
@@ -179,6 +190,10 @@ export function updateIntake(state: Intake, action: Action): Intake {
   }
 }
 
+/**
+ * Format answered prompts for review or print, retaining zero intensity and including notes only
+ * on request.
+ */
 export function intakeSummary(draft: Draft, note: "include" | "omit" = "omit") {
   const rows: { label: string; value: string }[] = [];
   for (const prompt of prompts(draft)) {

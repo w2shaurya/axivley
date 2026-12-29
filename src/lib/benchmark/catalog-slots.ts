@@ -1,3 +1,8 @@
+/**
+ * Defines Axivley's reserved benchmark clip IDs and their development, tuning or held-out
+ * assignments.
+ */
+
 import type { BenchmarkCase } from "./manifest";
 
 export type Target = "dev-tuning" | "held-out";
@@ -49,4 +54,5 @@ export const heldOut: Slot[] = movements.flatMap(([id, movement]) => Array.from(
 }));
 
 const splitById = new Map([...development, ...tuning, ...heldOut].map(slot => [slot.clipId, slot.split]));
+/** Look up the reserved split for a clip ID. Unlisted IDs have no catalog assignment. */
 export const catalogSplit = (clipId: string) => splitById.get(clipId);

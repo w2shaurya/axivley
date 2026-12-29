@@ -1,3 +1,5 @@
+/** Checks Axivley's guided review paths, evidence, answer revisions and symptom pauses. */
+
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";

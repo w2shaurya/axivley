@@ -1,3 +1,5 @@
+/** Collects optional decoder timing diagnostics for Axivley's local browser benchmark. */
+
 type DecoderSample = {
   requestedMs: number;
   mediaClockMs: number | null;
@@ -17,6 +19,10 @@ declare global {
   }
 }
 
+/**
+ * Observe requested, media-clock and presented times in milliseconds when the benchmark hook
+ * exists. Missing presentation timestamps stay null.
+ */
 export function observeDecoder(video: HTMLVideoElement) {
   const publish = window.__kinemaBenchmarkDecoder;
   if (typeof publish !== "function") return;

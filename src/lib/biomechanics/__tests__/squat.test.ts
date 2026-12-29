@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's squat depth, standing references, offset signs and eligibility at missing
+ * samples.
+ */
+
 // @vitest-environment node
 import { expect, test, vi } from "vitest";
 import { reviewExtraction } from "@/lib/investigation/review-extraction";

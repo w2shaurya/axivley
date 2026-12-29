@@ -1,3 +1,5 @@
+/** Validates Axivley's downloaded pose data before offline analysis. */
+
 import type { PoseExtractionResult, PoseFrame, PoseLandmarkPoint } from "@/lib/pose/types";
 import { isNonnegativeInteger, isRecord, oneOf } from "./manifest";
 
@@ -38,6 +40,10 @@ function isModel(value: unknown): value is PoseExtractionResult["model"] {
     [modelLoadMs, inferenceMs, effectiveFps].every(item => finite(item) && item >= 0);
 }
 
+/**
+ * Require valid clip and model metadata, matching frame counts and increasing indices and
+ * millisecond times within the clip. Preserve undetected frames.
+ */
 export function parsePoseExport(input: unknown): PoseExtractionResult {
   if (!isRecord(input) || input.schemaVersion !== "kinema.pose.v1") throw new Error("Expected a kinema.pose.v1 export.");
   const { clip, model, quality, frames } = input;

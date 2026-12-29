@@ -1,3 +1,5 @@
+/** Matches Axivley's predicted repetitions to manual intervals and scores timing and overlap. */
+
 import { quantile } from "@/lib/biomechanics/signal";
 import { events, type RepTiming } from "./manifest";
 
@@ -8,6 +10,10 @@ function better(a: Score, b: Score) {
   return a.pairs > b.pairs || (a.pairs === b.pairs && a.cost < b.cost);
 }
 
+/**
+ * Match overlapping intervals in order, maximizing pair count before minimizing total
+ * turning-point error in milliseconds. Touching endpoints alone do not overlap.
+ */
 export function matchReps(predicted: readonly RepTiming[], expected: readonly RepTiming[]): Match[] {
   const m = predicted.length, n = expected.length;
   const empty: Score = { pairs: 0, cost: 0, move: "skip_reference" };
@@ -54,6 +60,10 @@ function stats(values: number[]): ErrorStats {
   };
 }
 
+/**
+ * Report absolute start, turn and end errors in milliseconds and approximate sampled frames. Empty
+ * sets yield null statistics.
+ */
 export function summarizeTiming(pairs: readonly TimingPair[]) {
   const summarizeEvent = (event: Event) => ({
     ms: stats(pairs.map(pair => pair.errors[event].errorMs)),
@@ -62,6 +72,10 @@ export function summarizeTiming(pairs: readonly TimingPair[]) {
   return { startMs: summarizeEvent("startMs"), peakOrBottomMs: summarizeEvent("peakOrBottomMs"), endMs: summarizeEvent("endMs") };
 }
 
+/**
+ * Summarize signed errors in milliseconds. Positive means the prediction was later than the
+ * reference.
+ */
 export function summarizeSignedTiming(pairs: readonly TimingPair[]) {
   const summarizeEvent = (event: Event) => {
     const errors = pairs.map(pair => pair.errors[event].errorMs);
@@ -71,6 +85,10 @@ export function summarizeSignedTiming(pairs: readonly TimingPair[]) {
   return { startMs: summarizeEvent("startMs"), peakOrBottomMs: summarizeEvent("peakOrBottomMs"), endMs: summarizeEvent("endMs") };
 }
 
+/**
+ * Summarize temporal intersection over union and count weak matches. Without pairs, overlap
+ * statistics are null.
+ */
 export function summarizeOverlap(pairs: readonly TimingPair[]) {
   const values = pairs.map(pair => pair.temporalIou);
   return {
@@ -90,6 +108,10 @@ function timingResult(pairs: TimingPair[], predictedReps: number, referenceReps:
   };
 }
 
+/**
+ * Compute prediction minus reference in milliseconds and approximate frames. Flag overlap below
+ * the IoU threshold and retain unmatched counts.
+ */
 export function scoreTiming(predicted: readonly RepTiming[], expected: readonly RepTiming[], sampleFps: number) {
   const pairs = matchReps(predicted, expected).map((match): TimingPair => {
     const a = predicted[match.predictedIndex], b = expected[match.expectedIndex];
@@ -108,6 +130,7 @@ export function scoreTiming(predicted: readonly RepTiming[], expected: readonly 
   return timingResult(pairs, predicted.length, expected.length);
 }
 
+/** Keep all reference reps unmatched when no predicted timings are available. */
 export function scoreUnavailableTiming(expected: readonly RepTiming[]) {
   return timingResult([], 0, expected.length);
 }

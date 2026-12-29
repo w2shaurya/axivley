@@ -1,3 +1,5 @@
+/** Compares Axivley's raw pose geometry with manually marked reference frames. */
+
 import { defaultConfig } from "@/lib/biomechanics/config";
 import { angleABC, joints, midpoint, toPixelPoint, trunkAngle, verticalAngle } from "@/lib/biomechanics/geometry";
 import type { PixelFrame, Point, Side } from "@/lib/biomechanics/types";
@@ -58,6 +60,10 @@ export function landmarkError(manual: Point, pose: Point, widthPx: number, heigh
   };
 }
 
+/**
+ * Measure downward hip displacement as a percentage of the neutral hip-to-ankle span in image
+ * pixels.
+ */
 function hipDrop(frame: PixelFrame, neutral: PixelFrame, side: Side | null) {
   const hip = side ? frame[joints[side].hip] : bilateral(frame, "hip");
   const neutralHip = side ? neutral[joints[side].hip] : bilateral(neutral, "hip");
@@ -67,6 +73,10 @@ function hipDrop(frame: PixelFrame, neutral: PixelFrame, side: Side | null) {
   return span >= minLength ? 100 * (hip.y - neutralHip.y) / span : null;
 }
 
+/**
+ * Use the neutral hip axis to orient offsets in percent of pelvic width. Positive means medial for
+ * knees and anatomical left for hips.
+ */
 function frontalOffset(frame: PixelFrame, neutral: PixelFrame, kind: Side | "hips") {
   const left = neutral[joints.left.hip], right = neutral[joints.right.hip];
   if (!left || !right) return null;
@@ -99,6 +109,10 @@ function armAngle(frame: PixelFrame, side: Side | null, fromTorso: boolean) {
   return fromTorso ? (c ? angleABC(b, a, c) : null) : verticalAngle(a, b, "down");
 }
 
+/**
+ * Select projected measurements for the actual view and movement, using the manually labeled side
+ * and facing direction.
+ */
 function metricsFor(clip: DigitizedClip): Metric[] {
   const { actualView, movement, measuredSide, facingDirection } = clip;
   if (actualView !== "side" && actualView !== "front") return [];
@@ -121,6 +135,10 @@ function metricsFor(clip: DigitizedClip): Metric[] {
   return isSide ? [...armMetrics, trunk] : armMetrics;
 }
 
+/**
+ * Match the nearest pose sample in clip milliseconds. Flag absolute differences above 50 ms and
+ * reject incompatible aspect ratios.
+ */
 function align(frame: FrameReference, pose: PoseExtractionResult | undefined) {
   if (frame.status !== "captured" || !pose) return {};
   if (frame.widthPx / frame.heightPx !== pose.clip.widthPx / pose.clip.heightPx ||
@@ -185,6 +203,10 @@ function stats(values: number[]) {
     medianAbs: (absolute[middle] + absolute[Math.floor((absolute.length - 1) / 2)]) / 2, maxAbs: absolute.at(-1)! };
 }
 
+/**
+ * Summarize errors by view and measurement, keeping the subset within 50 ms of the reference
+ * separate.
+ */
 function groupErrors(clips: ClipScore[]) {
   const groups = new Map<string, ErrorGroup>();
   function add(kind: ErrorGroup["kind"], view: string, name: string, unit: string, eligible: boolean, error: number | null, close: boolean) {
@@ -214,6 +236,7 @@ function groupErrors(clips: ClipScore[]) {
   return [...groups.values()].map(({ errors, within, ...group }) => ({ ...group, all: stats(errors), within50Ms: stats(within) }));
 }
 
+/** Collect clip scores, alignment counts and grouped error statistics for manual keyframes. */
 export function digitizationReport(clips: ClipScore[]) {
   const frames = clips.flatMap(clip => clip.frames);
   return { schemaVersion: "kinema.digitize-report.v1", maxAlignmentMs, plannedClips: clips.length,
@@ -222,6 +245,7 @@ export function digitizationReport(clips: ClipScore[]) {
     over50Ms: frames.filter(frame => frame.alignment?.over50Ms).length, clips, errors: groupErrors(clips) };
 }
 
+/** Render the keyframe report with measurement units, alignment subsets and unavailable values. */
 export function formatDigitizationMarkdown(report: ReturnType<typeof digitizationReport> &
   { evaluation?: { commit: string; deployment: string; attemptLogSha256: string } }) {
   const value = (n: number | null | undefined) => n == null ? "—" : Number(n.toFixed(4)).toString();

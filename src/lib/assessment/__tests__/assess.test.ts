@@ -1,3 +1,8 @@
+/**
+ * Checks when Axivley reports observations, withholds measurements or offers capture guidance for
+ * squats and arm raises.
+ */
+
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { fixture, frontSquatOffsets, motion, obscure, run, shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";

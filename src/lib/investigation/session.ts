@@ -1,3 +1,5 @@
+/** Manages Axivley's in-memory guided review, including answer changes and symptom pauses. */
+
 import { anatomyRegions } from "@/lib/anatomy/regions";
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
@@ -44,6 +46,7 @@ function initialDecision({ evidence, initialReason: reason }: Pick<Investigation
   }
 }
 
+/** Rebuild the current branch from the initial evidence and recorded answers. */
 function deriveDecision(state: Pick<InvestigationState, "evidence" | "initialReason" | "answers">): Decision {
   const first = initialDecision(state);
   if (first.status !== "active") return first;
@@ -59,6 +62,10 @@ function deriveDecision(state: Pick<InvestigationState, "evidence" | "initialRea
     reason: "You confirmed the raise was out to the sides. Check that both arms and wrists stayed visible." };
 }
 
+/**
+ * Initialize a review for one extraction run with optional saved comparisons and complete rep
+ * timings.
+ */
 export function startInvestigation(runId: number, analysis: MovementAnalysisResult, assessment: MovementAssessmentResult,
   quality: PoseQualitySummary, history: readonly SavedSessionRecord[] = []): InvestigationState {
   const { evidence, reason, observations, reps } = deriveEvidence(analysis, assessment, quality, history);
@@ -91,6 +98,7 @@ function updateSymptoms(state: InvestigationState, action: InvestigationAction) 
   }
 }
 
+/** Ignore stale run IDs and revisions. Apply answers, edits or symptom actions to the current review. */
 export function advanceInvestigation(state: InvestigationState, action: InvestigationAction): InvestigationState {
   if (action.runId !== state.runId || action.revision !== state.revision) return state;
   const { decision, revision } = state;
@@ -112,6 +120,7 @@ export function advanceInvestigation(state: InvestigationState, action: Investig
   return { ...state, revision: revision + 1, answers, decision: deriveDecision({ ...state, answers }) };
 }
 
+/** Return the reason a paired arm comparison is withheld, if any. */
 export function armComparisonNotice(state: InvestigationState): string | null {
   const comparison = armComparisonDecision(state);
   return comparison.status === "withheld" ? comparison.notice : null;

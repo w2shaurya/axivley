@@ -1,14 +1,22 @@
+/**
+ * Tracks Axivley's browser extraction attempts, report paths and pose provenance for offline
+ * scoring.
+ */
+
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { atomicWrite, digest, fileInfo, fileSha, jsonText, parseJsonBytes, readJson, requireValue, rootedPath } from "./benchmark-files.mjs";
 
+/** Identify a browser request by clip and protocol across retries. */
 export const caseKey = ({ clipId, requestedProtocol }) => `${clipId}/${requestedProtocol}`;
 const stages = new Set(["setup", "video", "navigation", "build", "upload", "decode", "model", "inference", "privacy", "scrape", "snapshot", "download", "export"]);
+/** Derive the movement and camera view from a validated protocol key. */
 export const requestIdentity = request => ({
   movement: request.startsWith("squat-") ? "squat" : "arm-raise",
   requestedView: request.endsWith("-side") ? "side" : "front",
 });
 
+/** Choose each clip's primary request, falling back to the first non-cross-view case. */
 export function primaryPaths(cases) {
   const primary = new Map();
   for (const entry of cases) {
@@ -19,6 +27,7 @@ export function primaryPaths(cases) {
   return primary;
 }
 
+/** Keep the primary pose path and add a protocol suffix for secondary requests. Preserve null paths. */
 export function relativePoseFile(entry, primary) {
   if (entry.posePath === null) return null;
   const relative = entry.posePath.replaceAll("\\", "/");
@@ -26,16 +35,22 @@ export function relativePoseFile(entry, primary) {
   return secondary ? `${relative.slice(0, -5)}.${entry.requestedProtocol}.json` : relative;
 }
 
+/**
+ * Resolve the request's pose export beneath the manifest directory, optionally creating parent
+ * directories.
+ */
 export async function poseFile(manifestPath, entry, primary, createParents = false) {
   const path = relativePoseFile(entry, primary);
   return path === null ? null : rootedPath(dirname(resolve(manifestPath)), path, { createParents });
 }
 
+/** Require a JSON report path and resolve it against the working directory. */
 export function reportPath(path) {
   requireValue(path && /\.json$/iu.test(path), "Report output must be a .json path.");
   return resolve(path);
 }
 
+/** Reject existing report destinations that are not regular files. */
 export async function checkOutputs(path) {
   for (const target of [path, path.replace(/\.json$/iu, ".md")]) {
     const info = await fileInfo(target);
@@ -43,11 +58,16 @@ export async function checkOutputs(path) {
   }
 }
 
+/** Replace the JSON and Markdown reports atomically per file. */
 export async function writeReports(path, report, markdown) {
   await atomicWrite(path, jsonText(report));
   await atomicWrite(path.replace(/\.json$/iu, ".md"), markdown);
 }
 
+/**
+ * Count distinct clips and requests, using the latest status for completion and every failed
+ * attempt for stage totals.
+ */
 export function summarizeAttempts(log) {
   const latest = new Map(log.attempts.map(row => [caseKey(row), row]));
   const attempted = log.attempts.filter(row => row.status !== "skipped");
@@ -69,6 +89,7 @@ export function summarizeAttempts(log) {
   };
 }
 
+/** Render attempt totals and optional decoder diagnostics for the browser report. */
 export function browserMarkdown(log) {
   const { selectedCases, selectedClips, attemptedCases, attemptedClips, completedCases, completedClips,
     failedAttemptsByStage, skippedCases } = log.totals;
@@ -93,6 +114,7 @@ export function browserMarkdown(log) {
   ].join("\n");
 }
 
+/** Check log version, selection, manifest identity and attempt records against the requested run. */
 export function validateBrowserLog(log, manifestDigest, expected, seal) {
   requireValue(log?.formatVersion === (seal?.final ? 2 : 1) && Array.isArray(log.selected) && log.selected.length > 0 &&
     Array.isArray(log.attempts) && log.manifestDigest === manifestDigest, "The browser log does not match this manifest.");
@@ -109,6 +131,7 @@ export function validateBrowserLog(log, manifestDigest, expected, seal) {
   }
 }
 
+/** Validate the log and return the SHA-256 digest of the original bytes for provenance. */
 export async function readBrowserLog(path, manifestDigest, cases, seal) {
   let bytes, value;
   try {
@@ -122,6 +145,7 @@ export async function readBrowserLog(path, manifestDigest, cases, seal) {
   return { log: value, attemptLogSha256: digest(bytes) };
 }
 
+/** Keep the last log row for each clip and protocol. */
 export const latestAttempts = log => new Map(log.attempts.map(row => [caseKey(row), row]));
 
 function validMovementSnapshot(snapshot) {
@@ -178,6 +202,7 @@ function validFrontReview(snapshot) {
     hip.excursions.every(validExcursion) && (hip.excursions.length ? validExcursion(hip.maxExcursion) : hip.maxExcursion === null);
 }
 
+/** Check the fields needed to compare a completed browser review, including count eligibility. */
 function completedSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
   const { configVersion, rulesVersion, quality, viewCheck, assessmentStatus, countEligible, completeRepCount,
@@ -201,6 +226,10 @@ function matchesSourceSeal(row, seal) {
     seal.entries.get(`${row.source}/${row.sourceFileName}`) === row.sourceVideoSha256;
 }
 
+/**
+ * Return a failure reason for missing, unsuccessful or unverified attempts. Require matching
+ * request, snapshot and sealed provenance.
+ */
 export function attemptFailure(entry, row, seal) {
   if (!row) return "attempt_missing";
   if (row.status === "failed") return "attempt_failed";
@@ -213,12 +242,17 @@ export function attemptFailure(entry, row, seal) {
   return null;
 }
 
+/** Check movement and camera view, optionally requiring the video basename to match the clip ID. */
 export function matchesPoseRequest(pose, entry, checkClipId = false) {
   const { movement, requestedView } = requestIdentity(entry.requestedProtocol);
   return pose.clip.movement === movement && pose.clip.requestedView === requestedView &&
     (!checkClipId || /\.(?:mov|mp4)$/iu.test(pose.clip.fileName) && pose.clip.fileName.slice(0, -4) === entry.clipId);
 }
 
+/**
+ * Read a regular pose file, verify its optional digest and parse the export. Return a failure code
+ * for missing or invalid data.
+ */
 export async function readPoseInput(path, parsePoseExport, expectedDigest) {
   if (!path) return { failure: "unextracted" };
   try {
@@ -238,6 +272,10 @@ export async function readPoseInput(path, parsePoseExport, expectedDigest) {
   }
 }
 
+/**
+ * Verify the attempt before opening its pose file. Match the digest, protocol and recorded source
+ * name.
+ */
 export async function readAttemptPose(entry, row, seal, path, parsePoseExport) {
   const failure = attemptFailure(entry, row, seal);
   if (failure) return { failure };

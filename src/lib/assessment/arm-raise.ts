@@ -1,3 +1,5 @@
+/** Applies Axivley's arm raise rules to complete repetitions with supported landmarks. */
+
 import type { Rep, Series } from "@/lib/biomechanics/types";
 import type { AssessmentRulesConfig } from "./config";
 import {
@@ -36,6 +38,7 @@ function armElevation(counts: RepRecurrence, reducedConfidence: boolean,
   });
 }
 
+/** Keep the two peak times for paired evidence, even when the peaks occur on different frames. */
 function armDifference(input: AssessmentInput, pairs: readonly ArmPair[], sideEligibleReps: NonNullable<RepRecurrence["sideEligibleReps"]>,
   mode: "height" | "timing", threshold: number): RuleOutcome {
   const height = mode === "height";
@@ -120,6 +123,10 @@ function reachTrunk(input: AssessmentInput, armPeaks: RepMeasurement[], threshol
   });
 }
 
+/**
+ * Select rules by effective view. Front comparisons use signed left-minus-right degrees or
+ * milliseconds, while side review uses trunk change in degrees.
+ */
 export function assessArmRaise(input: AssessmentInput, config: AssessmentRulesConfig): RuleOutcome[] {
   if (input.analysis.viewCheck.effectiveView === "front") return frontArms(input, config);
   const { measuredSide } = input.analysis;

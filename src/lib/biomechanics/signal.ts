@@ -1,7 +1,12 @@
+/** Provides Axivley's missing-sample handling, robust summaries and smoothing on the clip time grid. */
+
 import { defaultConfig, type BiomechanicsConfig } from "./config";
 import type { Sample } from "./types";
 
-/** Linear quantile of observed samples, retaining the input units, reference and sign. */
+/**
+ * Interpolate the requested quantile of finite samples in their original units and sign. Return
+ * null without observations.
+ */
 export function quantile(samples: readonly Sample[], fraction = 0.5): Sample {
   const values = samples.filter((x): x is number => x !== null && Number.isFinite(x)).sort((a, b) => a - b);
   if (!values.length) return null;
@@ -20,7 +25,10 @@ export function windowLength(fps: number, config: BiomechanicsConfig = defaultCo
   return 2 * Math.floor(target / 2) + 1;
 }
 
-/** Interpolate between valid clip times in ms, preserving the input unit, axis and sign. */
+/**
+ * Fill short interior gaps by elapsed clip milliseconds, preserving the input units and sign.
+ * Never interpolate across a cropped landmark.
+ */
 export function interpolateGaps(raw: readonly Sample[], times: readonly number[], maxGapMs = defaultConfig.maxGapMs,
   hardGaps?: readonly boolean[]) {
   const values = raw.slice();
@@ -43,6 +51,7 @@ export function interpolateGaps(raw: readonly Sample[], times: readonly number[]
   return values;
 }
 
+/** Compute centered quadratic smoothing weights for an odd window of samples. */
 function weights(length: number) {
   const half = (length - 1) / 2;
   const squares = Array.from({ length }, (_, i) => (i - half) ** 2);

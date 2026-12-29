@@ -1,3 +1,8 @@
+/**
+ * Defines Axivley's image coordinates, sampled traces, repetition intervals and movement analysis
+ * results.
+ */
+
 import type { PoseProtocol } from "@/lib/pose/types";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import type { ProtocolKey } from "@/lib/pose/protocols";

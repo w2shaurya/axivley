@@ -1,3 +1,5 @@
+/** Converts Axivley's image landmarks to pixel geometry and projected joint angles. */
+
 import type { PoseLandmarkPoint } from "@/lib/pose/types";
 import { isInFrame } from "@/lib/pose/image-support";
 import { defaultConfig } from "./config";
@@ -8,7 +10,10 @@ export const joints = {
   right: { ear: 8, shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 },
 } as const;
 
-/** Normalized image to pixels from the top left, +x right, +y down. */
+/**
+ * Convert normalized coordinates to pixels from the top left, with x right and y down. Reject
+ * cropped, low-visibility or non-finite points and invalid dimensions.
+ */
 export function toPixelPoint(
   landmark: PoseLandmarkPoint | undefined, widthPx: number, heightPx: number,
   minVisibility = defaultConfig.minVisibility,
@@ -20,11 +25,15 @@ export function toPixelPoint(
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
-/** Midpoint in image pixels from the top left, +x right, +y down. */
+/** Average two image points in pixels, with x right and y down. Both points must be available. */
 export function midpoint(a: Point | null, b: Point | null): Point | null {
   return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
 }
 
+/**
+ * Compute the signed angle in radians with fixed arithmetic for browser and offline agreement.
+ * Preserve signed zero on the axes.
+ */
 function atan2(y: number, x: number) {
   if (y === 0) return x < 0 || Object.is(x, -0) ? (Object.is(y, -0) ? -Math.PI : Math.PI) : y;
   if (x === 0) return y < 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -42,7 +51,10 @@ function atan2(y: number, x: number) {
   return (y < 0 ? -1 : 1) * (x < 0 ? Math.PI - acute : acute);
 }
 
-/** Unsigned image-plane degrees from BA to BC in [0, 180], lengths in pixels. */
+/**
+ * Measure the unsigned angle from BA to BC in image-plane degrees from 0 to 180. Reject vectors
+ * shorter than the pixel minimum.
+ */
 export function angleABC(a: Point, b: Point, c: Point, minLengthPx = defaultConfig.minLengthPx): Sample {
   const ax = a.x - b.x, ay = a.y - b.y;
   const cx = c.x - b.x, cy = c.y - b.y;
@@ -62,7 +74,10 @@ export function verticalAngle(from: Point, to: Point, reference: "up" | "down",
   return atan2(Math.abs(dx), reference === "up" ? -dy : dy) * 180 / Math.PI;
 }
 
-/** Hip-to-shoulder pixel vector vs image up, degrees positive forward, negative backward. */
+/**
+ * Measure hip-to-shoulder inclination from image up in degrees. Forward is positive and backward
+ * is negative. Unknown facing leaves the angle unavailable.
+ */
 export function trunkAngle(frame: PixelFrame, side: keyof typeof joints, facing: Facing,
   minLengthPx = defaultConfig.minLengthPx): Sample {
   const hip = frame[joints[side].hip], shoulder = frame[joints[side].shoulder];

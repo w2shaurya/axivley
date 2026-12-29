@@ -1,3 +1,5 @@
+/** Checks Axivley's tuning split restrictions, count and timing parity, and primary-only aggregation. */
+
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "@/lib/biomechanics/config";
 import { buildTuningReport, cutoffs, formatTuningMarkdown, selectTuningCases, syntheticSensitivityCase, syntheticTuningCases } from "./tune";

@@ -1,9 +1,15 @@
+/** Defines Axivley's generated benchmark cases and expected outcomes for regression checks. */
+
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
 import { events, type BenchmarkCase } from "./manifest";
 import { buildBenchmarkReport, runBenchmarkCase, type BenchmarkReport } from "./run";
 import { centers, fixture, motion, motionRadiusFrames } from "./synthetic-pose";
 
+/**
+ * Vary the knee offset from standing to the requested depth value in percent of pelvic width.
+ * Positive points inward.
+ */
 export function wideStanceSquat(depthOffset: -15 | 15) {
   const input = fixture("squat", "front");
   for (const frame of input.frames) {
@@ -25,6 +31,7 @@ function referenceReps(leadingFrames: number, trailingFrames: number) {
   return centers.map(center => ({ startMs: ms(center - leadingFrames), peakOrBottomMs: ms(center), endMs: ms(center + trailingFrames) }));
 }
 
+/** Pair generated pose exports with known view, count and timing expectations. */
 export function syntheticBenchmarkCases() {
   const squatReps = referenceReps(motionRadiusFrames, motionRadiusFrames);
   const wide = wideStanceSquat(-15), loaded = wideStanceSquat(15), side = fixture("squat", "side");
@@ -91,6 +98,10 @@ function fixtureFailures(clip: BenchmarkReport["clips"][number], entry: Benchmar
   return failures;
 }
 
+/**
+ * Reject changes in fixture coverage or expected outcomes, including exact event times where
+ * specified.
+ */
 export function verifySyntheticBenchmark(report: BenchmarkReport, expectations: readonly BenchmarkCase[]) {
   if (report.clips.length !== expectations.length) throw new Error("Synthetic benchmark case count differed from fixtures.");
   const failures = report.clips.flatMap((clip, index) =>
@@ -98,6 +109,7 @@ export function verifySyntheticBenchmark(report: BenchmarkReport, expectations: 
   if (failures.length) throw new Error(`Synthetic benchmark failed: ${failures.join(", ")}.`);
 }
 
+/** Score the generated cases and verify their expectations before returning the report. */
 export function runSyntheticBenchmark() {
   const fixtures = syntheticBenchmarkCases();
   const report = buildBenchmarkReport(fixtures.map(({ entry, pose }) => runBenchmarkCase(entry, pose)));

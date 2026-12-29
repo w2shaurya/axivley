@@ -1,3 +1,5 @@
+/** Checks stored Axivley summaries against the History schema before use or export. */
+
 import { protocols } from "@/lib/pose/protocols";
 import { videoBasename } from "@/lib/video/local-video";
 import { historyNoteMaxLength, historyProtocolKey, historySchemaVersion, includesMediaUrl, type SavedSessionRecord } from "./record";
@@ -89,6 +91,10 @@ function recordShape(value: unknown): value is SavedSessionRecord {
     arrayOf(value.limitations, text);
 }
 
+/**
+ * Validate the saved record shape, protocol, units and nested values before accepting untrusted
+ * storage data.
+ */
 export function isSavedSessionRecord(value: unknown): value is SavedSessionRecord {
   if (!recordShape(value)) return false;
   const { reps, summaryMetrics, observations, completeRepCount, partialRepCount } = value;

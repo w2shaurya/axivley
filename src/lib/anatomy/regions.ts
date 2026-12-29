@@ -1,3 +1,5 @@
+/** Defines Axivley's anatomy map, regional prompts and links to relevant video checks. */
+
 import type { ProtocolKey } from "@/lib/pose/protocols";
 
 export const anatomyScope = "This mapper provides educational anatomy and movement context only. For a medical diagnosis or treatment plan, see a qualified clinician.";

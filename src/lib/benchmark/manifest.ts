@@ -1,3 +1,5 @@
+/** Validates Axivley's benchmark annotations, request identities and split assignments. */
+
 import { protocolKeyFor, protocolKeys, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { Facing, MeasuredSide, ViewCheck } from "@/lib/biomechanics/types";
 import { catalogSplit } from "./catalog-slots";
@@ -34,24 +36,29 @@ export type BenchmarkCase = {
 
 export type AnnotationManifest = { schemaVersion: "annotations.v1"; cases: BenchmarkCase[] };
 
+/** Recognize non-null objects while excluding arrays. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Narrow an unknown value to an allowed literal by strict equality. */
 export function oneOf<T>(value: unknown, values: readonly T[]): value is T {
   return values.some(candidate => candidate === value);
 }
 
+/** Normalize case, whitespace and the held-out alias. Unknown splits yield undefined. */
 export function normalizeBenchmarkSplit(value: unknown) {
   const split = typeof value === "string" ? value.trim().toLowerCase() : value;
   if (split === "held_out") return "held-out";
   return oneOf(split, splits) ? split : undefined;
 }
 
+/** Require a safe integer at or above zero for counts and millisecond timestamps. */
 export function isNonnegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+/** Accept relative JSON paths with no empty, current or parent directory segments. */
 function isPosePath(value: unknown): value is string {
   return typeof value === "string" && /\.json$/i.test(value) && !/[:\x00-\x1f]/u.test(value) &&
     value.split(/[\\/]/u).every(part => part && part !== "." && part !== "..");
@@ -64,6 +71,10 @@ function isTiming(value: unknown): value is RepTiming {
     startMs < endMs && startMs <= peakOrBottomMs && peakOrBottomMs <= endMs;
 }
 
+/**
+ * Check reference counts and ordered, non-overlapping rep intervals with the turning point inside
+ * each interval.
+ */
 function validReferences(entry: Record<string, unknown>) {
   const { completeRepCount: count, reps } = entry;
   if (count != null && !isNonnegativeInteger(count)) return false;
@@ -72,6 +83,10 @@ function validReferences(entry: Record<string, unknown>) {
     reps.every(isTiming) && reps.every((rep, index) => index === 0 || rep.startMs >= reps[index - 1].endMs);
 }
 
+/**
+ * Derive the expected view outcome from the request and actual camera angle. Only squats can adapt
+ * to the opposite view.
+ */
 export function expectedViewFor(request: ProtocolKey, actualView: NonNullable<BenchmarkCase["actualView"]>) {
   const { movement, requestedView } = protocols[request];
   if (actualView === "oblique" || actualView === "back") return { status: "uncertain", effective: null } as const;
@@ -124,6 +139,10 @@ function isCase(value: unknown): value is BenchmarkCase {
     (expectedFacingDirection === undefined || oneOf(expectedFacingDirection, ["left", "right", "unknown"]));
 }
 
+/**
+ * Reject catalog conflicts and implicit held-out assignments. Tuning can require an explicit split
+ * for every request.
+ */
 export function resolveCaseSplit(clipId: string, value: unknown, requireExplicit = false) {
   const catalog = catalogSplit(clipId);
   const split = normalizeBenchmarkSplit(value);
@@ -134,6 +153,10 @@ export function resolveCaseSplit(clipId: string, value: unknown, requireExplicit
   return split ?? catalog;
 }
 
+/**
+ * Validate version, cases, references and shared clip metadata before scoring. Reject duplicate
+ * requests.
+ */
 export function parseAnnotationManifest(input: unknown, { requireExplicitSplit = false } = {}): AnnotationManifest {
   if (!isRecord(input) || input.schemaVersion !== "annotations.v1" || !Array.isArray(input.cases) || !input.cases.length) {
     throw new Error("Expected an annotations.v1 manifest with at least one case.");

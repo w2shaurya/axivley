@@ -1,3 +1,9 @@
+/** Builds Axivley's standalone browser interface for manual video labels and landmark references. */
+
+/**
+ * Manage reference marks and digitization in the browser. Keep the function self-contained because
+ * the page embeds its source.
+ */
 function runLabeler() {
   const $ = id => document.getElementById(id);
   const video = $("video");
@@ -347,6 +353,7 @@ function runLabeler() {
   }).catch(error => message(error.message));
 }
 
+/** Render the standalone HTML with the server's nonce for inline styles and script. */
 export function labelerPage(nonce) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

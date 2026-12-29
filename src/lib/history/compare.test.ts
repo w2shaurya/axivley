@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's History comparisons across protocols, versions, measurement definitions and
+ * missing values.
+ */
+
 import { expect, it } from "vitest";
 import { buildLongitudinalSeries, compareTwoSessions, filterSessionsByProtocol } from "./compare";
 import { savedMetric, savedSession } from "./history-fixture.test-support";

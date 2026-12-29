@@ -1,3 +1,5 @@
+/** Builds Axivley's History trends and pairwise comparisons from saved summaries. */
+
 import { quantile } from "@/lib/biomechanics/signal";
 import type { SummaryMetric } from "@/lib/biomechanics/types";
 import type { ProtocolKey } from "@/lib/pose/protocols";
@@ -10,10 +12,12 @@ type TrendRow = { sessionId: string; savedAtMs: number; values: Record<string, n
 type TrendSeries = Pick<SummaryMetric, "label" | "convention"> & { key: string };
 export type TrendGroup = { unit: HistoryUnit; rows: TrendRow[]; series: TrendSeries[] };
 
+/** Order a copy by save time, breaking ties by session ID. */
 export function sortSessionsChronologically(sessions: readonly SavedSessionRecord[]) {
   return [...sessions].sort((a, b) => Date.parse(a.savedAtIso) - Date.parse(b.savedAtIso) || a.id.localeCompare(b.id));
 }
 
+/** Select saved sessions with the same movement and camera view. */
 export function filterSessionsByProtocol(sessions: readonly SavedSessionRecord[], protocolKey: ProtocolKey) {
   return sessions.filter(({ protocol }) => historyProtocolKey(protocol) === protocolKey);
 }
@@ -40,10 +44,15 @@ function compatibilityCaveats(sessions: readonly SavedSessionRecord[]) {
   ];
 }
 
+/** Keep different measurement conventions distinct even when they share a metric ID. */
 function metricDefinition(metric: SummaryMetric) {
   return JSON.stringify([metric.id, metric.units, metric.convention]);
 }
 
+/**
+ * Group comparable readings by unit and definition in save order. Preserve missing session values
+ * as gaps.
+ */
 export function buildLongitudinalSeries(sessions: readonly SavedSessionRecord[], protocolKey: ProtocolKey) {
   const ordered = sortSessionsChronologically(filterSessionsByProtocol(sessions, protocolKey)).map(visibleSavedSession);
   const definitions = new Map<string, SummaryMetric>();
@@ -113,6 +122,10 @@ function medianCompleteDuration({ reps }: SavedSessionRecord) {
   return quantile(reps.filter(({ status }) => status === "complete").map(({ durationMs }) => durationMs));
 }
 
+/**
+ * Compare two distinct sessions within one protocol. Report signed changes from the first to the
+ * second in the original units.
+ */
 export function compareTwoSessions(before: SavedSessionRecord, after: SavedSessionRecord) {
   const baseline = visibleSavedSession(before), comparison = visibleSavedSession(after);
   if (historyProtocolKey(baseline.protocol) !== historyProtocolKey(comparison.protocol)) return { status: "protocol_mismatch" } as const;

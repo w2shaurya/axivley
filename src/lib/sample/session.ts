@@ -1,7 +1,13 @@
+/** Initializes Axivley's real and synthetic demonstrations without consulting personal History. */
+
 import { fixture } from "@/lib/benchmark/synthetic-pose";
 import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { startInvestigation } from "@/lib/investigation/session";
 
+/**
+ * Prefer the requested example and fall back to synthetic data on asset failure. Propagate
+ * cancellation.
+ */
 export async function loadExample(run: number, kind: "real-video" | "synthetic", signal: AbortSignal) {
   if (kind === "synthetic") return { kind, sample: loadSampleSession(run) } as const;
   try {
@@ -16,6 +22,10 @@ export async function loadExample(run: number, kind: "real-video" | "synthetic",
   }
 }
 
+/**
+ * Start a guided review from supplied results or a generated front squat. Use the first available
+ * replay target.
+ */
 export function loadSampleSession(run: number, review = reviewExtraction(fixture("squat", "front"))) {
   const { result, quality, analysis, assessment } = review;
   return {

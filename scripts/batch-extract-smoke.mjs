@@ -1,3 +1,5 @@
+/** Exercises Axivley's batch extraction, offline parity and resume behavior with generated inputs. */
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -9,6 +11,7 @@ import { isMain, withBenchmarkModules } from "./benchmark-files.mjs";
 
 const run = promisify(execFile);
 
+/** Encode 24 synthetic frames at 12 Hz in Chromium with WebCodecs timestamps in microseconds. */
 async function encodeFixture() {
   const bytes = value => {
     const array = new Uint8Array(value.byteLength);
@@ -64,6 +67,7 @@ const box = (name, ...parts) => Buffer.concat([u32(8 + parts.reduce((size, part)
 const fullBox = (name, flags, ...parts) => box(name, u32(flags), ...parts);
 
 // Write a single, fixed-rate AVC track. Explicit duration and sample offsets let Chromium seek each frame.
+/** Wrap encoded samples in an MP4 with matching sample tables and an initial keyframe. */
 function fixtureMp4({ description, samples, width, height }) {
   assert.ok(description && samples.length === 24 && samples[0].key);
   assert.ok(samples.every((sample, index) => sample.timestamp === Math.round(index * 1_000_000 / 12)));
@@ -96,6 +100,7 @@ function fixtureMp4({ description, samples, width, height }) {
   return Buffer.concat([ftyp, box("mdat", ...data), movie]);
 }
 
+/** Generate a small MP4 in headless Chromium for the production upload test. */
 export async function makeFixture(browser, origin, output) {
   await withBrowser(browser, async devtools => {
     const { targetId } = await devtools.send("Target.createTarget", { url: "about:blank" });
@@ -111,6 +116,7 @@ export async function makeFixture(browser, origin, output) {
   }, { args: ["--headless=new"] });
 }
 
+/** Compare exact synthetic review results in Chromium and Node for every supplied request. */
 export async function checkRuntimeParity(browser, cases) {
   const { build } = await import("vite");
   const result = await build({

@@ -1,3 +1,5 @@
+/** Copies benchmark videos into Axivley's catalog slots using an explicit filming order. */
+
 import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -7,6 +9,10 @@ import { fileInfo, isMain, requireValue, rootedPath, runCli, splitDir, videoExte
 const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const byName = (a, b) => natural.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
 
+/**
+ * Match one source video to each ordered clip ID. Reject duplicate IDs, count mismatches and
+ * ambiguous modification times.
+ */
 async function clipMapping(values, catalog) {
   const { from, dest, order, sort } = values;
   const ids = (await readFile(order, "utf8")).trim().split(/\r?\n/u).map(line => line.trim());

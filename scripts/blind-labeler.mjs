@@ -1,3 +1,5 @@
+/** Serves Axivley's manual reference workspace on loopback without exposing pose predictions. */
+
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { open, readdir, rm } from "node:fs/promises";
@@ -78,6 +80,10 @@ async function selectVideo(root, entry, preferMp4) {
   return rootedPath(root, `${split}/raw/${matches[0]}`);
 }
 
+/**
+ * Resolve a single inclusive byte range, including suffix requests. Return null for an invalid
+ * range.
+ */
 function byteRange(header, size) {
   if (!header) return { start: 0, end: size - 1, partial: false };
   const match = /^bytes=(\d*)-(\d*)$/u.exec(header);
@@ -113,6 +119,7 @@ async function sendVideo(request, response, root, entry, preferMp4) {
   });
 }
 
+/** Guard a label write with an exclusive file lock and release it even if the update fails. */
 async function locked(path, run) {
   const lock = `${path}.labeler-lock`;
   const handle = await open(lock, "wx").catch(error => {
@@ -131,6 +138,7 @@ const movementFor = entry => entry.requestedProtocol.startsWith("squat-") ? "squ
 const validTime = value => Number.isSafeInteger(value) && value >= 0;
 const fileStamp = info => info && `${info.dev}/${info.ino}/${info.size}/${info.mtimeMs}/${info.ctimeMs}`;
 
+/** Derive the expected protocol from the actual camera view and the requested movement. */
 function expectedReference(entry, actualView, status, expectedViewFor) {
   if (status === null) return { expectedViewStatus: null, expectedEffectiveProtocol: null };
   if (!actualView) {
@@ -142,6 +150,10 @@ function expectedReference(entry, actualView, status, expectedViewFor) {
   return { expectedViewStatus: status, expectedEffectiveProtocol: expected.effective };
 }
 
+/**
+ * Validate reference fields and integer event times in milliseconds. Reconcile expected views with
+ * the actual camera angle.
+ */
 function annotationPatch(entry, body, expectedViewFor) {
   const { completeRepCount, reps, actualView, notes, partials, reviewed } = body;
   check(Object.keys(body).every(key => saveFields.includes(key)) &&
@@ -251,6 +263,7 @@ async function prepare(values, load) {
   return { path, revision, entries, digitize, schema, parseAnnotationManifest, expectedViewFor };
 }
 
+/** Check the revision under lock before updating reference labels and related requests. */
 async function saveAnnotations(state, entry, body) {
   return locked(state.path, async () => {
     check(body.revision === state.revision, "Labels changed. Reload the page before saving.", 409);
@@ -275,6 +288,10 @@ async function saveAnnotations(state, entry, body) {
   });
 }
 
+/**
+ * Validate the current revision and manual keyframes before writing the separate landmark
+ * reference file.
+ */
 async function saveDigitize(state, body) {
   const digitize = state.digitize;
   check(digitize, "Start with --digitize-out to save landmarks.", 404);
@@ -297,6 +314,7 @@ async function saveDigitize(state, body) {
   });
 }
 
+/** Restrict requests to the loopback origin and dispatch only supported labeling operations. */
 function route(state, values, origin, request, response) {
   check(request.headers.host === new URL(origin).host && request.socket.localAddress === host,
     "Only the loopback labeler address is allowed.", 403);

@@ -1,7 +1,13 @@
+/** Packs Axivley's public example landmarks for lossless storage in the review JSON. */
+
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 
 // Group matching bytes of float64 values to compress without rounding.
+/**
+ * Require consecutive detected frames with 33 image and 33 world points. Preserve timestamps and
+ * nullable presence while compressing float64 byte planes.
+ */
 export function encodeFrames(frames) {
   const points = new Float64Array(frames.length * 66 * 5);
   let offset = 0;

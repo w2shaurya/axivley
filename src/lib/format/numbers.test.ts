@@ -1,3 +1,5 @@
+/** Checks Axivley's display precision and strict threshold crossings near rounded boundaries. */
+
 import { expect, it } from "vitest";
 import { formatMeasurement, formatTime } from "./numbers";
 

@@ -1,3 +1,5 @@
+/** Turns Axivley's squat measurements into view-specific observations and withheld categories. */
+
 import { positionDescription, positionEvidence, positionRecurrence } from "./front-squat";
 import type { FrontSquatReview } from "./types";
 import type { AssessmentRulesConfig } from "./config";
@@ -12,6 +14,10 @@ const flexionId = "side_squat_knee_flexion_range";
 const leanId = "side_squat_forward_trunk_inclination";
 const depthId = "side_squat_depth_consistency";
 
+/**
+ * Review each knee independently. Jump to the largest inward crossing and retain a limitation for
+ * an unmeasured side.
+ */
 function medialKnees({ knees }: FrontSquatReview): RuleOutcome {
   const sides = ["left", "right"] as const;
   const counts = sides.map(side => positionRecurrence(knees[side], side));
@@ -38,6 +44,10 @@ function medialKnees({ knees }: FrontSquatReview): RuleOutcome {
   }, missing ? { id: kneeId, reason: "missing_metric", detail: `The ${missing} knee had no reliable peak in a complete rep.` } : undefined);
 }
 
+/**
+ * Use the signed positional peak for the review and report the largest change from standing at its
+ * own time.
+ */
 function lateralHip({ hip }: FrontSquatReview): RuleOutcome {
   const counts = [positionRecurrence(hip, "overall")];
   if (!hip.peak) return withheld(hipId, "missing_metric", undefined, counts);
@@ -136,6 +146,10 @@ function depthConsistency(input: AssessmentInput, config: AssessmentRulesConfig)
   });
 }
 
+/**
+ * Review front offsets in percent of neutral pelvic width or side angles in degrees and depth
+ * variation in percentage points. Use only eligible complete reps.
+ */
 export function assessSquat(input: AssessmentInput, config: AssessmentRulesConfig, front?: FrontSquatReview): RuleOutcome[] {
   return front
     ? [medialKnees(front), lateralHip(front)]

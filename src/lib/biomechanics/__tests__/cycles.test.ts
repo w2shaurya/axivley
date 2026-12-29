@@ -1,3 +1,5 @@
+/** Checks Axivley's cycle boundaries, standing pauses and peak selection on the clip time grid. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { defaultConfig } from "../config";

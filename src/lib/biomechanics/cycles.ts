@@ -1,3 +1,5 @@
+/** Finds Axivley's repetition intervals and refines complete squat timing on the sampled clip grid. */
+
 import type { BiomechanicsConfig, CycleThresholds } from "./config";
 import { quantile } from "./signal";
 import type { Rep, Sample, Series } from "./types";
@@ -14,8 +16,11 @@ export function neutralIndices(values: Sample[], times: number[], tolerance: num
   return (stable ? initial : observed.filter(({ v }) => v <= low)).map(({ i }) => i);
 }
 
-/** Maximum or largest signed excursion on a clip interval, in the original trace units and frame.
- * Ties within rounding error use the center sample of the first contiguous plateau. */
+/**
+ * Find the maximum or largest-magnitude excursion in the original trace units. For ties within
+ * rounding error, use the earlier middle sample of the first plateau. Return -1 for an empty
+ * interval.
+ */
 export function peakIndex(values: Sample[], start: number, end: number, absolute = false): number {
   let best = -Infinity, first = -1, last = -1;
   for (let i = start; i <= end; i++) {
@@ -32,7 +37,10 @@ export function peakIndex(values: Sample[], start: number, end: number, absolute
 
 type State = { phase: "waiting" } | { phase: "ready" | "active"; start: number };
 
-/** Clip times in ms, positive drop (% standing span) or elevation (°) above neutral. Peaks retain trace units. */
+/**
+ * Detect cycles on the clip millisecond grid using positive hip drop in percent of standing span
+ * or elevation in degrees above neutral. Only an observed return completes a rep.
+ */
 export function detectCycles(values: Sample[], times: number[], baseline: number,
   thresholds: CycleThresholds, config: BiomechanicsConfig, raw: readonly Sample[] = values): Rep[] {
   const reps: Rep[] = [];
@@ -70,6 +78,10 @@ export function detectCycles(values: Sample[], times: number[], baseline: number
 const settledRate = 2; // percentage points per second
 const neutralTolerance = 0.5; // percentage points
 
+/**
+ * Search toward standing from a confirmed boundary while respecting the neighboring rep and gaps
+ * in the hip-drop trace.
+ */
 function squatBoundary(drop: Series, anchor: number, limit: number, step: -1 | 1, config: BiomechanicsConfig) {
   const { raw, smoothed, timestampsMs: times } = drop;
   const initial = smoothed[anchor];

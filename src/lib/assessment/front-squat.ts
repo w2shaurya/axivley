@@ -1,3 +1,5 @@
+/** Builds Axivley's front squat evidence from live measurements or saved v8.5 summaries. */
+
 import { defaultAssessmentRules, type AssessmentRulesConfig } from "./config";
 import { finite, metric, recurrence, repMeasurements, strongest, type MeasurementInput, type RepMeasurement } from "./measurements";
 import type { AssessmentEvidence, FrameChange, FrontSquatReview, PositionEvent, PositionReview, StandingReference } from "./types";
@@ -11,6 +13,10 @@ function reference(input: MeasurementInput, id: string): StandingReference {
   return { status: "unavailable", alignmentPct: null, reason: recorded ? "insufficient_reference" : "not_recorded" };
 }
 
+/**
+ * Pair an offset with its change in percentage points only at the same millisecond. Legacy records
+ * may omit the standing value.
+ */
 function frameChange(point: RepMeasurement, changes: RepMeasurement[], standing: StandingReference,
   legacy: boolean, recorded: boolean): FrameChange {
   if (standing.status === "unavailable" && !(legacy && standing.reason === "not_recorded")) {
@@ -22,6 +28,10 @@ function frameChange(point: RepMeasurement, changes: RepMeasurement[], standing:
   return { status: "available", changePp: change.value };
 }
 
+/**
+ * Count strict crossings per eligible rep. Rank hips by absolute offset and knees by inward
+ * offset, preserving the signed peak.
+ */
 function position(input: MeasurementInput, joint: Joint, thresholdPct: number, legacy: boolean): PositionReview {
   const hip = joint === "hip";
   const standing = reference(input, hip ? "hipNeutralAlignment" : joint + "KneeNeutralAlignment");
@@ -44,6 +54,11 @@ function position(input: MeasurementInput, joint: Joint, thresholdPct: number, l
     medianOffsetPct: row.medianValue, peak, trigger: crossingReps ? peak : null };
 }
 
+/**
+ * Summarize positions as percentages of neutral pelvic width and changes in percentage points.
+ * Positive means inward at the knee or anatomical left at the hip. Hip excursion has its own peak
+ * time.
+ */
 export function frontSquatReview(input: MeasurementInput, config: AssessmentRulesConfig = defaultAssessmentRules,
   source: "live" | "8.5" = "live"): FrontSquatReview {
   const legacy = source === "8.5";
@@ -56,6 +71,10 @@ export function frontSquatReview(input: MeasurementInput, config: AssessmentRule
     hip: { ...hip, excursions, maxExcursion: excursions.find(event => event.repIndex === max?.rep.repIndex) ?? null } };
 }
 
+/**
+ * Carry eligible counts and the signed positional peak into the shared recurrence format. Missing
+ * measurements have no crossing count.
+ */
 export function positionRecurrence(review: PositionReview, scope: "left" | "right" | "overall") {
   const common = { scope, unit: "%" as const, completedReps: review.completedReps };
   if (review.status === "unavailable") return { ...common, status: "unavailable" as const, eligibleReps: 0 as const,
@@ -65,6 +84,10 @@ export function positionRecurrence(review: PositionReview, scope: "left" | "righ
     medianValue: review.medianOffsetPct, extremeValue: review.peak.offsetPct, evidence: { repIndex, timestampMs } };
 }
 
+/**
+ * Report the standing reference, median and peak in percent when available. Attach the same frame
+ * to the peak and its change in percentage points.
+ */
 export function positionEvidence(joint: Joint, review: PositionReview): AssessmentEvidence[] {
   if (!review.peak) return [];
   const name = joint === "hip" ? "Hip" : joint === "left" ? "Left knee" : "Right knee";
@@ -84,6 +107,10 @@ export function positionEvidence(joint: Joint, review: PositionReview): Assessme
   return items;
 }
 
+/**
+ * Describe the triggered position at clip time in seconds. Distinguish zero change from an
+ * unavailable standing comparison.
+ */
 export function positionDescription(joint: Joint, event: PositionEvent) {
   const hip = joint === "hip";
   const subject = hip ? "the center of your hips" : `your ${joint} knee`;

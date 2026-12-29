@@ -1,3 +1,5 @@
+/** Checks Axivley's smoothing windows, gap interpolation and preservation of raw measurements. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { defaultConfig } from "../config";

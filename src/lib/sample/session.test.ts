@@ -1,3 +1,5 @@
+/** Checks Axivley's synthetic review, shared evidence times and sample route selection. */
+
 import { expect, it } from "vitest";
 import { buildChartGroups } from "@/components/assess/analysis-view-model";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";

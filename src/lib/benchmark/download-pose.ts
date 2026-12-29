@@ -1,5 +1,11 @@
+/** Downloads Axivley's timestamped pose export through a browser-local object URL. */
+
 import { buildPoseExport, poseExportFilename } from "./exportPose";
 
+/**
+ * Serialize the extraction and quality summary as JSON and release the temporary URL after the
+ * download starts.
+ */
 export function downloadPose(...args: Parameters<typeof buildPoseExport>) {
   const payload = buildPoseExport(...args);
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));

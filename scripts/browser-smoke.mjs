@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's production navigation, examples, printing and privacy across mobile and desktop
+ * layouts.
+ */
+
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { findBrowser, pageFor as cdpPage, productionOrigin, waitFor, withBrowser } from "./browser-cdp.mjs";
@@ -40,6 +45,10 @@ function pageFor(devtools, session) {
   return { send, evaluate, key, focus, press, click, see };
 }
 
+/**
+ * Track network, storage, console and policy failures while blocking unexpected requests and
+ * symptom note leaks.
+ */
 function monitor(devtools, session, origin) {
   const counts = { requests: 0, thirdParty: 0, leaks: 0, consoleErrors: 0, hydrationWarnings: 0,
     pageErrors: 0, cspViolations: 0, httpErrors: 0, requestFailures: 0 };
@@ -148,6 +157,7 @@ async function checkPrintLayout(page, label, title, { includeNote = false, needl
   await waitFor("print document cleanup", () => page.evaluate(() => !document.querySelector(".print-document")));
 }
 
+/** Open the native print preview and verify focus returns to the triggering control after dismissal. */
 async function checkNativePreview(devtools, page, label) {
   await openPrint(page, label, false);
   const findPreview = async () => (await devtools.send("Target.getTargets", { filter: [{}] })).targetInfos
@@ -169,6 +179,10 @@ async function checkNativePreview(devtools, page, label) {
     !document.querySelector(".print-document") && document.activeElement.textContent.trim() === text, label));
 }
 
+/**
+ * Exercise the real example, synthetic switch, evidence jumps, chart alignment and return to local
+ * upload.
+ */
 async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch) {
   await page.send("Page.navigate", { url: `${origin}/` });
   const sampleLink = 'main a[href="/assess?sample=front-squat"]';

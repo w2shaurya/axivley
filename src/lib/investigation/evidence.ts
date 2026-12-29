@@ -1,3 +1,5 @@
+/** Selects Axivley's guided investigation path from supported measurements and recording limits. */
+
 import type { FrontSquatReview } from "../assessment/types";
 import { finite, inRep } from "@/lib/assessment/measurements";
 import { ruleLabels, type AssessmentObservation, type MovementAssessmentResult } from "@/lib/assessment/types";
@@ -17,6 +19,7 @@ const metricPoint = (metrics: SummaryMetric[], id: string, unit: SummaryMetric["
     ? { value: point.value, timestampMs: point.timestampMs } : null;
 };
 
+/** Keep each strict inward crossing with its same-frame change and millisecond replay time. */
 function kneeSamples({ knees }: FrontSquatReview, reps: Rep[]): KneeEvidence[] {
   return reps.flatMap(rep => sides.flatMap(side => {
     const review = knees[side];
@@ -42,6 +45,7 @@ function compatibleKnee(analysis: MovementAnalysisResult, saved: SavedSessionRec
   }];
 }
 
+/** Find the most recent usable front squat with matching units and conventions for an affected knee. */
 function priorKnees(analysis: MovementAnalysisResult, sessions: readonly SavedSessionRecord[], affected: Side[]): KneeComparison | null {
   const front = sortSessionsChronologically(filterSessionsByProtocol(sessions, "squat-front")).reverse();
   for (const saved of front) {
@@ -142,6 +146,10 @@ function secondaryLimits(analysis: MovementAnalysisResult, assessment: MovementA
   return withheld;
 }
 
+/**
+ * Choose the review path from view, tracking, complete reps and observations. Use supplied History
+ * only for compatible comparisons.
+ */
 export function deriveEvidence(analysis: MovementAnalysisResult, assessment: MovementAssessmentResult,
   quality: PoseQualitySummary, history: readonly SavedSessionRecord[]) {
   const observations = assessment.observations.filter(item => item.severity === "review");

@@ -1,5 +1,11 @@
+/** Maps Axivley's replay clock to a pose sample on the ordered clip timeline. */
+
 import type { PoseFrame } from "./types";
 
+/**
+ * Find the closest sample to a clip time in milliseconds, favoring the earlier sample on ties.
+ * Empty input or NaN yields undefined.
+ */
 export function findNearestPoseFrame(frames: readonly PoseFrame[], timeMs: number) {
   if (frames.length === 0 || Number.isNaN(timeMs)) return undefined;
   let low = 0;

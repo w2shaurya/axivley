@@ -1,3 +1,5 @@
+/** Compares Axivley's browser attempt snapshots with offline replay and records missing pairs. */
+
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -28,6 +30,10 @@ async function compareCase(entry, row, posePath, parity) {
   }
 }
 
+/**
+ * Verify inputs, compare selected requests and write a parity report with explicit reasons for
+ * missing comparisons.
+ */
 export async function runParity(values, load, { seal: verifiedSeal, input, log } = {}) {
   const manifestPath = resolve(values.manifest);
   const { manifest, digest: manifestDigest } = input ?? await readManifest(manifestPath, load);

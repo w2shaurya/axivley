@@ -1,3 +1,5 @@
+/** Checks Axivley's side selection when visibility ties or alternates between legs. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { reviewExtraction } from "@/lib/investigation/review-extraction";

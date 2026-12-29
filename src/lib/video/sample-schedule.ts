@@ -1,5 +1,11 @@
+/** Defines Axivley's deterministic clip sampling grid for extraction and example verification. */
+
 export const defaultSampleFps = 30;
 
+/**
+ * Convert duration in seconds and sampling frequency in Hz into frame times before the clip end.
+ * Round inference timestamps to integer milliseconds.
+ */
 export function getSampleSchedule(durationS: number, sampleFps = defaultSampleFps) {
   if (!Number.isFinite(durationS) || durationS <= 0) throw new RangeError("Invalid video duration.");
   if (!Number.isFinite(sampleFps) || sampleFps <= 0 || sampleFps > 1000) {

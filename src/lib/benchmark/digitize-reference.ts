@@ -1,3 +1,5 @@
+/** Validates the manual image landmarks used in Axivley's keyframe benchmark. */
+
 import { isNonnegativeInteger, isRecord, oneOf } from "./manifest";
 
 export const keyframes = ["neutral", "turning", "return"] as const;
@@ -5,6 +7,7 @@ export const movements = ["squat", "arm-raise"] as const;
 export const referenceViews = ["front", "side", "oblique", "back", "unknown"] as const;
 export const sides = ["left", "right"] as const;
 export const unavailableReasons = ["occluded", "cropped", "blurred", "unreadable", "no_complete_rep", "uncertain"] as const;
+/** Choose the manual reference subset, using additional squats in the fallback set. */
 export const digitizationClips = (fallback: boolean) => [
   "SQ_HO_01", "SQ_HO_04", ...(fallback ? ["SQ_HO_07", "SQ_HO_08"] : ["AR_HO_01", "AR_HO_04"]),
 ];
@@ -31,6 +34,7 @@ export type DigitizedClip = {
 };
 export type Digitization = { schemaVersion: "kinema.digitize.v1"; clips: DigitizedClip[] };
 
+/** List anatomical left and right joints required for the selected movement. */
 export function landmarkNames(movement: Movement): LandmarkName[] {
   return sides.flatMap(side => jointSets[movement].map(joint => `${side}_${joint}` as const));
 }
@@ -55,6 +59,10 @@ function validLandmark(point: unknown, width: number, height: number) {
     normalized(x) && normalized(y) && pixel(xPx, x, width) && pixel(yPx, y, height);
 }
 
+/**
+ * Check keyframe status and landmark coordinates against the recorded raster. Pixel values must
+ * agree with normalized positions.
+ */
 function validFrame(frame: unknown, movement: Movement): frame is FrameReference {
   if (!isRecord(frame) || !oneOf(frame.label, keyframes)) return false;
   if (frame.status === "pending") return hasKeys(frame, ["label", "status"]);
@@ -82,6 +90,7 @@ function validClip(clip: unknown): clip is DigitizedClip {
     frame.widthPx === captured[0].widthPx && frame.heightPx === captured[0].heightPx));
 }
 
+/** Require unique clips, ordered keyframes and consistent dimensions for captured manual references. */
 export function parseDigitization(value: unknown): Digitization {
   if (!isRecord(value) || value.schemaVersion !== "kinema.digitize.v1" || !hasKeys(value, ["schemaVersion", "clips"]) ||
     !Array.isArray(value.clips) || !value.clips.length || !value.clips.every(validClip) ||

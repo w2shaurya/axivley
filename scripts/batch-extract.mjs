@@ -1,3 +1,5 @@
+/** Runs Axivley's browser extraction across annotation requests and records resumable results. */
+
 import { mkdir, readdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -28,6 +30,10 @@ async function matchingVideo(root, split, clipId, source) {
   return { path, source, sourceFileName };
 }
 
+/**
+ * Choose a preferred MP4 when present or the raw clip otherwise. Verify held-out source bytes
+ * against the seal.
+ */
 export async function findVideo(root, entry, preferMp4, seal) {
   const split = splitDir(entry.split);
   const alternate = preferMp4 ? await matchingVideo(root, split, entry.clipId, "mp4") : null;
@@ -42,6 +48,7 @@ export async function findVideo(root, entry, preferMp4, seal) {
   return { path, identity: { ...identity, sourceVideoSha256 } };
 }
 
+/** Check report and pose destinations for collisions before planning new or resumed requests. */
 async function planJobs(values, input, output, selected, seal, load) {
   const { manifest, digest: manifestDigest } = input;
   const primary = primaryPaths(manifest.cases);
@@ -101,6 +108,7 @@ async function planJobs(values, input, output, selected, seal, load) {
   return { log, jobs };
 }
 
+/** Record each browser outcome and run optional parity checks against the completed log. */
 async function execute(values, selected, input, output, seal, load) {
   const { log, jobs } = await planJobs(values, input, output, selected, seal, load);
   const root = resolve(values["video-root"]);

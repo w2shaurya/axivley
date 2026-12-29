@@ -1,3 +1,5 @@
+/** Defines the compact session record Axivley saves and exposes to History. */
+
 import type { AssessmentObservation, MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
 import { armComparisonConvention, armComparisonMetrics } from "@/lib/biomechanics/arm-comparison";
@@ -36,14 +38,20 @@ export type SavedSessionRecord = {
   limitations: string[];
 };
 
+/** Map a saved movement and view to the protocol used for comparisons. */
 export function historyProtocolKey({ movement, requestedView }: PoseProtocol): ProtocolKey {
   return protocolKeyFor(movement, requestedView);
 }
 
+/** Detect blob, local file and video data URLs in text before saving. */
 export function includesMediaUrl(text: string) {
   return /\b(?:blob:|file:\/\/|data:video\/)/i.test(text);
 }
 
+/**
+ * Keep clip metadata, rep times, measurements and visible observations. Exclude video, landmarks
+ * and unconfirmed arm comparisons.
+ */
 export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, analysis: rawAnalysis, assessment: rawAssessment,
   comparison = { status: "not_applicable" } }: {
   id: string;
@@ -95,6 +103,10 @@ export function buildSavedSessionRecord({ id, savedAtIso, note, clip, quality, a
   };
 }
 
+/**
+ * Hide legacy paired arm readings unless both metrics have confirmed conventions. Preserve the
+ * original record.
+ */
 export function visibleSavedSession(session: SavedSessionRecord): SavedSessionRecord {
   const { summaryMetrics, observations } = session;
   if (!summaryMetrics.some(({ id }) => isArmComparisonMetric(id)) && !observations.some(({ id }) => isArmComparisonRule(id))) {

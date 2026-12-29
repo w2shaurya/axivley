@@ -1,4 +1,7 @@
-/** After npm run build and npm run start, run
+/**
+ * Regenerates Axivley's public front squat review and preview metadata from the approved blurred MP4.
+ *
+ * After npm run build and npm run start, run
  * node scripts/generate-front-squat.mjs http://127.0.0.1:3000
  * ffmpeg -i public/examples/front-squat/v1/demo.mp4 -ss 16.600 -frames:v 1 -vf scale=360:-2 -quality 85 public/examples/front-squat/v1/preview.webp
  */

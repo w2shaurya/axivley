@@ -1,3 +1,8 @@
+/**
+ * Defines Axivley's clip metadata and timestamped pose frames. Image coordinates are normalized
+ * with x right and y down. World landmarks use meters relative to the hip midpoint.
+ */
+
 import type { ClipMetadata } from "@/lib/video/local-video";
 
 export type PoseProtocol = {

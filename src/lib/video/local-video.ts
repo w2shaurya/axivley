@@ -1,3 +1,5 @@
+/** Handles Axivley's browser-local file checks, decoder lifecycle and frame seeks. */
+
 export const videoAccept = ".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm";
 
 export type ClipMetadata = {
@@ -7,10 +9,12 @@ export type ClipMetadata = {
   heightPx: number;
 };
 
+/** Strip directory components and control characters before displaying or exporting a clip name. */
 export function videoBasename(name: string) {
   return name.split(/[\\/]/).at(-1)?.replace(/[\u0000-\u001f\u007f]/g, "").trim() || "video";
 }
 
+/** Reject unsupported extensions and empty files before the browser attempts decoding. */
 export function validateVideoFile(file: File) {
   if (!/\.(mp4|mov|webm)$/i.test(file.name)) {
     throw new Error("Choose an MP4, MOV, or WebM video.");
@@ -18,6 +22,7 @@ export function validateVideoFile(file: File) {
   if (file.size === 0) throw new Error("This video file is empty.");
 }
 
+/** Prepare a muted inline decoder for a local URL without starting playback. */
 export function createVideoDecoder(url: string) {
   const video = document.createElement("video");
   video.muted = true;
@@ -27,6 +32,7 @@ export function createVideoDecoder(url: string) {
   return video;
 }
 
+/** Pause and detach the source so the browser can release decoder resources. */
 export function releaseVideoDecoder(video: HTMLVideoElement) {
   video.pause();
   video.removeAttribute("src");
@@ -37,6 +43,10 @@ const readinessTimeoutMs = 15_000;
 const seekToleranceS = 0.000_001;
 const mediaError = "This browser could not decode the video. Try another MP4, MOV, or WebM file.";
 
+/**
+ * Register readiness and cancellation handlers before initiating a seek. Clean up after success,
+ * error or timeout.
+ */
 function waitForVideo(
   video: HTMLVideoElement,
   ready: () => boolean,
@@ -75,6 +85,7 @@ function waitForVideo(
   });
 }
 
+/** Wait for metadata and require a positive finite duration in seconds and usable pixel dimensions. */
 export async function readClipMetadata(video: HTMLVideoElement, name: string, signal: AbortSignal): Promise<ClipMetadata> {
   await waitForVideo(video, () => video.readyState >= 1, signal, "The video took too long to open.");
   const { duration, videoWidth, videoHeight } = video;
@@ -84,6 +95,10 @@ export async function readClipMetadata(video: HTMLVideoElement, name: string, si
   return { fileName: videoBasename(name), durationS: duration, widthPx: videoWidth, heightPx: videoHeight };
 }
 
+/**
+ * Seek in seconds and wait for decoded data. Return the observed media clock in seconds or null if
+ * it is non-finite.
+ */
 export async function seekVideoFrame(video: HTMLVideoElement, targetS: number, signal: AbortSignal) {
   const atTarget = () => Math.abs(video.currentTime - targetS) <= seekToleranceS;
   const seekNeeded = !atTarget();

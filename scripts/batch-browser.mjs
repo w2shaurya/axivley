@@ -1,3 +1,5 @@
+/** Drives Axivley's production upload, analysis and pose download in isolated Chromium sessions. */
+
 import { mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { tmpdir } from "node:os";
@@ -24,6 +26,7 @@ function terminal(section) {
   return message ? { error: "inference" } : null;
 }
 
+/** Read displayed measurements and evidence from the page, including closed technical disclosures. */
 function renderedResults() {
   const tracking = document.querySelector("#diagnostics-title")?.closest("section");
   const analysis = document.querySelector('section[aria-label="Movement analysis"]');
@@ -64,6 +67,10 @@ function renderedResults() {
   };
 }
 
+/**
+ * Read exact values from the committed local review so rounded display text cannot affect parity
+ * checks.
+ */
 function completedSnapshot() {
   const anchor = document.querySelector("#diagnostics-title");
   const key = anchor && Object.keys(anchor).find(name => name.startsWith("__reactFiber$"));
@@ -97,6 +104,10 @@ function completedSnapshot() {
   return null;
 }
 
+/**
+ * Restrict requests to local reads and flag storage writes or sockets. Wait for pending
+ * interceptions before reporting the result.
+ */
 function guardRequests(devtools, sessionId, origin) {
   let violated = false;
   const pending = new Set();
@@ -130,6 +141,7 @@ async function downloadedBytes(directory, guid) {
   return readFile(join(directory, ready[0].name));
 }
 
+/** Match a download to the requesting frame and wait for its completed file before reading bytes. */
 async function downloadPose(devtools, page, context, directory, origin, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   let download;
@@ -171,6 +183,7 @@ async function downloadPose(devtools, page, context, directory, origin, timeoutM
   }
 }
 
+/** Retry transient download failures once in a fresh directory and preserve failure codes. */
 export async function runPoseDownloads(devtools, page, context, directory, origin, privateRun, timeoutMs = 60_000) {
   const downloadFailures = [];
   for (let i = 0; i < 2; i++) {
@@ -185,6 +198,10 @@ export async function runPoseDownloads(devtools, page, context, directory, origi
   return { stage: "download", downloadFailures };
 }
 
+/**
+ * Run a single production request with privacy checks and optional decoder diagnostics. Record
+ * stage failures and dispose of the browser context and temporary files.
+ */
 export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment, diagnostics = false) {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);

@@ -1,8 +1,11 @@
+/** Controls which paired arm results Axivley shows after guided review. */
+
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import type { MovementAnalysisResult } from "@/lib/biomechanics/types";
 import { armComparisonMetrics } from "@/lib/biomechanics/arm-comparison";
 import { armComparisonRules, type ArmComparisonDecision, type InvestigationState } from "./types";
 
+/** Require both measurement support and completed confirmations before showing a paired comparison. */
 export function armComparisonDecision(state: InvestigationState): ArmComparisonDecision {
   if (state.comparisonSupport === "not_applicable") return { status: "not_applicable" };
   if (state.comparisonSupport === "unavailable") return { status: "withheld",
@@ -18,9 +21,12 @@ export function armComparisonDecision(state: InvestigationState): ArmComparisonD
   return { status: "withheld", notice: "Left-to-right comparison is withheld until the movement plane and visibility are confirmed." };
 }
 
+/** Identify summary metrics that require paired arm confirmation. */
 export const isArmComparisonMetric = (id: string) => armComparisonMetrics.some(metric => metric === id);
+/** Identify observations that depend on a confirmed arm comparison. */
 export const isArmComparisonRule = (id: string) => armComparisonRules.some(rule => rule === id);
 
+/** Filter unconfirmed paired readings and observations without changing the underlying analysis. */
 export function visibleMovementReview(analysis: MovementAnalysisResult, assessment: MovementAssessmentResult,
   comparison: ArmComparisonDecision) {
   if (comparison.status === "confirmed" && analysis.armComparison?.eligibleReps.length) return { analysis, assessment };

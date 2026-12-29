@@ -1,8 +1,14 @@
+/** Checks Axivley's browser review against offline replay of the same pose export. */
+
 import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { protocols } from "@/lib/pose/protocols";
 import { type BenchmarkCase, isRecord } from "./manifest";
 import { parsePoseExport } from "./readPose";
 
+/**
+ * Recompute the comparison snapshot after checking the requested protocol and reference times
+ * against clip duration.
+ */
 export function replayParityCase(entry: BenchmarkCase, input: unknown) {
   const extraction = parsePoseExport(input);
   const { movement, requestedView } = protocols[entry.requestedProtocol];
@@ -32,6 +38,7 @@ export const missingPairReasons = [
 ] as const;
 export type MissingPairReason = typeof missingPairReasons[number];
 
+/** Report exact field paths for mismatches, including array order and object shape. */
 function differences(browser: unknown, replay: unknown, path: string): string[] {
   if (browser === replay) return [];
   if (Array.isArray(browser) && Array.isArray(replay)) {
@@ -46,6 +53,10 @@ function differences(browser: unknown, replay: unknown, path: string): string[] 
   return [path || "snapshot"];
 }
 
+/**
+ * Require matching configuration and rule versions before comparing exact results. Treat
+ * unavailable snapshots as missing pairs.
+ */
 export function compareParity(browser: unknown, replay: ReturnType<typeof replayParityCase>) {
   if (!isRecord(browser)) return { status: "missing" as const, reason: "browser_snapshot_missing" as const };
   if (browser.configVersion !== replay.configVersion || browser.rulesVersion !== replay.rulesVersion) {

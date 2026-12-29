@@ -1,3 +1,5 @@
+/** Builds Axivley's aligned measurement traces and rep summaries from supported samples. */
+
 import { peakIndex } from "./cycles";
 import { quantile, smoothSignal } from "./signal";
 import type { Context, Rep, RepValue, Sample, Series, SummaryMetric } from "./types";
@@ -13,7 +15,10 @@ export function series(ctx: Context, id: string, label: string, units: Series["u
   };
 }
 
-/** Median over complete repetitions in the metric's original image reference, signed units and clip ms. */
+/**
+ * Take the median of available complete-rep values in the original signed units. Mark the summary
+ * partial when a complete rep lacks a reading.
+ */
 export function summarize(reps: Rep[], repValues: RepValue[], id: string, label: string,
   units: SummaryMetric["units"], convention: string): SummaryMetric {
   const complete = repValues.filter((_, i) => reps[i].status === "complete");
@@ -24,7 +29,10 @@ export function summarize(reps: Rep[], repValues: RepValue[], id: string, label:
   return { ...meta, status, value };
 }
 
-/** Per-rep extrema of filtered image measurements in %, pp or °, with original sign and clip time in ms. */
+/**
+ * Find observed extrema in filtered image traces, preserving sign and clip time in milliseconds.
+ * An unresolved gap withholds the peak.
+ */
 export function peaks(trace: Series, reps: Rep[], convention: string, absolute = false): SummaryMetric {
   let start = 0, end = 0;
   const observed = trace.smoothed.map((value, i) => trace.raw[i] === null ? null : value);

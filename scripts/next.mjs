@@ -1,3 +1,8 @@
+/**
+ * Runs Axivley's Next.js commands with telemetry disabled and identifies final benchmark builds by
+ * commit.
+ */
+
 import { randomUUID } from "node:crypto";
 import { gitState, runCli } from "./benchmark-files.mjs";
 

@@ -1,3 +1,8 @@
+/**
+ * Measures Axivley's arm raises in the image plane and builds rep-level elevation and timing
+ * summaries.
+ */
+
 import { detectCycles, neutralIndices } from "./cycles";
 import { armComparisonConvention, armComparisonSupport } from "./arm-comparison";
 import { angleABC, joints, trunkAngle, verticalAngle } from "./geometry";
@@ -8,6 +13,10 @@ import type { Context, Measures, Pipeline, Rep, Series, Side, SummaryMetric, Tra
 const elevationConvention = "Peak projected elevation from image down. Arm at side is 0° and overhead is 180°.";
 const torsoConvention = "Peak projected upper-arm angle from the same-side shoulder-to-hip line. Down along the torso is 0° and overhead along the torso is 180°.";
 
+/**
+ * Measure shoulder-to-elbow elevation in degrees from image down. A missing wrist reduces
+ * confidence without removing the angle.
+ */
 function elevation(ctx: Context, side: Side) {
   const j = joints[side], reduced: number[] = [];
   const raw = ctx.frames.map((f, i) => {
@@ -24,6 +33,10 @@ function elevation(ctx: Context, side: Side) {
   return trace;
 }
 
+/**
+ * Measure unsigned degrees between the upper arm and same-side torso, with zero along the
+ * shoulder-to-hip line.
+ */
 function torsoRelative(ctx: Context, side: Side) {
   const j = joints[side];
   const raw = ctx.frames.map(frame => {
@@ -35,6 +48,10 @@ function torsoRelative(ctx: Context, side: Side) {
     { landmarks: [j.shoulder, j.elbow, j.hip], range: "unsigned-angle" });
 }
 
+/**
+ * Subtract right from left for eligible peaks in degrees or milliseconds. A positive time means
+ * the left arm peaked later.
+ */
 function difference(reps: Rep[], left: SummaryMetric, right: SummaryMetric, field: "value" | "timestampMs", eligible: Set<number>) {
   const values = reps.map(({ repIndex }, i) => {
     const a = left.repValues[i][field], b = right.repValues[i][field];
@@ -81,6 +98,7 @@ function withTorsoAngles(result: Measures, ctx: Context, sides: readonly Side[])
   return result;
 }
 
+/** Prefer the bilateral mean when supported. A fallback must follow one arm throughout the clip. */
 function frontCountingTrace(ctx: Context, mean: Series, left: Series, right: Series) {
   const sufficient = coverage(mean.raw) >= ctx.config.minTraceCoverage;
   const cropped = (trace: Series, side: Side) => ctx.outOfFrame?.some((indices, i) => trace.raw[i] === null &&

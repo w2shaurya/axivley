@@ -1,8 +1,14 @@
+/** Builds Axivley's annotation templates from reserved benchmark slots. */
+
 import { type AnnotationManifest, type BenchmarkCase, normalizeBenchmarkSplit, parseAnnotationManifest } from "./manifest";
 
 import { development, heldOut, tuning, type Target } from "./catalog-slots";
 export { catalogSplit } from "./catalog-slots";
 
+/**
+ * Create unlabeled primary requests with split-specific pose paths. The held-out fallback uses the
+ * first 24 slots.
+ */
 export function catalogCases(target: Target, fallback = false): BenchmarkCase[] {
   const slots = target === "dev-tuning" ? [...development, ...tuning] : fallback ? heldOut.slice(0, 24) : heldOut;
   return slots.map(slot => ({
@@ -12,9 +18,14 @@ export function catalogCases(target: Target, fallback = false): BenchmarkCase[] 
   }));
 }
 
+/** Identify one request by clip ID and requested protocol so cross-view cases stay distinct. */
 export const caseKey = ({ clipId, requestedProtocol }: Pick<BenchmarkCase, "clipId" | "requestedProtocol">) =>
   `${clipId}/${requestedProtocol}`;
 
+/**
+ * Preserve existing annotations and add missing catalog requests. Reject conflicting primary roles
+ * or splits.
+ */
 export function scaffoldManifest(target: Target, fallback: boolean, existing?: AnnotationManifest): AnnotationManifest {
   const cases = [...existing?.cases ?? []];
   const slots = catalogCases(target, fallback);

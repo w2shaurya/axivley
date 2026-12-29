@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's benchmark split enforcement, sealed inputs, unavailable cases and
+ * counterfactual replay labels.
+ */
+
 // @vitest-environment node
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";

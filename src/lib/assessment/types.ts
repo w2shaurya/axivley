@@ -1,3 +1,8 @@
+/**
+ * Defines Axivley's rule outcomes, measurement evidence and replay targets shared by reviews and
+ * reports.
+ */
+
 import type { AssessmentRulesConfig } from "./config";
 
 export const ruleLabels = {

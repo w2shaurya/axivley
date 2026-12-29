@@ -1,3 +1,5 @@
+/** Scores Axivley's generated or recorded cases and writes benchmark reports. */
+
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -8,6 +10,10 @@ import { requireHeldOutSeal } from "./lock-heldout.mjs";
 
 const privateRoot = resolve("benchmarks/private");
 
+/**
+ * Use sealed browser attempts for official scoring. Label optional reuse of primary poses for
+ * exploratory cross-view requests.
+ */
 async function readPrivateBenchmark(values, load) {
   const manifestPath = resolve(values.manifest ?? join(privateRoot, "annotations.v1.json"));
   const { manifest, digest } = await readManifest(manifestPath, load);
@@ -59,6 +65,10 @@ function validateReportName(stem) {
   requireValue(/^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(stem), "Use letters, digits, underscores, or hyphens for the report name.");
 }
 
+/**
+ * Create JSON and Markdown reports under the benchmark report directory without overwriting
+ * existing files.
+ */
 export async function saveReports(stem, report, markdown, root = privateRoot) {
   validateReportName(stem);
   try {

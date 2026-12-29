@@ -1,3 +1,8 @@
+/**
+ * Defines Axivley's versioned measurement settings for visibility, filtering, view checks and
+ * cycle detection.
+ */
+
 import { lowVisibility } from "@/lib/pose/quality";
 
 export type CycleThresholds = Readonly<{ entry: number; returnBand: number }>;

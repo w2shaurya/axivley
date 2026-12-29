@@ -1,3 +1,5 @@
+/** Generates deterministic pose sequences for Axivley's tests, benchmarks and synthetic example. */
+
 import type { Side } from "@/lib/biomechanics/types";
 import type { PoseExtractionResult, PoseLandmarkPoint, PoseProtocol } from "@/lib/pose/types";
 
@@ -17,12 +19,20 @@ export const centers = [60, 150, 240];
 export const motionRadiusFrames = 36;
 
 // The quadratic neighborhoods give each peak an exact value after quadratic filtering.
+/**
+ * Return a unitless motion envelope at a frame index, peaking at each rep center and reaching zero
+ * outside the motion window.
+ */
 export function motion(i: number) {
   const distance = Math.min(...centers.map(c => Math.abs(c - i))) / motionRadiusFrames;
   if (distance >= 1) return 0;
   return distance < 0.5 ? 1 - 2 * distance ** 2 : 2 * (1 - distance) ** 2;
 }
 
+/**
+ * Build a synthetic clip on the 30 Hz grid with normalized image coordinates and configurable
+ * movement, view and motion.
+ */
 export function fixture(movement: PoseProtocol["movement"], requestedView: PoseProtocol["requestedView"],
   options: Options = {}): PoseExtractionResult {
   const widthPx = options.landscape ? 1920 : 1080, heightPx = options.landscape ? 1080 : 1920;
@@ -40,6 +50,10 @@ export function fixture(movement: PoseProtocol["movement"], requestedView: PoseP
   };
 }
 
+/**
+ * Project synthetic joints from pixel positions into normalized image coordinates, with x right
+ * and y down.
+ */
 function pose(i: number, movement: PoseProtocol["movement"], view: PoseProtocol["requestedView"],
   options: Options, width: number, height: number) {
   const front = view === "front", squat = movement === "squat", d = options.facing === "left" ? -1 : 1;

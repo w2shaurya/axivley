@@ -1,3 +1,5 @@
+/** Runs Axivley's local MediaPipe extraction on a paused browser video decoder. */
+
 import type { PoseLandmarker, PoseLandmarkerResult } from "@mediapipe/tasks-vision";
 import { dependencies } from "../../../package.json";
 import { observeDecoder } from "@/lib/video/decoder-diagnostics";
@@ -25,6 +27,7 @@ type ExtractionOptions = {
   onProgress: (progress: ExtractionProgress) => void;
 };
 
+/** Cache the runtime and clear a failed initialization so a later extraction can retry. */
 function getVision() {
   visionPromise ??= import("@mediapipe/tasks-vision").then(async (vision) => ({
     vision,
@@ -36,6 +39,7 @@ function getVision() {
   return visionPromise;
 }
 
+/** Start a fresh video tracker for each clip, preferring GPU and falling back to CPU unless canceled. */
 async function startLandmarker(signal: AbortSignal) {
   const started = performance.now();
   try {
@@ -68,6 +72,10 @@ async function startLandmarker(signal: AbortSignal) {
 }
 
 type SdkPoint = Omit<PoseLandmarkPoint, "presence"> & { presence?: number };
+/**
+ * Require all 33 finite landmarks. Preserve missing presence as null and keep the source
+ * coordinate frame.
+ */
 function points(input: readonly SdkPoint[] | undefined) {
   if (input?.length !== 33) return undefined;
   if (input.some(({ x, y, z, visibility }) => ![x, y, z, visibility].every(Number.isFinite))) return undefined;
@@ -83,6 +91,10 @@ function poseFrame(result: PoseLandmarkerResult, frameIndex: number, timestampMs
   return { frameIndex, timestampMs, detected: true, landmarks, ...(worldLandmarks && { worldLandmarks }) };
 }
 
+/**
+ * Seek in seconds and run inference at requested integer milliseconds. Keep observed decoder times
+ * separate and release resources on exit.
+ */
 async function runExtraction({
   signal, onProgress, protocol, url, fileName, sampleFps = defaultSampleFps,
 }: ExtractionOptions): Promise<PoseExtractionResult> {
@@ -143,6 +155,10 @@ async function runExtraction({
   }
 }
 
+/**
+ * Queue a cancellable extraction behind any active tracker. A rejected run does not block the next
+ * clip.
+ */
 export function extractPose(options: ExtractionOptions) {
   // Keep graph initialization serial when a clip is cleared or replaced during startup.
   const run = extractionTail.then(() => runExtraction(options));

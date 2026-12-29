@@ -1,3 +1,5 @@
+/** Reconstructs Axivley's front squat review from compatible History summaries. */
+
 import { frontSquatReview } from "../assessment/front-squat";
 import type { SavedSessionRecord } from "./record";
 
@@ -14,6 +16,10 @@ const definitions: Record<string, [string, string]> = {
   hipChangeAtOffsetPeak: ["pp", "Signed change from neutral hip alignment at the largest-magnitude hip offset from the ankle midpoint, in percentage points. Left is positive."],
 };
 
+/**
+ * Use complete reps and recognized definitions only. Match percent offsets and percentage-point
+ * changes by clip time in milliseconds, including legacy v8.5 records.
+ */
 export function savedFrontSquat(session: SavedSessionRecord) {
   const { protocol, rulesVersion, configVersion, assessmentStatus } = session;
   if (protocol.movement !== "squat" || protocol.requestedView !== "front" ||

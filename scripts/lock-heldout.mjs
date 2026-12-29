@@ -1,3 +1,5 @@
+/** Seals Axivley's held-out inputs and verifies their identity before extraction or scoring. */
+
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -26,6 +28,7 @@ async function videoInventory(root, directory, clipIds) {
   return inventory;
 }
 
+/** Collect the manifest and available video paths for the held-out catalog before hashing. */
 async function inventory(root, manifestPath, load) {
   const relativeManifest = subpath(root, manifestPath);
   requireValue(!/[\r\n]/u.test(relativeManifest) && /\.json$/iu.test(relativeManifest), "Use a JSON manifest under the held-out directory.");
@@ -43,6 +46,10 @@ async function inventory(root, manifestPath, load) {
   return { relativeManifest, manifestDigest: digest, cases: manifest.cases, paths: [relativeManifest, ...raw.values(), ...mp4.values()].sort() };
 }
 
+/**
+ * Read the draft or final header and reject duplicate paths, invalid digests and mismatched
+ * deployment commits.
+ */
 function parseSeal(text) {
   const [header, gitLine, manifestLine, ...lines] = text.trimEnd().split(/\r?\n/u);
   const final = header === finalHeader;
@@ -75,6 +82,10 @@ async function digitizationInput(root, path, manifest, load) {
   }
 }
 
+/**
+ * Verify the sealed inventory and checkout identity, checking deployment and digitization details
+ * when required.
+ */
 export async function verifyLock(file, directory, load, options = {}) {
   const { manifestPath, manifestDigest, requireClean, requireFinal, digitizePath } = options;
   const root = resolve(directory);
@@ -105,6 +116,10 @@ export async function verifyLock(file, directory, load, options = {}) {
     cases: current.cases, manifestDigest: current.manifestDigest };
 }
 
+/**
+ * Require an explicit held-out flag and a verified seal for any held-out request. Other splits
+ * need no seal.
+ */
 export async function requireHeldOutSeal(cases, values, manifestDigest, load, options = {}) {
   const containsHeldOut = cases.some(entry => entry.split === "held-out");
   if (!containsHeldOut) return null;

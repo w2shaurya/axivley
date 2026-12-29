@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's saved front squat evidence across v8.5 and v8.6, including missing references
+ * and mismatched times.
+ */
+
 import { expect, it } from "vitest";
 import { savedFrontSquat } from "./front-squat";
 import { currentFrontSquat, legacyFrontSquat } from "./history-fixture.test-support";

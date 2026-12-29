@@ -1,3 +1,5 @@
+/** Checks Axivley's opt-in storage, recovery, export and deletion behavior across saved versions. */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assessMovementAnalysis } from "@/lib/assessment/assess";
 import { fixture, frontSquatOffsets, shallowFrontSquat } from "@/lib/biomechanics/__tests__/fixtures";

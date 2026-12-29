@@ -1,3 +1,5 @@
+/** Checks Axivley's analysis pipeline for partial reps, tracking loss and measurement eligibility. */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { defaultConfig } from "../config";

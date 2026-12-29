@@ -1,3 +1,5 @@
+/** Summarizes whole-pose tracking for Axivley's review and pose export. */
+
 import { coreLandmarks, type PoseExtractionResult } from "./types";
 
 export const lowVisibility = 0.5;
@@ -33,6 +35,10 @@ export type PoseQualitySummary = {
   }[];
 };
 
+/**
+ * Measure detection coverage, edge proximity and core landmark visibility. Report ratios as
+ * fractions and the longest detection gap in clip milliseconds.
+ */
 export function evaluatePoseQuality({ frames, clip }: PoseExtractionResult): PoseQualitySummary {
   const sums = coreLandmarks.map(() => ({ total: 0, low: 0 }));
   let detected = 0;

@@ -1,3 +1,5 @@
+/** Provides Chromium DevTools sessions and page helpers for Axivley's browser checks. */
+
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -19,6 +21,7 @@ const browserCandidates = {
   linux: ["/usr/bin/google-chrome", "/usr/bin/microsoft-edge", "/usr/bin/chromium", "/usr/bin/chromium-browser"],
 };
 
+/** Use the supplied executable or locate an installed Chromium browser for the current platform. */
 export async function findBrowser(override) {
   if (override) return override;
   for (const candidate of browserCandidates[process.platform] ?? []) {
@@ -27,6 +30,7 @@ export async function findBrowser(override) {
   throw new Error("Pass --browser with an installed Chromium executable.");
 }
 
+/** Poll for a truthy result until the timeout in milliseconds, then report the pending condition. */
 export async function waitFor(description, check, timeoutMs = 12_000) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
@@ -37,6 +41,10 @@ export async function waitFor(description, check, timeoutMs = 12_000) {
   throw new Error(`Timed out waiting for ${description}.`);
 }
 
+/**
+ * Route protocol responses by request ID and browser events by session. Reject pending calls when
+ * the socket closes.
+ */
 class DevTools {
   #socket;
   #nextId = 0;
@@ -100,6 +108,10 @@ async function connectBrowser(profile, browserProcess) {
   return new DevTools(socket);
 }
 
+/**
+ * Launch Chromium with a temporary profile and close the browser and remove its profile after the
+ * callback.
+ */
 export async function withBrowser(executable, run, { args = [] } = {}) {
   const tempRoot = await realpath(tmpdir());
   const profile = await mkdtemp(join(tempRoot, "kinema-browser-smoke-"));
@@ -136,6 +148,10 @@ export async function withBrowser(executable, run, { args = [] } = {}) {
   }
 }
 
+/**
+ * Bind DevTools commands and page evaluation to a target session. Navigation can invalidate the
+ * execution context.
+ */
 export function pageFor(devtools, session) {
   const send = (method, params) => devtools.send(method, params, session);
   async function evaluate(fn, ...args) {
@@ -153,6 +169,10 @@ export function pageFor(devtools, session) {
   return { send, evaluate };
 }
 
+/**
+ * Require a loopback HTTP origin and check the production content security policy before running
+ * browser checks.
+ */
 export async function productionOrigin(url) {
   const base = new URL(url);
   assert.ok(base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname) &&

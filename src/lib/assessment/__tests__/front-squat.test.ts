@@ -1,3 +1,5 @@
+/** Checks Axivley's front squat thresholds, same-frame changes and independent hip excursion times. */
+
 import { expect, it } from "vitest";
 import { frontReviewFixture, frontSquatOffsets, motion, obscure, run } from "../../biomechanics/__tests__/fixtures";
 import { evaluatePoseQuality } from "../../pose/quality";

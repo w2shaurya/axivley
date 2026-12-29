@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's benchmark tools for safe paths, report preservation, download retries and
+ * failure reporting.
+ */
+
 // @vitest-environment node
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";

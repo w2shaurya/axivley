@@ -1,3 +1,5 @@
+/** Checks Axivley's example asset integrity, exact review reproduction and synthetic fallback. */
+
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";

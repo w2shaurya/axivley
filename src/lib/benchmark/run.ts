@@ -1,3 +1,5 @@
+/** Runs Axivley's review against annotated cases and aggregates benchmark results. */
+
 import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { protocols } from "@/lib/pose/protocols";
 import type { BenchmarkCase } from "./manifest";
@@ -5,6 +7,10 @@ import { caseOutcomes, outcomeTotals } from "./outcomes";
 import { parsePoseExport } from "./readPose";
 import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeSignedTiming, summarizeTiming } from "./timing";
 
+/**
+ * Check movement and reference times against the clip. Replay with the requested view, including
+ * counterfactual requests.
+ */
 function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeof parsePoseExport>) {
   const { movement, requestedView } = protocols[entry.requestedProtocol];
   if (extraction.clip.movement !== movement) throw new Error("The requested movement differs from the pose export.");
@@ -50,6 +56,10 @@ function failedPrediction(failureReason: FailureReason) {
   };
 }
 
+/**
+ * Compare eligible counts and timings with available references. Keep failed or withheld results
+ * distinct from a measured zero.
+ */
 export function scoreBenchmarkCase(entry: BenchmarkCase,
   prediction: ReturnType<typeof analyzeBenchmarkCase> | ReturnType<typeof failedPrediction>, poseSource?: PoseSource) {
   const available = prediction.outcome === "completed";
@@ -79,10 +89,12 @@ export function scoreBenchmarkCase(entry: BenchmarkCase,
   };
 }
 
+/** Preserve a failed request and its reference data in the scoring denominator. */
 export function failedBenchmarkCase(entry: BenchmarkCase, reason: FailureReason) {
   return scoreBenchmarkCase(entry, failedPrediction(reason));
 }
 
+/** Validate an exported pose before scoring. Record invalid input as a failed case. */
 export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
   let extraction;
   try {
@@ -93,6 +105,7 @@ export function runBenchmarkCase(entry: BenchmarkCase, input: unknown) {
   return runParsedBenchmarkCase(entry, extraction);
 }
 
+/** Score a validated extraction with its pose source and requested protocol. */
 export function runParsedBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeof parsePoseExport>, poseSource?: PoseSource) {
   return scoreBenchmarkCase(entry, analyzeBenchmarkCase(entry, extraction), poseSource);
 }
@@ -147,6 +160,10 @@ function qualitySummary(clips: readonly ClipBenchmark[]) {
   };
 }
 
+/**
+ * Separate expected counts from expected refusals so missing predictions cannot inflate count
+ * accuracy.
+ */
 function countByExpectation(clips: readonly ClipBenchmark[]) {
   const expectWithhold = (clip: ClipBenchmark) => clip.referenceCountEligible === false ||
     protocols[clip.requestedProtocol].movement === "arm-raise" &&
@@ -168,6 +185,10 @@ function countByExpectation(clips: readonly ClipBenchmark[]) {
   return { expectedToCount: summarize(count, false), expectedToWithhold: summarize(withhold, true) };
 }
 
+/**
+ * Summarize counts, view and quality outcomes, rule coverage and matched rep timing for the
+ * supplied cases.
+ */
 export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const failures = clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : []);
   const countCases = clips.filter(clip => clip.expectedCount !== null);
@@ -208,6 +229,7 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   };
 }
 
+/** Report all requests, one primary case per clip and cross-view requests with their pose sources. */
 export function buildBenchmarkReport(clips: readonly ClipBenchmark[]) {
   const primary = new Map<string, ClipBenchmark>();
   for (const clip of clips) {

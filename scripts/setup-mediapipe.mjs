@@ -1,3 +1,8 @@
+/**
+ * Prepares Axivley's pinned MediaPipe runtime and verifies the local pose model before development
+ * or build.
+ */
+
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

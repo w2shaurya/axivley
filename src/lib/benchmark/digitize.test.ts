@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's manual keyframe validation, nearest-frame ties and landmark errors in pixels
+ * and normalized units.
+ */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { digitizationReport, formatDigitizationMarkdown, landmarkError, scoreDigitizedClip } from "./digitize";

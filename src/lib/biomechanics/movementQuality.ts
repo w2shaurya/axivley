@@ -1,9 +1,15 @@
+/** Checks the landmark chains Axivley needs for each movement and limits unsupported measurements. */
+
 import { isInFrame } from "@/lib/pose/image-support";
 import { trackingThresholds, type PoseQualitySummary } from "@/lib/pose/quality";
 import type { PoseExtractionResult, PoseFrame } from "@/lib/pose/types";
 import type { ChainSupport, MovementBlock, MovementQuality, MovementQualityReason, MovementQualityScope, TrackingSource } from "./types";
 import { chainIndices, visibilityScore } from "./viewCheck";
 
+/**
+ * Count supported frames and measure the longest gap in milliseconds, including any gap through
+ * the clip end.
+ */
 function supportWindow(frames: PoseFrame[], supported: boolean[], endMs: number) {
   let supportedFrameCount = 0, maxUnsupportedGapMs = 0;
   let start: number | undefined;

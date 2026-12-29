@@ -1,3 +1,8 @@
+/**
+ * Checks Axivley's scoring, timing matches, rule outcomes and aggregation across primary and
+ * cross-view requests.
+ */
+
 // @vitest-environment node
 import { expect, test } from "vitest";
 import { frontReviewFixture, frontSquatOffsets, obscure } from "@/lib/biomechanics/__tests__/fixtures";

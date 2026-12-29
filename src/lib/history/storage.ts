@@ -1,3 +1,5 @@
+/** Manages Axivley's opt-in History summaries in browser storage and notifies subscribers. */
+
 import { historySchemaVersion, visibleSavedSession, type SavedSessionRecord } from "./record";
 import { isSavedSessionRecord } from "./validate";
 
@@ -19,6 +21,10 @@ export const historyStorageMessages = {
   recovered: "Some saved history could not be read. You can export the readable sessions or clear the saved history.",
 } as const;
 
+/**
+ * Read the raw storage value. Null means no saved history and undefined means storage is
+ * unavailable.
+ */
 export function readHistorySnapshot(): HistorySnapshot {
   if (typeof window === "undefined") return undefined;
   try {
@@ -28,6 +34,10 @@ export function readHistorySnapshot(): HistorySnapshot {
   }
 }
 
+/**
+ * Validate records without writing back. Keep the first valid record per ID and report partial
+ * recovery.
+ */
 export function decodeHistorySnapshot(snapshot: HistorySnapshot): HistoryRead {
   if (snapshot === undefined) return { status: "unavailable", sessions: [] };
   if (snapshot === null) return { status: "ready", sessions: [] };
@@ -49,6 +59,7 @@ export function decodeHistorySnapshot(snapshot: HistorySnapshot): HistoryRead {
   return { status: "recovered", sessions: [] };
 }
 
+/** Read and validate the current browser History snapshot. */
 export function loadSavedSessions() {
   return decodeHistorySnapshot(readHistorySnapshot());
 }
@@ -57,10 +68,12 @@ function serializeHistory(sessions: readonly SavedSessionRecord[]) {
   return JSON.stringify({ schemaVersion: historySchemaVersion, sessions });
 }
 
+/** Export valid summaries with only visible arm comparisons in the existing History format. */
 export function buildHistoryExportJson(sessions: readonly SavedSessionRecord[]) {
   return serializeHistory(sessions.filter(isSavedSessionRecord).map(visibleSavedSession));
 }
 
+/** Listen for changes in this tab and other tabs. Return a cleanup function for both listeners. */
 export function subscribeToHistory(onChange: () => void) {
   function onStorage(event: StorageEvent) {
     if (event.key === historyStorageKey || event.key === null) onChange();
@@ -73,6 +86,10 @@ export function subscribeToHistory(onChange: () => void) {
   };
 }
 
+/**
+ * Use a browser lock when available to serialize updates. Notify subscribers after a successful
+ * write and distinguish quota failures.
+ */
 async function writeHistory(write: (storage: Storage) => void): Promise<HistoryWrite> {
   if (typeof window === "undefined") return { status: "unavailable" };
   const commit = () => {
@@ -88,6 +105,7 @@ async function writeHistory(write: (storage: Storage) => void): Promise<HistoryW
   }
 }
 
+/** Validate the summary before saving and skip IDs already present in storage. */
 export async function saveSessionRecord(record: SavedSessionRecord): Promise<HistoryWrite> {
   if (!isSavedSessionRecord(record)) return { status: "invalid" };
   return writeHistory((storage) => {
@@ -97,6 +115,7 @@ export async function saveSessionRecord(record: SavedSessionRecord): Promise<His
   });
 }
 
+/** Remove one matching summary and clear the storage key when the final record is deleted. */
 export function deleteSavedSession(id: string) {
   return writeHistory((storage) => {
     const { sessions } = decodeHistorySnapshot(storage.getItem(historyStorageKey));
@@ -107,6 +126,7 @@ export function deleteSavedSession(id: string) {
   });
 }
 
+/** Remove the entire History entry, including unreadable records. */
 export function clearSavedSessions() {
   return writeHistory((storage) => storage.removeItem(historyStorageKey));
 }

@@ -1,8 +1,14 @@
+/** Loads Axivley's TypeScript benchmark helpers in Node for the standalone labeling server. */
+
 import { registerHooks } from "node:module";
 
 const source = new URL("../src/", import.meta.url);
 
 // Resolve the checkout's extensionless imports without loading Vite or changing the app.
+/**
+ * Resolve checkout aliases and extensionless TypeScript imports during the callback. Remove the
+ * hooks on exit.
+ */
 export async function withNativeBenchmarkModules(run) {
   const hooks = registerHooks({
     resolve(specifier, context, next) {

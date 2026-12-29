@@ -1,7 +1,16 @@
+/**
+ * Accounts for Axivley's observations, suppressed rules and measurement availability in benchmark
+ * reports.
+ */
+
 import type { MovementAssessmentResult } from "@/lib/assessment/types";
 import type { SummaryMetric } from "@/lib/biomechanics/types";
 import type { ClipBenchmark } from "./run";
 
+/**
+ * Separate neutral observations, within-band results and suppressions. Exclude view-only and
+ * partial suppressions from the applicable rule count.
+ */
 export function caseOutcomes(assessment?: MovementAssessmentResult, metrics: readonly SummaryMetric[] = []) {
   const observations = assessment?.observations ?? [];
   const observed = new Set<string>(observations.map(item => item.id));
@@ -27,6 +36,7 @@ export function caseOutcomes(assessment?: MovementAssessmentResult, metrics: rea
   };
 }
 
+/** Aggregate rule and measurement counts across the supplied cases, retaining suppression reasons. */
 export function outcomeTotals(clips: readonly ClipBenchmark[]) {
   const suppressions = clips.flatMap(clip => clip.ruleSuppressions);
   const byReason: Record<string, number> = {};
