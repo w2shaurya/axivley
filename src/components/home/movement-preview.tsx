@@ -1,26 +1,18 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatTime } from "@/components/assess/analysis-view-model";
-import { markedKnee } from "@/components/assess/front-squat-presentation";
-import { SampleSkeleton } from "@/components/assess/sample-skeleton";
-import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
-import { loadSampleSession } from "@/lib/sample/session";
+import Image from "next/image";
+import { preview } from "@/lib/sample/preview";
 import { sampleHref } from "@/lib/sample/source";
 
 export function SampleMovementPreview() {
-  const { result, analysis, assessment } = loadSampleSession(0);
-  const observation = assessment.observations.find(item => item.id === "front_squat_knee_medial_offset");
-  const evidence = observation?.jumpTarget;
-  if (!evidence || analysis.completeRepCount === null) return null;
-  const frame = findNearestPoseFrame(result.frames, evidence.timestampMs);
-  if (!frame?.detected || frame.timestampMs !== evidence.timestampMs) return null;
-  const side = markedKnee(assessment.frontSquat, evidence.timestampMs);
 
   return (
-    <MovementPreview title="Front squat" label="Synthetic example" href={sampleHref}
-      count={analysis.completeRepCount} rep={evidence.repIndex} timestampMs={frame.timestampMs}
-      observation={observation.title} reference={side && `${side === "right" ? "Right" : "Left"} knee and ankle`}>
-      <SampleSkeleton frame={frame} width={result.clip.widthPx} height={result.clip.heightPx} variant="preview" kneeSide={side} />
+    <MovementPreview title="Front squat" label="Face-blurred video" href={sampleHref}
+      count={preview.count} rep={preview.repIndex} timestampMs={preview.timestampMs}
+      observation={preview.title} reference="Hip and ankle midpoints">
+      <Image src="/examples/front-squat/v1/preview.webp" width={360} height={640} unoptimized
+        className="w-full rounded-control" alt="Front squat at the marked frame, with the face blurred" />
     </MovementPreview>
   );
 }

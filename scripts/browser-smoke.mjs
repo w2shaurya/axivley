@@ -53,7 +53,7 @@ function monitor(devtools, session, origin) {
     const { pathname, search, hash } = new URL(url);
     const isSampleLaunch = pathname === "/assess" && search === "?sample=front-squat";
     sampleLaunchSeen ||= isSampleLaunch;
-    const allowed = !hash && (!search || isSampleLaunch);
+    const allowed = !hash && (!search || isSampleLaunch || (pathname === "/assess" && search === "?sample=front-squat-synthetic"));
     if (!allowed || containsNote(url)) fail("leaks", "Unexpected app navigation URL");
   }
   function remote(url) {
@@ -176,6 +176,19 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await waitFor("Home load", () => page.evaluate(() => document.readyState === "complete"));
   await assertLayout(page, width, "Home");
   await page.click(sampleLink, "Try an example");
+  const videoReplay = 'section[aria-label="Video replay"]';
+  await page.see("real video evidence", videoReplay, "16.600 s");
+  assert.ok(await page.evaluate(() => {
+    const video = document.querySelector("video");
+    return video.paused && !video.autoplay && video.currentTime === 16.6 &&
+      document.querySelector('input[type="range"]').value === "16.6" &&
+      document.querySelector('tr[aria-current="true"] th')?.getAttribute("aria-label") === "Rep 3, complete";
+  }));
+  await page.click("button", "Replay from start");
+  await page.see("real video restart", videoReplay, "0.000 s");
+  await page.click("button", "View rep 3 at 16.6\u00a0s");
+  await page.see("real video jump", videoReplay, "16.600 s");
+  await page.click("a", "Switch to the synthetic example");
   await page.see("synthetic replay", "#sample-replay-title", "Squat replay");
   assert.ok(sawSampleLaunch(), "Sample launch URL was not observed");
   assert.equal(await page.evaluate(() => location.pathname + location.search), "/assess");

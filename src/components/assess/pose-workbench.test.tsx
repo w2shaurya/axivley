@@ -33,6 +33,7 @@ afterEach(() => {
 });
 
 it("runs the public sample, seeks to evidence, prints, and clears the review when a local clip replaces it", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Unavailable")));
   const readStorage = vi.spyOn(Storage.prototype, "getItem");
   const print = vi.spyOn(window, "print").mockImplementation(() => {});
   vi.stubGlobal("URL", Object.assign(class extends URL {}, {
@@ -43,6 +44,8 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
   const sample = within(await screen.findByRole("region", { name: "Squat replay" }));
   expect(screen.getByRole("heading", { name: "Interactive example" })).toBeTruthy();
+  expect(screen.getByText(/video example is unavailable/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Switch to the real-video example" }).getAttribute("href")).toBe("/assess?sample=front-squat");
   expect(screen.getAllByText("Synthetic sample demo")).toHaveLength(1);
   expect(screen.getByText("3 complete reps")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "Movement observations" }))
@@ -91,6 +94,28 @@ it("runs the public sample, seeks to evidence, prints, and clears the review whe
   expect(screen.queryByRole("region", { name: "Squat replay" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Print summary" })).toBeNull();
   expect(screen.getByLabelText("Video replay")).toBeTruthy();
+});
+
+it("labels the real example, exports its pose, and switches to synthetic on a decode error", async () => {
+  const { loadSampleSession } = await import("@/lib/sample/session");
+  const review = loadSampleSession(1);
+  const loader = await import("@/lib/sample/real-video");
+  vi.spyOn(loader, "loadRealVideo").mockResolvedValue({ review, video: new Blob() });
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, { createObjectURL: () => "blob:demo", revokeObjectURL }));
+  render(<PoseWorkbench />);
+  fireEvent.click(screen.getByRole("button", { name: "Try an example" }));
+  expect(await screen.findByText("Real-video example (face-blurred)")).toBeTruthy();
+  expect(screen.getByText(/not part of the validation dataset/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Switch to the synthetic example" }).getAttribute("href"))
+    .toBe("/assess?sample=front-squat-synthetic");
+  expect(screen.queryByRole("button", { name: "Save to History" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Export Timestamped JSON" }));
+  expect(downloadPose).toHaveBeenCalledWith(review.result, review.quality);
+  fireEvent.error(screen.getByLabelText("Video replay"));
+  expect(await screen.findByText("Synthetic sample demo")).toBeTruthy();
+  expect(screen.getByText(/video example is unavailable/)).toBeTruthy();
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:demo");
 });
 
 it("drops a pending sample when it is cleared", async () => {

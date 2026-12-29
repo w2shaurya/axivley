@@ -56,7 +56,8 @@ test.each(routes)("%s has one main landmark, skip link and current navigation it
 
 test("the sample route marks the example active until the user switches to upload", async () => {
   usePathname.mockReturnValue("/assess");
-  const query = "sample=front-squat";
+  const query = "sample=front-squat-synthetic";
+  const fetch = vi.spyOn(globalThis, "fetch");
   useSearchParams.mockReturnValue(new URLSearchParams(query));
   window.history.replaceState(null, "", "/assess?" + query);
   render(<AppShell><AssessPage /></AppShell>);
@@ -64,6 +65,8 @@ test("the sample route marks the example active until the user switches to uploa
   expect(screen.queryByLabelText("Choose your video")).toBeNull();
   const action = await screen.findByRole("button", { name: "Analyze your own video" });
   expect(screen.getByRole<HTMLInputElement>("slider", { name: "Sample timeline" }).valueAsNumber).toBe(2000);
+  expect(fetch).not.toHaveBeenCalled();
+  fetch.mockRestore();
   expect(window.location.search).toBe("");
   expect(screen.getByRole("link", { current: "page" }).textContent).toBe("Try an example");
   fireEvent.click(action);
@@ -101,17 +104,11 @@ test("Home links directly to the workspaces and every recording protocol", () =>
   const main = within(screen.getByRole("main"));
   expect(main.getByRole("heading", { level: 1, name: "Understand your movement." })).toBeTruthy();
   const preview = within(main.getByRole("region", { name: "Front squat" }));
-  expect(preview.getByText("Synthetic example")).toBeTruthy();
-  expect(preview.getByText("3 complete reps")).toBeTruthy();
-  expect(preview.getByText(/Rep 1 · 2\.0 s/)).toBeTruthy();
-  expect(preview.getByText("Knee position inside the ankle")).toBeTruthy();
-  expect(preview.getByText("Right knee and ankle")).toBeTruthy();
-  const diagram = preview.getByText("Right knee and ankle").closest("section")!;
-  const reference = diagram.querySelector("line[stroke-dasharray]")!;
-  expect(["x1", "y1", "x2", "y2"].map(attr => Number(reference.getAttribute(attr)))).toEqual([480, 760, 480, 900]);
-  const knee = diagram.querySelector('circle[cy="760"][r="19"]')!;
-  expect(Number(knee.getAttribute("cx"))).toBeCloseTo(498);
-  expect(diagram.querySelector('circle[cx="480"][cy="900"][r="13"]')).toBeTruthy();
+  expect(preview.getByText("Face-blurred video")).toBeTruthy();
+  expect(preview.getByText("5 complete reps")).toBeTruthy();
+  expect(preview.getByText(/Rep 3 · 16\.6 s/)).toBeTruthy();
+  expect(preview.getByText("Hip position left of the ankle midpoint")).toBeTruthy();
+  expect(preview.getByRole("img").getAttribute("src")).toBe("/examples/front-squat/v1/preview.webp");
   expect(main.getByText("Analyze squats and overhead arm raises from a short video. Review your reps and see how your movement changes.")).toBeTruthy();
   expect(preview.getByRole("link").getAttribute("href")).toBe("/assess?sample=front-squat");
   const links = [

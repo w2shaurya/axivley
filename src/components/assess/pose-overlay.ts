@@ -20,7 +20,7 @@ export function containVideoRect(width: number, height: number, videoWidth: numb
   };
 }
 
-export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
+export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoElement, evidenceMs?: number) {
   const context = canvas.getContext("2d");
   const tokens = getComputedStyle(canvas);
   const white = tokens.getPropertyValue("--kinema-overlay").trim();
@@ -76,6 +76,33 @@ export function createPoseOverlay(canvas: HTMLCanvasElement, video: HTMLVideoEle
         context.beginPath();
         context.arc(x, y, 3, 0, 2 * Math.PI);
         context.fill();
+      }
+      if (frame.timestampMs === evidenceMs) {
+        const [leftHip, rightHip, leftAnkle, rightAnkle] = [23, 24, 27, 28].map(index => landmarks[index]);
+        if (leftHip && rightHip && leftAnkle && rightAnkle) {
+          const hipX = (leftHip.x + rightHip.x) / 2;
+          const hipY = (leftHip.y + rightHip.y) / 2;
+          const ankleX = (leftAnkle.x + rightAnkle.x) / 2;
+          const ankleY = (leftAnkle.y + rightAnkle.y) / 2;
+          context.strokeStyle = ochre;
+          context.lineWidth = 3;
+          context.setLineDash([6, 4]);
+          context.beginPath();
+          context.moveTo(ankleX, ankleY);
+          context.lineTo(ankleX, hipY);
+          context.stroke();
+          context.setLineDash([]);
+          context.beginPath();
+          context.moveTo(ankleX, hipY);
+          context.lineTo(hipX, hipY);
+          context.stroke();
+          context.fillStyle = ochre;
+          for (const [x, y] of [[hipX, hipY], [ankleX, ankleY]]) {
+            context.beginPath();
+            context.arc(x, y, 5, 0, 2 * Math.PI);
+            context.fill();
+          }
+        }
       }
       context.restore();
     },

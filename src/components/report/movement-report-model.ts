@@ -4,7 +4,7 @@ import { armComparisonDecision, visibleMovementReview } from "@/lib/investigatio
 import { stepOrder, type InvestigationState } from "@/lib/investigation/types";
 import { protocolKeyFor, protocols } from "@/lib/pose/protocols";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
-import { syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
+import { realDisclosure, realSampleLabel, syntheticSampleLabel, type SessionSource } from "@/lib/sample/source";
 import { assessmentLabel } from "../assess/analysis-summary";
 import { directional, frontGuide, frontLabels, frontRows, repRows } from "../assess/front-squat-presentation";
 import { metricDisplay, evidenceDisplay } from "../assess/measurement-display";
@@ -14,6 +14,7 @@ import type { PrintRequest } from "./print-controls";
 
 type ReportInput = {
   source: SessionSource;
+  example?: { kind: "real-video" | "synthetic" };
   analysis: MovementAnalysisResult;
   assessment: MovementAssessmentResult;
   quality: PoseQualitySummary;
@@ -71,10 +72,12 @@ export function movementReport(input: ReportInput, request: PrintRequest) {
   const requested = protocolKeyFor(analysis.movement, analysis.requestedView);
   const effective = analysis.viewCheck.effectiveProtocol;
   const partial = analysis.reps.filter(rep => rep.status === "partial").length;
+  const real = source === "sample" && input.example?.kind === "real-video";
   return {
-    sourceLabel: source === "sample" ? syntheticSampleLabel : "Local recording",
+    sourceLabel: real ? realSampleLabel : source === "sample" ? syntheticSampleLabel : "Local recording",
     generatedAt: request.generatedAt,
     session: [
+      ...(real ? [{ label: "Example", value: realDisclosure }] : []),
       { label: "Requested protocol", value: protocols[requested].label },
       { label: "Effective protocol", value: effective ? protocols[effective].label : "Unable to assess view-specific measurements" },
       { label: "Whole-pose tracking", value: qualityLabels[quality.qualityStatus] },

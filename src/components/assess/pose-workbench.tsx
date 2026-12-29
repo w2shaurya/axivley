@@ -13,7 +13,7 @@ import type { ExtractionProgress } from "@/lib/pose/extract-pose";
 import type { PoseQualitySummary } from "@/lib/pose/quality";
 import { defaultProtocolKey, protocolFromQuery, protocolKeyFor, protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import type { PoseExtractionResult } from "@/lib/pose/types";
-import { hasSampleSelector, syntheticSampleLabel } from "@/lib/sample/source";
+import { realDisclosure, realSampleLabel, sampleHref, sampleKind, syntheticHref, syntheticSampleLabel } from "@/lib/sample/source";
 import { validateVideoFile, videoAccept, videoBasename } from "@/lib/video/local-video";
 import { SampleNavigation } from "@/components/primary-nav";
 import { MovementReport } from "@/components/report/movement-report";
@@ -27,11 +27,12 @@ import { SaveSession } from "./save-session";
 import { VideoReplay, type ReplayHandle } from "./video-replay";
 import { buttonClass, primaryButtonClass } from "./workbench-styles";
 
+type Example = { kind: "synthetic" } | { kind: "real-video"; url: string; timestampMs: number };
 type Selection = { fileName: string; url: string };
 type Complete = { status: "complete"; run: number; result: PoseExtractionResult; quality: PoseQualitySummary;
   analysis: MovementAnalysisResult; assessment: MovementAssessmentResult; investigation: InvestigationState } & (
   | { source: "local"; selection: Selection; protocolLabel: string }
-  | { source: "sample" }
+  | { source: "sample"; example: Example }
 );
 type Session =
   | { status: "empty" }
@@ -111,7 +112,7 @@ function Diagnostics({ result, quality, protocolLabel }: Extract<Complete, { sou
 
 export function LinkedPoseWorkbench() {
   const searchParams = useSearchParams();
-  return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} launchSample={hasSampleSelector(searchParams)} />;
+  return <PoseWorkbench initialProtocolKey={protocolFromQuery(searchParams)} launchSample={sampleKind(searchParams)} />;
 }
 
 function CompletedReview({ session, clock, onJump, onSetup }: {
@@ -136,6 +137,10 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
         )}
         {session.source === "local" && session.assessment.status !== "assessed" &&
           <button type="button" className={buttonClass} onClick={() => onSetup("file")}>Try another recording</button>}
+        {session.source === "sample" && session.example.kind === "real-video" &&
+          <button type="button" className={buttonClass} onClick={() => downloadPose(session.result, session.quality)}>
+            Export Timestamped JSON
+          </button>}
         <PrintControls key={pauseNote} label="Print summary" noteAvailable={Boolean(pauseNote.trim())}
           document={request => <MovementReport input={{ ...session, investigation }} request={request} />} />
       </>}
@@ -146,8 +151,8 @@ function CompletedReview({ session, clock, onJump, onSetup }: {
   );
 }
 
-export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchSample = false }: {
-  initialProtocolKey?: ProtocolKey; launchSample?: boolean;
+export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchSample = null }: {
+  initialProtocolKey?: ProtocolKey; launchSample?: ReturnType<typeof sampleKind>;
 }) {
   const [session, setSession] = useState<Session>({ status: launchSample ? "loading-sample" : "empty" });
   const [protocolKey, setProtocolKey] = useState(initialProtocolKey);
@@ -167,6 +172,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
   const setSampleActive = useContext(SampleNavigation);
   const showingSample = session.status === "complete" && session.source === "sample";
   const example = showingSample || session.status === "loading-sample";
+  const real = showingSample && session.example.kind === "real-video" ? session.example : null;
   useLayoutEffect(() => {
     setSampleActive(example);
     return () => setSampleActive(false);
@@ -216,19 +222,26 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     };
   }, [clear]);
 
-  const loadSample = useCallback(async () => {
+  const loadSample = useCallback(async (kind: "real-video" | "synthetic", fallback = false) => {
     clear();
     const controller = new AbortController();
     const run = ++runCount.current;
     active.current = controller;
     setSession({ status: "loading-sample" });
     try {
-      const { loadSampleSession } = await import("@/lib/sample/session");
-      if (active.current === controller) {
-        const sample = loadSampleSession(run);
-        const target = sample.assessment.observations.find(item => item.jumpTarget)?.jumpTarget;
-        clock.publish(target?.timestampMs ?? 0);
-        setSession({ status: "complete", source: "sample", run, ...sample });
+      const { loadExample } = await import("@/lib/sample/session");
+      const loaded = await loadExample(run, kind, controller.signal);
+      if (active.current !== controller) return;
+      const { sample } = loaded;
+      if (loaded.kind === "real-video") {
+        const url = URL.createObjectURL(loaded.video);
+        ownedUrl.current = url;
+        setSession({ status: "complete", source: "sample", run, ...sample,
+          example: { kind: loaded.kind, url, timestampMs: loaded.timestampMs } });
+      } else {
+        clock.publish(sample.evidence?.timestampMs ?? 0);
+        setSession({ status: "complete", source: "sample", run, ...sample, example: { kind: "synthetic" } });
+        if (fallback || loaded.kind === "fallback") setNotice("The video example is unavailable. You can explore the synthetic example here.");
       }
     } catch {
       if (active.current === controller) {
@@ -244,13 +257,13 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     if (!launchSample) return;
     const frame = requestAnimationFrame(() => {
       const url = new URL(window.location.href);
-      if (!hasSampleSelector(url.searchParams)) {
+      if (sampleKind(url.searchParams) !== launchSample) {
         setSession(current => current.status === "loading-sample" ? { status: "empty" } : current);
         return;
       }
       url.searchParams.delete("sample");
       window.history.replaceState(null, "", url);
-      void loadSample();
+      void loadSample(launchSample);
     });
     return () => cancelAnimationFrame(frame);
   }, [launchSample, loadSample]);
@@ -341,10 +354,14 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
   const playback = (
     <div ref={replayArea} className={session.status === "complete"
       ? "grid min-w-0 gap-2 order-1 lg:col-start-2 lg:row-start-1" : "grid min-w-0 gap-3"}>
-      {showingSample ? (
+      {real && showingSample ? (
+        <VideoReplay key={session.run} ref={replay} clock={clock} url={real.url} result={session.result}
+          example={{ clip: session.result.clip, timestampMs: real.timestampMs }}
+          onError={message => { if (message) void loadSample("synthetic", true); }} />
+      ) : showingSample ? (
         <SampleReplay front={session.assessment.frontSquat} key={session.run} ref={replay} clock={clock} result={session.result} />
       ) : session.status === "loading-sample" ? (
-        <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the synthetic sample…</p>
+        <p role="status" className="rounded-panel border border-line bg-panel p-5 text-sm">Loading the example…</p>
       ) : !localSelection ? (
         <RecordingChecklist protocolKey={protocolKey} />
       ) : (
@@ -358,8 +375,17 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
     <div data-private-screen className="grid min-w-0 gap-4">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{example ? "Interactive example" : "Analyze a movement"}</h1>
-        <p className="text-sm text-muted">{example ? syntheticSampleLabel : "Video stays in this browser."}</p>
+        <p className="text-sm text-muted">{real ? realSampleLabel : showingSample ? syntheticSampleLabel :
+          example ? "Front squat" : "Video stays in this browser."}</p>
       </header>
+      {showingSample && <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted">
+        {real && <p>{realDisclosure}</p>}
+        {notice && <p role="status">{notice}</p>}
+        <a className="inline-flex min-h-11 items-center text-accent underline underline-offset-4"
+          href={real ? syntheticHref : sampleHref}>
+          {real ? "Switch to the synthetic example" : "Switch to the real-video example"}
+        </a>
+      </div>}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         {session.status === "complete" && <CompletedReview key={session.run} session={session} clock={clock}
           onJump={jumpToFrame} onSetup={focusSetup} />}
@@ -412,7 +438,7 @@ export function PoseWorkbench({ initialProtocolKey = defaultProtocolKey, launchS
               : <button type="button" onClick={extract} disabled={!localSelection} className={primaryButtonClass}>Analyze video</button>}
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
               {session.status !== "empty" && <button type="button" onClick={clear} className={buttonClass}>Start over</button>}
-              <button type="button" onClick={loadSample} className={buttonClass}>Try an example</button>
+              <button type="button" onClick={() => loadSample("real-video")} className={buttonClass}>Try an example</button>
             </div>
           </section>
         </details>}
