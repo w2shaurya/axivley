@@ -92,11 +92,11 @@ it("shows the same-frame knee offset and negative change separately and uses exi
   expect(answer(state, "changed").decision.currentStep).toBe("setup_changed");
   expect(answer(state, "unsure").decision.currentStep).toBe("setup_unsure");
 
-  const { analysis, quality, assessment } = inputs(input);
+  const { analysis, quality } = inputs(input);
   analysis.summaryMetrics = analysis.summaryMetrics.filter(({ id }) => id !== "leftKneeInwardChange");
-  const noNeutral = startInvestigation(4, analysis, assessment, quality);
+  const noNeutral = startInvestigation(4, analysis, assessMovementAnalysis(analysis, quality), quality);
   expect(noNeutral.evidence).toMatchObject({ samples: expect.arrayContaining([
-    expect.objectContaining({ side: "left", changePp: null, neutralPct: null }),
+    expect.objectContaining({ side: "left", changePp: null, neutralPct: expect.closeTo(27.5) }),
   ]) });
 });
 
@@ -202,4 +202,11 @@ it("terminates every offered path, and offers stop and symptom pause on every ac
   }
   starts.forEach(state => walk(state));
   expect([...visited]).toEqual(["capture_setup", "timing_setup", "knee_setup", "arm_plane", "arm_visibility"]);
+});
+
+it("does not divert a squat review to recording setup for a hidden far wrist", () => {
+  const input = fixture("squat", "side");
+  const control = start(input);
+  obscure(input, [15]);
+  expect(start(input)).toEqual(control);
 });

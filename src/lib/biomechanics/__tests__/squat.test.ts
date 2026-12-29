@@ -1,13 +1,42 @@
 // @vitest-environment node
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { wideStanceSquat } from "@/lib/benchmark/synthetic";
 import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { parsePoseExport } from "@/lib/benchmark/readPose";
+import { motionRadiusFrames } from "@/lib/benchmark/synthetic-pose";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { defaultConfig } from "../config";
+import * as cycles from "../cycles";
 import { squat } from "../squat";
 import type { Context, PixelFrame } from "../types";
 import { centers, fixture, frontSquatOffsets, motion, obscure, run } from "./fixtures";
+
+test.each(["front", "side"] as const)("preserves %s squat measurements, highlights and assessments after refinement", view => {
+  const clip = view === "front"
+    ? frontSquatOffsets({ hip: i => i >= 24 && i <= 31 ? 35 : 12 * motion(i), knee: i => 15 * motion(i) })
+    : fixture("squat", "side");
+  const refined = reviewExtraction(clip);
+  const original = vi.spyOn(cycles, "refineSquatBoundaries").mockImplementation(reps => [...reps]);
+  try {
+    const confirmed = reviewExtraction(clip);
+    const { analysis, assessment } = refined;
+    expect(analysis.completeRepCount).toBe(3);
+    expect(analysis.reps[0].startMs).toBeLessThan(confirmed.analysis.reps[0].startMs);
+    expect(analysis.reps[0].endMs).toBeGreaterThan(confirmed.analysis.reps[0].endMs);
+    expect(analysis.reps.map(rep => rep.peakOrBottomMs)).toEqual(confirmed.analysis.reps.map(rep => rep.peakOrBottomMs));
+    expect(analysis.summaryMetrics).toEqual(confirmed.analysis.summaryMetrics);
+    expect(analysis.highlights).toEqual(confirmed.analysis.highlights);
+    expect(assessment.observations.length).toBeGreaterThan(0);
+    expect(assessment).toEqual(confirmed.assessment);
+    if (view === "front") {
+      expect(analysis.highlights.length).toBeGreaterThan(0);
+      expect(analysis.summaryMetrics.find(metric => metric.id === "hipDisplacement")?.repValues[0].value).toBeCloseTo(12);
+    }
+  } finally {
+    original.mockRestore();
+  }
+});
 
 test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-left, mirrored=%s", mirror => {
   const result = run(fixture("squat", "front", { mirror, shift: 12 }));
@@ -19,15 +48,15 @@ test.each([false, true])("3 front squats, +15% right medial, +10% anatomical-lef
   result.reps.forEach((rep, i) => {
     const c = centers[i], ms = (frame: number) => Math.round(frame * 1000 / 30);
     expect(rep).toMatchObject({ status: "complete", repIndex: i + 1, peakOrBottomMs: ms(c) });
-    expect(Math.abs(rep.startMs - ms(c - 25))).toBeLessThanOrEqual(34);
-    expect(Math.abs(rep.endMs - ms(c + 26))).toBeLessThanOrEqual(34);
+    expect(rep.startMs).toBe(ms(c - motionRadiusFrames));
+    expect(rep.endMs).toBe(ms(c + motionRadiusFrames));
     expect(rep.durationMs).toBe(rep.endMs - rep.startMs);
     expect(rep.peakValue).toBeCloseTo(30, 9);
   });
   expect(result.series.map(s => s.id)).toEqual(["hipDrop", "leftKneeOffset", "rightKneeOffset", "hipDisplacement",
     "leftKneeInwardChange", "rightKneeInwardChange", "hipLateralExcursion"]);
   expect(result.summaryMetrics.map(m => m.id)).toEqual(["leftKneeOffset", "rightKneeOffset", "hipDisplacement",
-    "leftKneeInwardChange", "rightKneeInwardChange", "hipNeutralAlignment", "hipLateralExcursion"]);
+    "leftKneeInwardChange", "rightKneeInwardChange", "hipNeutralAlignment", "hipLateralExcursion", "leftKneeNeutralAlignment", "rightKneeNeutralAlignment", "hipChangeAtOffsetPeak"]);
   result.summaryMetrics.slice(0, 3).forEach((metric, i) => {
     expect(metric.value).toBeCloseTo([0, 15, 10][i], 9);
     metric.repValues.forEach(v => expect(v.value).toBeCloseTo([0, 15, 10][i], 9));
@@ -40,7 +69,7 @@ test.each([-15, 15] as const)("wide stance keeps full traces and gates peaks and
   const clip = wideStanceSquat(depthOffset);
   const result = run(clip);
   const comparison = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: 0 });
-  expect(result.configVersion).toBe("8.5");
+  expect(result.configVersion).toBe("8.6");
   expect(result.series).toEqual(comparison.series);
   expect(result.reps).toEqual(comparison.reps);
   const [hipDrop, ...knees] = result.series.slice(0, 3);
@@ -233,7 +262,9 @@ test("near side alone controls drop and timing despite far leg occlusion and dis
   expect(after.completeRepCount).toBe(3);
   expect(after.reps).toEqual(before.reps);
   expect(after.series[0]).toEqual(before.series[0]);
-  expect(after.reasons).toContain("low_visibility");
+  expect(evaluatePoseQuality(clip).reasons).toContain("low_visibility");
+  expect(after.reasons).toEqual([]);
+  expect(after.assessmentStatus).toBe("assessed");
 });
 
 test("summaries use complete-rep median, range and population SD in percentage points", () => {
@@ -294,4 +325,16 @@ test("keeps profile counts when the near knee leaves the image", () => {
   const result = run(input);
   expect(result).toMatchObject({ measuredSide: "right", completeRepCount: 3 });
   expect(result.summaryMetrics.find(metric => metric.id === "kneeFlexion")?.repValues[0].value).toBeNull();
+});
+
+test("includes the exact filtered 15% hip drop boundary", () => {
+  const clip = fixture("squat", "front", { depth: () => 60 });
+  const result = run(clip);
+  const drop = result.series.find(trace => trace.id === "hipDrop")!;
+  const peak = Math.max(...drop.smoothed.filter((value): value is number => value !== null));
+  expect(peak).toBeCloseTo(15, 10);
+  const at = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: peak });
+  const above = run(clip, { ...defaultConfig, kneeOffsetMinHipDropPct: peak + 0.00001 });
+  expect(at.summaryMetrics.find(m => m.id === "rightKneeOffset")?.value).not.toBeNull();
+  expect(above.summaryMetrics.find(m => m.id === "rightKneeOffset")?.value).toBeNull();
 });

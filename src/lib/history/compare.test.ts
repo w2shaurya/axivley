@@ -87,3 +87,12 @@ it("preserves unavailable rep counts and reports omitted observations without su
   expect(result.observationChanges[0]).toMatchObject({ baseline: "neutral", comparison: null });
   expect(result.caveats.join(" ")).toMatch(/capture guidance only/i);
 });
+
+it("compares compatible 8.5 and 8.6 metrics with version and side caveats despite global caution", () => {
+  const first = savedSession("first", { configVersion: "8.5", rulesVersion: "8.5" });
+  const second = savedSession("second", { configVersion: "8.6", rulesVersion: "8.6", qualityStatus: "caution", measuredSide: "right" });
+  const comparison = compareTwoSessions(first, second);
+  expect(comparison).toMatchObject({ status: "compared", metrics: expect.arrayContaining([expect.objectContaining({ delta: 0 })]),
+    caveats: expect.arrayContaining([expect.stringMatching(/Measured side differs/),
+      expect.stringMatching(/configuration version differs/), expect.stringMatching(/rules version differs/)]) });
+});

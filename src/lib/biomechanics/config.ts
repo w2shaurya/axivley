@@ -3,7 +3,7 @@ import { lowVisibility } from "@/lib/pose/quality";
 export type CycleThresholds = Readonly<{ entry: number; returnBand: number }>;
 
 const settings = {
-  configVersion: "8.5",
+  configVersion: "8.6",
   minVisibility: lowVisibility,
   minLengthPx: 1e-6,
   maxGapMs: 150,

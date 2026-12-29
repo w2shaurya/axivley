@@ -4,6 +4,8 @@
 @theme inline {
   --color-canvas: var(--kinema-canvas);
   --color-panel: var(--kinema-panel);
+  --color-elevated: var(--kinema-elevated);
+  --color-divider: var(--kinema-divider);
   --color-line: var(--kinema-line);
   --color-ink: var(--kinema-ink);
   --color-muted: var(--kinema-muted);
@@ -27,8 +29,59 @@
     @apply bg-canvas font-sans text-ink antialiased;
   }
 
-  a:focus-visible {
-    @apply outline-2 outline-offset-4 outline-accent;
+  :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+    scroll-margin-block: 0.5rem;
+    outline: 2px solid var(--kinema-accent);
+    outline-offset: 2px;
+  }
+
+  summary {
+    min-height: 2.75rem;
+    align-content: center;
+  }
+
+  input[type="range"], input[type="file"]::file-selector-button {
+    min-height: 2.75rem;
+  }
+}
+
+.primary-action {
+  background: var(--kinema-action);
+  color: var(--kinema-accent-ink);
+}
+
+.primary-action:hover {
+  background: var(--kinema-action-hover);
+}
+
+.primary-action:active {
+  background: var(--kinema-action-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+
+  summary {
+    border: 1px solid ButtonText;
+  }
+
+  .primary-action, button, input, select, textarea, [aria-pressed] {
+    border: 1px solid ButtonText;
+  }
+
+  [aria-pressed="true"], [aria-current="page"] {
+    text-decoration: underline;
   }
 }
 

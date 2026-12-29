@@ -1,3 +1,6 @@
+import { frontReviewFixture } from "../biomechanics/__tests__/fixtures";
+import { reviewExtraction } from "../investigation/review-extraction";
+import { buildSavedSessionRecord } from "./record";
 import type { SummaryMetric } from "@/lib/biomechanics/types";
 import { protocols, type ProtocolKey } from "@/lib/pose/protocols";
 import { historySchemaVersion, type SavedSessionRecord } from "./record";
@@ -25,4 +28,30 @@ export function savedSession(id: string, overrides: Partial<SavedSessionRecord> 
     limitations: ["Only the near side was measured."],
     ...overrides,
   };
+}
+
+export function legacyFrontSquat() {
+  const offset = "Peak offset from the ankle at ≥ 15% filtered hip drop, in % of neutral pelvic width. The neutral hip axis fixes the medial-positive direction.";
+  const change = "Peak change from neutral at ≥ 15% filtered hip drop, in percentage points. Positive is more medial.";
+  const metric = (id: string, units: "%" | "pp", value: number, convention: string, timestampMs: number | null): SummaryMetric =>
+    ({ id, label: id, units, value, convention, status: "available", repValues: [{ repIndex: 1, value, timestampMs }] });
+  return savedSession("legacy", {
+    configVersion: "8.5", rulesVersion: "8.5", measuredSide: "none", facingDirection: "unknown",
+    observations: [{ id: "front_squat_knee_medial_offset", title: "Medial knee offset", severity: "review",
+      category: "alignment", evidence: [{ metricLabel: "Right peak medial offset", unit: "%", observedValue: 15 }] }],
+    limitations: [],
+    summaryMetrics: [
+      metric("leftKneeOffset", "%", 0, offset, 500), metric("rightKneeOffset", "%", 15, offset, 500),
+      metric("hipDisplacement", "%", 13, "Largest displacement from ankle midpoint in % of baseline pelvic width. Left is positive.", 450),
+      metric("leftKneeInwardChange", "pp", 0, change, 500), metric("rightKneeInwardChange", "pp", -12.5, change, 500),
+      metric("hipNeutralAlignment", "%", 12, "Neutral hip midpoint offset from the ankle midpoint in % of neutral pelvic width. Left is positive.", null),
+      metric("hipLateralExcursion", "pp", -4, "Largest signed change from neutral alignment in percentage points. Left is positive.", 600),
+    ],
+  }, "squat-front");
+}
+
+export function currentFrontSquat() {
+  const result = reviewExtraction(frontReviewFixture());
+  return buildSavedSessionRecord({ ...result, id: "current", savedAtIso: "2026-12-19T12:00:00.000Z",
+    clip: result.result.clip, note: "" });
 }

@@ -32,21 +32,24 @@ export function SaveSession(summary: Omit<Parameters<typeof buildSavedSessionRec
   }
 
   return (
-    <section aria-labelledby={headingId} className="grid min-w-0 gap-3 rounded-panel border border-line bg-panel p-5">
-      <h2 id={headingId} className="font-semibold">Save session locally</h2>
+    <section aria-labelledby={headingId} className="grid min-w-0 gap-3">
+      <h2 id={headingId} className="sr-only">Save session locally</h2>
       <p className="text-sm text-muted">Saves measurements and observations in this browser only. Videos are never stored.</p>
       {state.status === "saved" ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <p role="status" className="text-accent">Session saved in this browser.</p>
-          <Link className="rounded-control underline underline-offset-4 hover:text-accent" href="/history">View history</Link>
+          <Link className="inline-flex min-h-11 items-center rounded-control underline underline-offset-4 hover:text-accent" href="/history">View history</Link>
         </div>
       ) : (
         <form className="grid justify-items-start gap-3" onSubmit={save}>
-          <label className="grid w-full gap-1.5 text-sm">
-            Note (optional)
-            <textarea name="note" rows={2} autoComplete="off" maxLength={historyNoteMaxLength}
-              className="w-full resize-y rounded-control border border-line bg-canvas px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent" />
-          </label>
+          <details className="w-full">
+            <summary className="cursor-pointer text-sm focus-visible:outline-2 focus-visible:outline-accent">Add a note</summary>
+            <label className="grid w-full gap-1.5 text-sm">
+              Note (optional)
+              <textarea name="note" rows={2} autoComplete="off" maxLength={historyNoteMaxLength}
+                className="w-full resize-y rounded-control border border-line bg-canvas px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent" />
+            </label>
+          </details>
           {state.status === "error" && <p role="alert" className="text-sm text-caution">{state.message}</p>}
           <button type="submit" disabled={state.status === "saving"} className={primaryButtonClass}>
             {state.status === "saving" ? "Saving…" : "Save to History"}

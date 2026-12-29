@@ -1,8 +1,8 @@
 import type { AssessmentRulesConfig } from "./config";
 
 export const ruleLabels = {
-  front_squat_knee_medial_offset: "Inward knee offset",
-  front_squat_lateral_hip_shift: "Lateral hip alignment",
+  front_squat_knee_medial_offset: "Knee position relative to the ankle",
+  front_squat_lateral_hip_shift: "Hip position relative to the ankle midpoint",
   side_squat_knee_flexion_range: "Projected knee flexion",
   side_squat_forward_trunk_inclination: "Forward trunk inclination",
   side_squat_depth_consistency: "Depth consistency",
@@ -67,7 +67,15 @@ export type AssessmentObservation = Readonly<{
   recurrence?: readonly RepRecurrence[];
 }>;
 
+export type WithinBandRule = Readonly<{
+  id: AssessmentRuleId;
+  threshold: number;
+  recurrence: RepRecurrence;
+}>;
+
 type AssessmentSummary = Readonly<{
+  frontSquat?: FrontSquatReview;
+  withinBandNoObservation?: readonly WithinBandRule[];
   rulesVersion: AssessmentRulesConfig["rulesVersion"];
   headline: string;
   summary: string;
@@ -87,3 +95,30 @@ export type MovementAssessmentResult = AssessmentSummary & (
     observations: readonly [];
   }>
 );
+
+export type StandingReference =
+  | { status: "available"; alignmentPct: number }
+  | { status: "unavailable"; alignmentPct: null; reason: "insufficient_reference" | "not_recorded" };
+
+export type FrameChange =
+  | { status: "available"; changePp: number }
+  | { status: "unavailable"; changePp: null; reason: "missing_reference" | "missing_sample" | "timestamp_mismatch" | "not_recorded" };
+
+export type PositionEvent = { repIndex: number; timestampMs: number; offsetPct: number; change: FrameChange };
+export type ExcursionEvent = { repIndex: number; timestampMs: number; changePp: number };
+
+export type PositionReview = {
+  thresholdPct: number;
+  completedReps: number;
+  standing: StandingReference;
+  events: readonly PositionEvent[];
+} & (
+  | { status: "available"; eligibleReps: number; crossingReps: number; medianOffsetPct: number;
+      peak: PositionEvent; trigger: PositionEvent | null }
+  | { status: "unavailable"; eligibleReps: 0; crossingReps: null; medianOffsetPct: null; peak: null; trigger: null }
+);
+
+export type FrontSquatReview = {
+  knees: Readonly<Record<"left" | "right", PositionReview>>;
+  hip: PositionReview & { excursions: readonly ExcursionEvent[]; maxExcursion: ExcursionEvent | null };
+};

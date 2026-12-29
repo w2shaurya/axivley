@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { brand } from "@/lib/brand";
 import { AppShell } from "@/components/app-shell";
 import "./globals.css";
 
@@ -17,8 +18,8 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Kinema", template: "%s | Kinema" },
-  description: "A local-first workspace for reviewing exercise movement.",
+  title: { default: brand.name, template: `%s | ${brand.name}` },
+  description: brand.description,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

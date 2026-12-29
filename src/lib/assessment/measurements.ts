@@ -1,17 +1,20 @@
 import type { MovementAnalysisResult, Rep, Series, SummaryMetric } from "@/lib/biomechanics/types";
 import { quantile } from "@/lib/biomechanics/signal";
-import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, RepEvidence, RepRecurrence, SuppressedCategory } from "./types";
+import type { AssessmentJumpTarget, AssessmentObservation, AssessmentRuleId, RepEvidence, RepRecurrence, SuppressedCategory, WithinBandRule } from "./types";
 
 export type RepMeasurement = { rep: Rep; value: number; timestampMs: number;
   pairedPeakTimesMs?: RepEvidence["pairedPeakTimesMs"] };
 export type AssessmentInput = { analysis: MovementAnalysisResult; reps: readonly Rep[] };
+export type MeasurementInput = { analysis: Pick<MovementAnalysisResult, "summaryMetrics">; reps: readonly Rep[] };
 
 export type RuleOutcome =
   | { outcome: "observation"; observation: AssessmentObservation; suppression?: SuppressedCategory }
-  | { outcome: "within_band" }
+  | { outcome: "within_band"; rule: WithinBandRule }
   | { outcome: "suppressed"; suppression: SuppressedCategory };
 
-export const withinBand: RuleOutcome = { outcome: "within_band" };
+export function withinBand(id: AssessmentRuleId, threshold: number, recurrence: RepRecurrence): RuleOutcome {
+  return { outcome: "within_band", rule: { id, threshold, recurrence } };
+}
 
 export function observed(observation: AssessmentObservation, suppression?: SuppressedCategory): RuleOutcome {
   return { outcome: "observation", observation, suppression };
@@ -22,12 +25,12 @@ export function withheld(id: AssessmentRuleId, reason: SuppressedCategory["reaso
   return { outcome: "suppressed", suppression: { id, reason, detail, ...(recurrence && { recurrence }) } };
 }
 
-export function metric(analysis: MovementAnalysisResult, id: string, units: SummaryMetric["units"]) {
+export function metric(analysis: MeasurementInput["analysis"], id: string, units: SummaryMetric["units"]) {
   return analysis.summaryMetrics.find(entry => entry.id === id && entry.units === units &&
     entry.status !== "unavailable" && Number.isFinite(entry.value));
 }
 
-export function repMeasurements({ analysis, reps }: AssessmentInput, id: string, units: SummaryMetric["units"]) {
+export function repMeasurements({ analysis, reps }: MeasurementInput, id: string, units: SummaryMetric["units"]) {
   const entries = metric(analysis, id, units)?.repValues;
   if (!entries) return [];
   const byRep = new Map(entries.map(entry => [entry.repIndex, entry]));
@@ -68,7 +71,7 @@ type RecurrenceOptions = Pick<RepRecurrence, "scope" | "unit" | "sideEligibleRep
   magnitude?: (value: number) => number;
 };
 
-export function recurrence({ reps }: AssessmentInput, points: readonly RepMeasurement[], {
+export function recurrence({ reps }: MeasurementInput, points: readonly RepMeasurement[], {
   scope, unit, sideEligibleReps, threshold, magnitude = value => value,
 }: RecurrenceOptions): RepRecurrence {
   const common = { scope, unit, completedReps: reps.length, ...(sideEligibleReps && { sideEligibleReps }) };

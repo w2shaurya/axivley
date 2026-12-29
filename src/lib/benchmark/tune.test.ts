@@ -35,8 +35,8 @@ describe("front squat tuning sweep", () => {
   });
   it("retains exact rep count and events across every cutoff and pools primary cases only", () => {
     const report = buildTuningReport(syntheticTuningCases());
-    expect(report.configVersion).toBe("8.5");
-    expect(report.rulesVersion).toBe("8.5");
+    expect(report.configVersion).toBe("8.6");
+    expect(report.rulesVersion).toBe("8.6");
     expect(defaultConfig.squatPct.entry).toBe(12);
     expect(defaultConfig.kneeOffsetMinHipDropPct).toBe(15);
     expect(report.baselinePct).toBe(15);
@@ -81,4 +81,10 @@ describe("front squat tuning sweep", () => {
         .toEqual(cutoff === 15 ? [] : [["left", cutoff < 12 ? "above" : null]]);
     }
   });
+});
+
+it("uses task tracking when comparing a squat with the reference class", () => {
+  const sample = syntheticSensitivityCase();
+  for (const frame of sample.input.pose.frames) frame.landmarks[15].visibility = 0.1;
+  expect(buildTuningReport([sample]).clips[0].qualityClass).toBe("usable");
 });

@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { runPoseDownloads } from "../../../scripts/batch-browser.mjs";
+import { saveReports } from "../../../scripts/benchmark.mjs";
 import { findVideo } from "../../../scripts/batch-extract.mjs";
 import { catalogCases, scaffoldManifest } from "./catalog";
 import { compareParity, replayParityCase } from "./parity";
@@ -25,6 +26,39 @@ function cli(script: string, ...args: string[]) {
 async function json(path: string, data: unknown) {
   await writeFile(path, JSON.stringify(data));
 }
+
+test("report output accepts case-only canonical differences on Windows", async () => {
+  const root = await realpath(temp);
+  await mkdir(join(root, "Reports"));
+  if (process.platform !== "win32") {
+    await symlink(join(root, "Reports"), join(root, "reports"), "dir");
+    await expect(saveReports("case", {}, "", root)).rejects.toThrow("private reports");
+    return;
+  }
+  await saveReports("case", {}, "ok", root);
+  expect(await readFile(join(root, "Reports", "case.md"), "utf8")).toBe("ok");
+});
+
+test.each(["private", "reports"])("refuses a redirected %s directory", async name => {
+  const root = join(temp, "private");
+  const outside = join(temp, "outside");
+  await mkdir(outside);
+  if (name === "reports") await mkdir(root);
+  await symlink(outside, name === "private" ? root : join(root, "reports"),
+    process.platform === "win32" ? "junction" : "dir");
+  await expect(saveReports("escape", {}, "", root)).rejects.toThrow("private reports");
+  expect(await readdir(outside)).toEqual([]);
+});
+
+test("refuses report traversal and preserves existing files", async () => {
+  await expect(saveReports("../escape", {}, "", temp)).rejects.toThrow("report name");
+  await saveReports("saved", { value: 1 }, "original", temp);
+  const path = join(temp, "reports", "saved.json");
+  const original = await readFile(path);
+  await expect(saveReports("saved", { value: 2 }, "replacement", temp)).rejects.toThrow("private reports");
+  expect(await readFile(path)).toEqual(original);
+  expect(await readFile(join(temp, "reports", "saved.md"), "utf8")).toBe("original");
+});
 
 test.each(["cdp_timeout", "no_start", "canceled", "incomplete", "unreadable"] as const)(
   "recovers from %s in the same review and reads the finalized file without a terminal event", async reason => {
@@ -198,6 +232,15 @@ test("parity compares complete reps, review labels and full-precision evidence",
   expect(compareParity(structuredClone(replay), replay)).toEqual({ status: "match" });
   const changed = structuredClone(replay);
   changed.completeRepCount = 0;
+  for (const field of ["detail", "cue"] as const) {
+    const altered = structuredClone(replay);
+    altered.observations[0][field] = "Different wording";
+    expect(compareParity(altered, replay)).toEqual({ status: "different", fields: [`observations[0].${field}`] });
+  }
+  const altered = structuredClone(replay);
+  altered.frontSquat!.knees.right.thresholdPct++;
+  altered.frontSquat!.knees.right.peak!.timestampMs++;
+  expect(compareParity(altered, replay).status).toBe("different");
   changed.observations[0].title = "Different label";
   changed.reps[0].startMs += 1;
   expect(compareParity(changed, replay)).toEqual({
@@ -206,6 +249,23 @@ test("parity compares complete reps, review labels and full-precision evidence",
   expect(compareParity(null, replay)).toEqual({ status: "missing", reason: "browser_snapshot_missing" });
   expect(compareParity({ ...replay, configVersion: "8.2" }, replay)).toEqual({ status: "missing", reason: "version_mismatch" });
 });
+
+test("benchmark counts missing paths, absent files, unreadable inputs and corrupt JSON without rule outcomes", async () => {
+  const manifest = join(temp, "annotations.json");
+  const { entry } = syntheticBenchmarkCases()[0];
+  const cases = [null, "absent.json", "directory.json", "corrupt.json"].map((posePath, index) =>
+    ({ ...entry, clipId: `INPUT_${index}`, posePath }));
+  await json(manifest, { schemaVersion: "annotations.v1", cases });
+  await mkdir(join(temp, "directory.json"));
+  await writeFile(join(temp, "corrupt.json"), "{");
+  const { stdout } = await cli("benchmark", "--manifest", manifest);
+  expect(stdout).toContain("Failed inputs 4/4 (pose_path_missing 1/4, pose_missing 1/4, pose_unreadable 1/4, pose_invalid 1/4)");
+  expect(stdout).toContain("Exact count matches 0/4. Count MAE — reps with coverage 0/4. Unavailable 4/4.");
+  expect(stdout).toContain("Matched 0/12 reference reps and 0/0 predicted reps. Missed 12/12.");
+  expect(stdout).toContain("Applicable rules 0 = 0 neutral + 0 review + 0 within band without observation + 0 suppressed.");
+  expect(stdout).toContain("Summary measurements available 0, unavailable 0.");
+  expect(stdout).toContain("Rule suppressions 0. Partial suppressions 0.");
+}, 30_000);
 
 test("standalone parity reports a missing snapshot and an unattempted case", async () => {
   const manifest = join(temp, "annotations.json");
@@ -268,3 +328,17 @@ test.each(["held-out", "held_out"])("batch extraction rejects an unsealed %s man
     .rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("Held-out cases require") });
   await expect(readFile(out)).rejects.toMatchObject({ code: "ENOENT" });
 }, 30_000);
+
+test("parity rejects side, facing, source, status or movement-quality drift", () => {
+  const { entry, pose } = syntheticBenchmarkCases()[2];
+  const replay = replayParityCase(entry, pose);
+  expect(replay).toMatchObject({ measuredSide: "right", facingDirection: "right", trackingSource: "right", analysisStatus: "assessed" });
+  for (const [field, value] of Object.entries({ measuredSide: "left", facingDirection: "unknown", trackingSource: "none",
+    analysisStatus: "partial", analysisReasons: ["incomplete_measurement"] })) {
+    expect(compareParity({ ...replay, [field]: value }, replay)).toEqual({ status: "different", fields: [field] });
+  }
+  const changed = structuredClone(replay);
+  changed.movementQuality.trackingQualityClass = "caution";
+  expect(compareParity(changed, replay)).toEqual({ status: "different", fields: ["movementQuality.trackingQualityClass"] });
+  expect(compareParity({ configVersion: "8.5", rulesVersion: "8.5" }, replay)).toEqual({ status: "missing", reason: "version_mismatch" });
+});

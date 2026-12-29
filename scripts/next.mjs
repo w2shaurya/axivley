@@ -10,7 +10,7 @@ if (finalBuild !== -1 && process.argv[2] === "build") {
     process.env.NEXT_DEPLOYMENT_ID = `kinema-${commit}-${randomUUID().replaceAll("-", "")}`;
     process.argv.splice(finalBuild, 1);
     await import("next/dist/bin/next");
-  }, "Kinema final build");
+  }, "Axivley final build");
 } else {
   await import("next/dist/bin/next");
 }

@@ -5,13 +5,13 @@ import { parsePoseExport } from "@/lib/benchmark/readPose";
 import { advanceInvestigation } from "@/lib/investigation/session";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import { loadSampleSession } from "./session";
-import { hasSampleSelector } from "./source";
+import { sampleKind } from "./source";
 
-it("runs generated landmarks through 8.5 and keeps the chart, investigation, and replay on the same sample grid", () => {
+it("runs generated landmarks through 8.6 and keeps the chart, investigation, and replay on the same sample grid", () => {
   const { result, quality, analysis, assessment, investigation } = loadSampleSession(17);
   expect(parsePoseExport(buildPoseExport(result, quality))).toEqual(result);
-  expect(analysis.configVersion).toBe("8.5");
-  expect(assessment.rulesVersion).toBe("8.5");
+  expect(analysis.configVersion).toBe("8.6");
+  expect(assessment.rulesVersion).toBe("8.6");
   expect(quality.qualityStatus).toBe("usable");
   expect(analysis.completeRepCount).toBe(3);
   expect(analysis.viewCheck.effectiveProtocol).toBe("squat-front");
@@ -28,7 +28,8 @@ it("runs generated landmarks through 8.5 and keeps the chart, investigation, and
 });
 
 it("accepts only one recognized sample selector", () => {
-  expect(hasSampleSelector(new URLSearchParams("sample=front-squat"))).toBe(true);
-  expect(hasSampleSelector(new URLSearchParams("sample=front-squat&sample=front-squat"))).toBe(false);
-  expect(hasSampleSelector(new URLSearchParams("sample=other"))).toBe(false);
+  expect(sampleKind(new URLSearchParams("sample=front-squat"))).toBe("real-video");
+  expect(sampleKind(new URLSearchParams("sample=front-squat-synthetic"))).toBe("synthetic");
+  expect(sampleKind(new URLSearchParams("sample=front-squat&sample=front-squat"))).toBeNull();
+  expect(sampleKind(new URLSearchParams("sample=other"))).toBeNull();
 });

@@ -102,7 +102,7 @@ export function HistoryWorkspace() {
             ) : (
               <>
                 <label className="grid gap-1.5 text-sm">
-                  Protocol
+                  Movement and camera angle
                   <select value={protocol} className={historySelectClass} disabled={busy} onChange={(event) => {
                     const value = event.currentTarget.value;
                     setProtocol(protocolKeys.find((key) => key === value) ?? "all");
@@ -121,7 +121,7 @@ export function HistoryWorkspace() {
                         onDelete={() => confirmDelete({ kind: "session", id: session.id })} />
                     ))}
                   </ul>
-                ) : <p className="text-sm text-muted">No saved sessions for this protocol.</p>}
+                ) : <p className="text-sm text-muted">No saved sessions for this movement and camera angle.</p>}
               </>
             )}
         </section>
@@ -135,10 +135,11 @@ export function HistoryWorkspace() {
             ) : (
               <section aria-labelledby="review-title" className={historyPanelClass}>
                 <h2 id="review-title" className="text-lg font-semibold">Trends and comparison</h2>
-                <p className="text-sm text-muted">{selected.length === 1
-                  ? "Save a second session of the same protocol to see trends and compare sessions."
-                  : protocol === "all" ? "Choose a protocol to see its trends and compare sessions."
-                    : "Save sessions of this protocol to see trends and compare sessions."}</p>
+                <p className="text-sm text-muted">
+                  Compare at least two sessions with the same movement and camera angle.
+                  {protocol === "all" ? " Choose a movement and camera angle above to see matching sessions."
+                    : " Save another matching session to see trends."}
+                </p>
               </section>
             )}
           </div>

@@ -73,6 +73,10 @@ export function browserMarkdown(log) {
   const { selectedCases, selectedClips, attemptedCases, attemptedClips, completedCases, completedClips,
     failedAttemptsByStage, skippedCases } = log.totals;
   const failures = Object.entries(failedAttemptsByStage).map(([stage, count]) => `${stage} ${count}`).join(", ");
+  const decoderRows = log.attempts.filter(row => row.decoderDiagnostics).map(row => {
+    const { samples, repeatedPresentedFrameCount, missingPresentationTimestampCount } = row.decoderDiagnostics;
+    return `| ${row.clipId} | ${row.requestedProtocol} | ${samples.length} | ${repeatedPresentedFrameCount} | ${missingPresentationTimestampCount} |`;
+  });
   return [
     "# Browser extraction attempts", "",
     `Completed ${completedCases} of ${attemptedCases} attempted requests across ${completedClips} of ${attemptedClips} attempted clips.`,
@@ -81,6 +85,11 @@ export function browserMarkdown(log) {
     "| --- | --- | --- | --- | --- | ---: |",
     ...log.attempts.map(row => `| ${row.clipId} | ${row.split} | ${row.requestedProtocol} | ${row.status} | ${row.stage ?? "—"} | ${row.elapsedMs ?? "—"} |`),
     "",
+    ...(decoderRows.length ? [
+      "## Decoder diagnostics", "",
+      "| Clip | Requested protocol | Samples | Repeated presentations | Missing timestamps |",
+      "| --- | --- | ---: | ---: | ---: |", ...decoderRows, "",
+    ] : []),
   ].join("\n");
 }
 
@@ -115,10 +124,65 @@ export async function readBrowserLog(path, manifestDigest, cases, seal) {
 
 export const latestAttempts = log => new Map(log.attempts.map(row => [caseKey(row), row]));
 
+function validMovementSnapshot(snapshot) {
+  const { movementQuality, analysisStatus, analysisReasons, measuredSide, facingDirection, trackingSource } = snapshot;
+  const classes = ["usable", "caution", "unusable"];
+  return ["left", "right", "none"].includes(measuredSide) && ["left", "right", "unknown"].includes(facingDirection) &&
+    ["left", "right", "bilateral", "none"].includes(trackingSource) &&
+    ["assessed", "partial", "unable_to_assess"].includes(analysisStatus) && Array.isArray(analysisReasons) &&
+    classes.includes(movementQuality?.trackingQualityClass) && classes.includes(movementQuality?.reliabilityStatus) &&
+    ["squat-side", "squat-front", "squat-count-only", "arm-raise", "unresolved"].includes(movementQuality?.scope?.kind) &&
+    Array.isArray(movementQuality.reasons) && Array.isArray(movementQuality.messages);
+}
+
+function validEvent(event) {
+  return Number.isSafeInteger(event?.repIndex) && event.repIndex > 0 &&
+    Number.isSafeInteger(event.timestampMs) && event.timestampMs >= 0;
+}
+
+function validPosition(event) {
+  const change = event?.change;
+  return validEvent(event) && Number.isFinite(event.offsetPct) &&
+    (change?.status === "available" ? Number.isFinite(change.changePp)
+      : change?.status === "unavailable" && change.changePp === null &&
+        ["missing_reference", "missing_sample", "timestamp_mismatch", "not_recorded"].includes(change.reason));
+}
+
+function validPositionReview(row, completeRepCount, hip) {
+  const standing = row?.standing;
+  const validStanding = standing?.status === "available" ? Number.isFinite(standing.alignmentPct)
+    : standing?.status === "unavailable" && standing.alignmentPct === null &&
+      ["insufficient_reference", "not_recorded"].includes(standing.reason);
+  if (!validStanding || row.thresholdPct !== 10 || row.completedReps !== completeRepCount ||
+      !Array.isArray(row.events) || !row.events.every(validPosition) ||
+      row.eligibleReps !== row.events.length || row.eligibleReps > completeRepCount) return false;
+  if (!row.eligibleReps) return row.status === "unavailable" && row.crossingReps === null &&
+    row.medianOffsetPct === null && row.peak === null && row.trigger === null;
+  const crossings = row.events.filter(event => (hip ? Math.abs(event.offsetPct) : event.offsetPct) > row.thresholdPct);
+  return row.status === "available" && row.crossingReps === crossings.length && Number.isFinite(row.medianOffsetPct) &&
+    validPosition(row.peak) && (crossings.length ? validPosition(row.trigger) : row.trigger === null);
+}
+
+function validFrontReview(snapshot) {
+  const { frontSquat, viewCheck, completeRepCount, assessmentStatus, observations } = snapshot;
+  if (!Array.isArray(observations) || !observations.every(item =>
+    typeof item?.detail === "string" && item.detail.trim() && typeof item.cue === "string" && item.cue.trim())) return false;
+  const required = viewCheck?.effectiveProtocol === "squat-front" && completeRepCount > 0 &&
+    assessmentStatus !== "capture_guidance_only";
+  if (!required) return frontSquat === null;
+  const hip = frontSquat?.hip;
+  const validExcursion = event => validEvent(event) && Number.isFinite(event.changePp);
+  return validPositionReview(frontSquat?.knees?.left, completeRepCount, false) &&
+    validPositionReview(frontSquat?.knees?.right, completeRepCount, false) &&
+    validPositionReview(hip, completeRepCount, true) && Array.isArray(hip.excursions) &&
+    hip.excursions.every(validExcursion) && (hip.excursions.length ? validExcursion(hip.maxExcursion) : hip.maxExcursion === null);
+}
+
 function completedSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
   const { configVersion, rulesVersion, quality, viewCheck, assessmentStatus, countEligible, completeRepCount,
     partialRepCount, reps, summaryMetrics, observations } = snapshot;
+  if ((configVersion === "8.6" || rulesVersion === "8.6") && (!validMovementSnapshot(snapshot) || !validFrontReview(snapshot))) return false;
   return typeof configVersion === "string" && Boolean(configVersion) && typeof rulesVersion === "string" && Boolean(rulesVersion) &&
     ["usable", "caution", "unusable"].includes(quality?.qualityStatus) &&
     ["matched", "adapted", "conflict", "uncertain"].includes(viewCheck?.status) &&

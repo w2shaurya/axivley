@@ -175,4 +175,4 @@ All 24 clips ran in Chrome/159.0.8154.113 on a desktop-class device with the GPU
 
 Requested, decoded and detected samples totaled 8,183 / 8,183 / 8,183. Counts matched on 24/24 clips. The pose timestamps follow the requested 30 Hz grid. The browser counted finite `video.currentTime` readings after seeks and recorded zero repeated media-clock samples. The log kept aggregate counts and no per-frame decoded presentation timestamps.
 
-[Limitations](LIMITATIONS.md) · [Error analysis](ERROR_ANALYSIS.md) · [Benchmark protocol](../../BENCHMARK_PROTOCOL.md)
+[Limitations](LIMITATIONS.md) · [Error analysis](ERROR_ANALYSIS.md) · [Benchmark protocol](../BENCHMARK_PROTOCOL.md)

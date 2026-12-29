@@ -1,6 +1,6 @@
-# Kinema movement measurements
+# Axivley movement measurements
 
-Configuration `8.4` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
+Configuration `8.6` describes motion in a single video. The angles are projections onto the image plane. Percentages compare distances within the same recording. The thresholds are provisional. [Validation](VALIDATION.md) records the development checks.
 
 ## Coordinates and landmarks
 
@@ -37,7 +37,17 @@ At least 75% of usable torso samples must meet both ratio thresholds for the med
 
 The arm protocol records the intended plane, frontal for a raise out to the sides and sagittal for a forward raise. Camera orientation comes from the torso checks. A confirmed opposite view yields `adapted` for a squat and `conflict` for an arm raise. The squat uses the detected protocol. The arm raise retains the request and withholds counting and measurements. An oblique view, low torso coverage, insufficient agreement or ambiguous arm facing yields `uncertain` and leaves the effective protocol unset.
 
-For a confirmed side view, average visibility across the shoulder, elbow, wrist, hip, knee and ankle of each anatomical side over detected frames. Use the higher-scoring side for the whole recording. A tie or a winning mean below 0.5 leaves `measuredSide` at `none`. The engine makes no side-to-side comparisons in side view.
+For a confirmed side squat, score each side using the shoulder, hip, knee and ankle. For a side arm raise, include the elbow and wrist too. Sum the visibility of those landmarks across detected frames and divide by the number of detected frames times the number of landmarks. Missing, nonfinite or out-of-frame points contribute zero. The higher mean selects one anatomical side for the whole recording. A difference smaller than `Number.EPSILON` or a winning mean below 0.5 leaves `measuredSide` at `none`. The counting fallback uses only the hip and ankle.
+
+### Movement tracking
+
+Whole-pose diagnostics cover both shoulders, wrists, hips, knees and ankles. Analysis stops if no pose is detected, pose coverage falls below 80% or a detection gap reaches 1,000 ms. Coverage below 95%, a gap of at least 300 ms or a frame-edge warning still limit an otherwise usable recording.
+
+For a squat, check the four joints on the selected side or all eight joints in front view. Front-view tracking still covers both sides when the count uses one leg. An uncertain view uses the hips and ankles of the counting source for timing only. The torso view check still needs both shoulders and hips.
+
+Each required point must be inside the image with finite visibility at or above `minVisibility` (0.5). Average its visibility over detected frames as in side selection. For each point and the whole group, divide the supported sample count by all scheduled samples, including misses. A group needs all its points in the same frame. Measure each gap from the first unsupported timestamp to the next supported timestamp or the clip end. These checks use raw samples before interpolation.
+
+Any joint mean below 0.5, simultaneous support below 95% or a group gap of at least 300 ms gives a tracking caution. A missing knee can withhold flexion while leaving a reliable hip trace for counting. A failed primary trace blocks counting. A missing standing reference blocks measurement even when tracking is clear.
 
 For facing, compare nose X with the selected ear X and foot-index X with the selected heel X. Substitute the shoulder or ankle if the corresponding reference is missing. Each cue must span at least 5% of the selected shoulder-to-hip distance. Each frame contributes at most one vote. Conflicting cues count against agreement and frames without usable cues abstain. At least five frames must support the winning direction, with at least 75% agreement among voting and conflicting frames. Otherwise facing is unknown and signed trunk measurements remain unavailable.
 
@@ -52,7 +62,7 @@ Each series retains its original `raw` values, `smoothed` values and `timestamps
 
 ## Neutral reference and repetitions
 
-Squats use hip Y. Arm raises use the mean of the two projected elevations in front view, requiring both, or the selected elevation in side view. At least 80% of the raw primary trace must be present. A Day 2 `unusable` result blocks counting and measurement.
+Squats use hip Y. Arm raises use the mean of the two projected elevations in front view, requiring both, or the selected elevation in side view. At least 80% of the raw primary trace must be present. An `unusable` whole-pose result blocks counting and measurement.
 
 Compute the 10th percentile of valid primary samples by linear interpolation between sorted values. Use the first 500 ms as neutral if they contain at least two valid samples, their range fits the return band and their maximum is within that band above the percentile. For this preliminary squat check the band is 5% of the median vertical hip-to-ankle span over available samples. Otherwise use samples at or below the percentile. Take medians over the selected neutral frames for the references below.
 
@@ -73,23 +83,37 @@ Use bilateral hip and ankle midpoints for front squats. Use only the selected hi
 
 For an uncertain view, squat counting can still use bilateral midpoints when the paired hip and ankle trace meets coverage and has no gaps after short-gap interpolation. Otherwise prefer a continuously usable side, then the higher mean hip and ankle visibility. A tie with equal availability retains bilateral tracking. Keep one source for the entire recording and apply the same baseline and primary coverage checks. Return only count and timing, with `peakValue` set to `null` and no traces, highlights or metric summaries.
 
+### Timing for complete squats
+
+The 12% entry and 5% return thresholds confirm the squat. The 500 ms minimum duration and 250 ms spacing apply to these original times. Once the detector confirms a complete squat, Candidate C (the guarded hybrid) combines a local slope check with a test for settled standing. It can extend either end of the interval independently.
+
+Search backward from the confirmed start and forward from the confirmed end for the first three-sample window where hip motion settles. Stop at a missing raw or filtered hip sample, a gap over 150 ms, a neighboring rep or a new excursion above 5% hip drop.
+
+Read the window from the rep outward. Divide the first drop minus the last by elapsed seconds. Continue while this rate exceeds 2 percentage points per second. At the first slower window, require an absolute rate of at most 2, a median within 2.5 percentage points of standing and a range of at most 0.5 percentage points. The center must be at least three samples from the confirmed boundary. The drop from that boundary to the center must equal or exceed the larger of 0.5 percentage points and three times the median absolute deviation in the window.
+
+Use the center timestamp for replay and timing comparisons. Keep the confirmed boundary if the search fails. If two reps would share a sample, restore the earlier rep’s end and the later rep’s start. Recalculate duration from the resulting times. Counts, bottom timestamps, partial reps and arm raises retain the detector’s results.
+
+Calculate measurements and highlights on the original confirmed intervals. For example, a lateral hip shift before the confirmed start can appear in replay without changing the measured peak. The 15% hip-drop cutoff for knee measurements and the [assessment thresholds](ASSESSMENT_RULES.md) stay the same.
+
 ### Front view
 
 Let `W` be the median neutral distance between the hips in image pixels. Let `s = sign(median(leftHipX − rightHipX))` over the same frames. This fixes anatomical direction for the clip, including mirrored footage and frames where the hip midpoint passes an ankle. A missing, nonfinite or subminimum width or horizontal separation prevents front-view measurement. The minimum length is 0.000001 px.
 
 | Measurement | Formula and interpretation |
 |---|---|
-| Knee offset (`leftKneeOffset`, `rightKneeOffset`) | `K = 100 × (kneeX − ankleX) × m/W`, in `%`. Use `m = −s` for the left knee and `m = s` for the right knee. Positive is medial and negative is lateral. Each observed sample requires both hips and that leg’s knee and ankle. |
+| Knee offset (`leftKneeOffset`, `rightKneeOffset`) | `K = 100 × (kneeX − ankleX) × m/W`, in `%`. Use `m = −s` for the left knee and `m = s` for the right knee. Positive is medial and negative is lateral. Each observed sample requires that leg’s knee and ankle and a usable clip-wide pelvic reference. |
+| Standing knee alignment (`leftKneeNeutralAlignment`, `rightKneeNeutralAlignment`) | Median observed standing knee offset in `%`. The clip reference has no event timestamp. |
 | Knee change from neutral (`leftKneeInwardChange`, `rightKneeInwardChange`) | `ΔK = K − median(K_neutral)`, in percentage points (`pp`). Positive means more medial than neutral. |
 | Hip offset from ankles (`hipDisplacement`) | `D = 100 × (hipMidX − ankleMidX) × s/W`, in `%`. The hip and ankle midpoints come from the same frame, so moving the feet can change the reading. Positive is anatomical left and negative is right. |
 | Neutral hip alignment (`hipNeutralAlignment`) | `median(D_neutral)`, in `%`. The same clip-wide value accompanies each rep. |
+| Hip change at positional peak (`hipChangeAtOffsetPeak`) | Filtered hip change in `pp` at the exact time of each rep’s largest absolute hip offset. Positive is toward anatomical left. |
 | Hip excursion from neutral (`hipLateralExcursion`) | `ΔD = D − median(D_neutral)`, in `pp`. Positive is toward anatomical left from neutral. |
 
 Use at least two directly observed, finite samples of the corresponding raw offset on the selected neutral frames. Take a separate median for each knee and for the hip alignment. Subtract the median before interpolation and filtering, so both traces use the same neutral reference. Too few reliable neutral samples leaves the corresponding change unavailable. The absolute offset can still be measured where the required landmarks are reliable.
 
-The eligible squat phase is the part of each rep where filtered hip drop is at least 15% of the standing hip-to-ankle span. Within that phase, take the largest signed filtered value for each knee offset and change. A missing phase or unresolved gap within it withholds that leg’s peak. Keep the full raw and filtered traces, including standing transitions. The hip-drop cutoff defines a movement phase. The separate review threshold highlights medial knee positions strictly above 10% of `W` in reliable complete reps.
+The eligible squat phase is the part of each rep where filtered hip drop is at least 15% of the standing hip-to-ankle span. Within that phase, take the largest signed filtered knee offset and read the change at that same frame. A missing phase or unresolved gap within it withholds that leg’s peak. Keep the full raw and filtered traces, including standing transitions. The hip-drop cutoff defines a movement phase. The separate review threshold highlights medial knee positions strictly above 10% of `W` in reliable complete reps.
 
-Take the largest-magnitude filtered hip offset and excursion over the full rep, keeping the sign of each. A gap anywhere in the rep after interpolation withholds the corresponding peak. Summarize available complete-rep knee peaks and hip extrema with the median. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
+Take the largest-magnitude filtered hip offset and excursion independently over the full rep, keeping each sign and timestamp. A gap anywhere in the rep after interpolation withholds the corresponding peak. Summarize available complete-rep knee peaks and hip extrema with the median. Front-view squats omit knee flexion because the frontal projection loses information about bending toward or away from the camera.
 
 ### Side view
 
@@ -113,6 +137,6 @@ Both upper-arm readings describe image-plane motion. Shoulder blade motion, tors
 
 A valid static clip has zero completed reps. An ineligible count is `null`. Tracking cautions, reduced wrist confidence, incomplete measurements and partial reps can produce a `partial` analysis. Failed view or primary quality checks produce `unable_to_assess`. Read `countEligible` separately from the view gate and individual measurement statuses.
 
-A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, neutral hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
+A remaining gap in the window used for a metric makes its peak and peak time unavailable. The clip summary is the median of available complete-rep values, except for count, standing knee and hip alignment, range and standard deviation. Missing summaries remain `null`. Charts can inspect the raw recording and navigate by clip time even when some summary values are absent.
 
 Camera tilt, perspective, out-of-plane movement, clothing and occlusion can change the apparent ratios and angles. Visibility is a proxy for the nearer side. The lowest observed excursion may differ from neutral if the recording never reaches standing or arms-down posture. Smoothing can attenuate brief peaks or overshoot near abrupt changes. Synthetic tests check arithmetic and event handling. Real-clip count and timing accuracy are pending manual annotation. These measurements describe visible motion and provide no diagnosis, injury prediction or overall health score.

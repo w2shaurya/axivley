@@ -350,7 +350,7 @@ function runLabeler() {
 export function labelerPage(nonce) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kinema blind labeler</title><style nonce="${nonce}">
+<title>Axivley blind labeler</title><style nonce="${nonce}">
 :root{color-scheme:dark;font:16px/1.45 system-ui;background:#142329;color:#eaf2ef}body{margin:auto;max-width:76rem;padding:1.25rem}
 h1,h2{line-height:1.2;margin-top:0}h1{font-size:1.8rem}h2{font-size:1.15rem}fieldset{margin:1rem 0;border:1px solid #557273}
 label{display:inline-flex;gap:.45rem;align-items:center;margin:.35rem .65rem .35rem 0}button,input,textarea,select{font:inherit}
@@ -362,7 +362,7 @@ th,td{text-align:right;padding:.15rem .65rem}.keys{font-size:.9rem}#canvas-wrap{
 canvas{display:block;width:100%;height:auto;cursor:crosshair}#digitize{margin-top:1.25rem}p{margin:.55rem 0}
 @media(max-width:790px){#workspace{grid-template-columns:1fr}}
 </style></head><body>
-<h1>Kinema blind labeler</h1>
+<h1>Axivley blind labeler</h1>
 <label>Clip <select id="clip"></select></label><span id="meta"></span>
 <p id="message" role="status" aria-live="polite"></p>
 <div id="workspace"><section aria-label="Raw video"><video id="video" controls playsinline preload="auto"></video>

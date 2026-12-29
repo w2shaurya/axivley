@@ -60,13 +60,49 @@ export type SummaryMetric = {
 
 export type Highlight = { seriesId: string; frameIndex: number; timestampMs: number; value: number };
 export type ArmComparisonSupport = { eligibleReps: number[]; sideEligibleReps: Record<Side, number> };
-export type AnalysisReason = PoseQualitySummary["reasons"][number] | "invalid_input" |
-  "uncertain_view" | "arm_view_conflict" | "no_measured_side" | "unknown_facing" |
-  "insufficient_trace" | "invalid_baseline" | "low_wrist_visibility" |
+export type TrackingQualityClass = PoseQualitySummary["qualityStatus"];
+export type MovementBlock = "invalid_input" | "uncertain_view" | "arm_view_conflict" |
+  "no_measured_side" | "insufficient_trace" | "invalid_baseline";
+export type MovementQualityReason = PoseQualitySummary["reasons"][number] | MovementBlock |
+  "required_joint_low_visibility" | "required_chain_low_coverage" | "required_chain_gap";
+
+export type LandmarkSupport = {
+  landmarkIndex: number;
+  meanVisibility: number | null;
+  supportedFrameCount: number;
+  supportRatio: number;
+  maxUnsupportedGapMs: number;
+};
+
+export type ChainSupport = {
+  requiredLandmarkIndices: number[];
+  landmarkSupport: LandmarkSupport[];
+  supportedFrameCount: number;
+  supportRatio: number;
+  maxUnsupportedGapMs: number;
+};
+
+export type MovementQualityScope =
+  | { kind: "squat-side"; side: Side; chain: ChainSupport }
+  | { kind: "squat-front"; chain: ChainSupport }
+  | { kind: "squat-count-only"; source: TrackingSource; chain: ChainSupport }
+  | { kind: "arm-raise" }
+  | { kind: "unresolved" };
+
+export type MovementQuality = {
+  scope: MovementQualityScope;
+  trackingQualityClass: TrackingQualityClass;
+  reliabilityStatus: TrackingQualityClass;
+  reasons: MovementQualityReason[];
+  messages: string[];
+};
+
+export type AnalysisReason = MovementQualityReason | "unknown_facing" | "low_wrist_visibility" |
   "incomplete_measurement" | "partial_rep";
 
 export type MovementAnalysisResult = PoseProtocol & {
   configVersion: string;
+  movementQuality: MovementQuality;
   assessmentStatus: "assessed" | "partial" | "unable_to_assess";
   reasons: AnalysisReason[];
   limitations: string[];

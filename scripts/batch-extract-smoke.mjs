@@ -150,6 +150,17 @@ async function main() {
       entry, pose: { ...pose, clip: { ...pose.clip, requestedView: protocols[entry.requestedProtocol].requestedView } },
     }));
   });
+  await withBenchmarkModules(async load => {
+    const { frontReviewFixture, frontSquatOffsets, obscure } = await load("/src/lib/biomechanics/__tests__/fixtures.ts");
+    const { evaluatePoseQuality } = await load("/src/lib/pose/quality.ts");
+    const { buildPoseExport } = await load("exportPose");
+    const clip = frontReviewFixture();
+    const missing = frontSquatOffsets({ knee: () => 15 });
+    obscure(missing, [25], 0, 15);
+    for (const sample of [clip, missing]) {
+      synthetic.push({ entry: synthetic[0].entry, pose: buildPoseExport(sample, evaluatePoseQuality(sample)) });
+    }
+  });
   await checkRuntimeParity(browser, synthetic);
   console.log(`Passed exact Chromium/Node parity for ${synthetic.length} synthetic requests.`);
   const temp = await realpath(tmpdir());
@@ -190,8 +201,15 @@ async function main() {
     assert.equal(log.attempts.length, 1);
     assert.equal(log.attempts[0].status, "completed");
     assert.equal(log.attempts[0].source, "mp4");
-    assert.equal(log.attempts[0].snapshot.configVersion, "8.5");
-    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.5");
+    assert.equal(log.attempts[0].snapshot.configVersion, "8.6");
+    assert.equal(log.attempts[0].snapshot.rulesVersion, "8.6");
+    const { snapshot } = log.attempts[0];
+    assert.ok(["left", "right", "none"].includes(snapshot.measuredSide));
+    assert.ok(["left", "right", "unknown"].includes(snapshot.facingDirection));
+    assert.ok(["left", "right", "none", "bilateral"].includes(snapshot.trackingSource));
+    assert.ok(["usable", "caution", "unusable"].includes(snapshot.movementQuality.trackingQualityClass));
+    assert.ok(["assessed", "partial", "unable_to_assess"].includes(snapshot.analysisStatus));
+    assert.ok(Array.isArray(snapshot.analysisReasons));
     assert.ok(log.attempts[0].rendered.quality && log.attempts[0].inference.requestedSamples > 0);
     assert.ok(["GPU", "CPU"].includes(log.attempts[0].inference.delegate) && log.attempts[0].inference.inferenceMs > 0);
     assert.equal(parity.comparable, 1);

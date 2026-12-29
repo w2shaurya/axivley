@@ -3,6 +3,7 @@ import { buildPoseExport } from "@/lib/benchmark/exportPose";
 import { parsePoseExport } from "@/lib/benchmark/readPose";
 import { extractPose } from "@/lib/pose/extract-pose";
 import { evaluatePoseQuality } from "@/lib/pose/quality";
+import { observeDecoder } from "@/lib/video/decoder-diagnostics";
 
 const { detectForVideo, close } = vi.hoisted(() => ({
   detectForVideo: vi.fn<(video: HTMLVideoElement, timestampMs: number) => { landmarks: []; worldLandmarks: [] }>()
@@ -16,8 +17,59 @@ vi.mock("@mediapipe/tasks-vision", () => ({
 }));
 
 afterEach(() => {
+  delete window.__kinemaBenchmarkDecoder;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test("samples callback mediaTime and counts only consecutive repeated presentations", () => {
+  const video = document.createElement("video");
+  const publish = vi.fn();
+  window.__kinemaBenchmarkDecoder = publish;
+  let callback: VideoFrameRequestCallback | undefined;
+  video.requestVideoFrameCallback = vi.fn(fn => {
+    callback = fn;
+    return 1;
+  });
+  video.cancelVideoFrameCallback = vi.fn();
+  const observer = observeDecoder(video)!;
+  for (const [index, mediaTime] of [0, 0, undefined, 0, 0.125].entries()) {
+    const record = observer.beforeSeek(index * 33);
+    callback?.(0, { mediaTime } as VideoFrameCallbackMetadata);
+    record(index === 2 ? null : index / 32);
+  }
+  observer.finish();
+  expect(video.cancelVideoFrameCallback).toHaveBeenCalledTimes(5);
+  expect(publish).toHaveBeenCalledWith({
+    repeatedPresentedFrameCount: 1, missingPresentationTimestampCount: 1,
+    samples: [
+      { requestedMs: 0, mediaClockMs: 0, presentedMs: 0, presentedMinusRequestedMs: 0 },
+      { requestedMs: 33, mediaClockMs: 31.25, presentedMs: 0, presentedMinusRequestedMs: -33 },
+      { requestedMs: 66, mediaClockMs: null, presentedMs: null, presentedMinusRequestedMs: null },
+      { requestedMs: 99, mediaClockMs: 93.75, presentedMs: 0, presentedMinusRequestedMs: -99 },
+      { requestedMs: 132, mediaClockMs: 125, presentedMs: 125, presentedMinusRequestedMs: -7 },
+    ],
+  });
+});
+
+test.each(["unsupported", "silent", "throws"])("uses null presentation timestamps for %s callbacks", mode => {
+  const video = document.createElement("video");
+  const publish = vi.fn();
+  window.__kinemaBenchmarkDecoder = publish;
+  if (mode !== "unsupported") {
+    video.requestVideoFrameCallback = () => {
+      if (mode === "throws") throw new Error("Unavailable");
+      return 0;
+    };
+    video.cancelVideoFrameCallback = vi.fn();
+  }
+  const observer = observeDecoder(video)!;
+  observer.beforeSeek(33)(0.033);
+  observer.finish();
+  expect(publish).toHaveBeenCalledWith({
+    repeatedPresentedFrameCount: 0, missingPresentationTimestampCount: 1,
+    samples: [{ requestedMs: 33, mediaClockMs: 33, presentedMs: null, presentedMinusRequestedMs: null }],
+  });
 });
 
 test("repeated and irregular decoder times leave inference and pose v1 on the requested grid", async () => {

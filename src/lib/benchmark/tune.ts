@@ -132,7 +132,7 @@ function analyzeCase(entry: TuningCase, input: TuningInput) {
   const quality = evaluatePoseQuality(extraction);
   const baseline = analyzePoseExtraction(extraction, quality);
   return { ...identity, failure: null, counterfactual: pose.clip.requestedView !== requestedView,
-    view: baseline.viewCheck, qualityClass: quality.qualityStatus,
+    view: baseline.viewCheck, qualityClass: baseline.movementQuality.trackingQualityClass,
     completeRepCount: baseline.completeRepCount,
     sweep: baseline.viewCheck.effectiveProtocol === "squat-front" && baseline.countEligible
       ? sweep(extraction, quality, baseline) : null };
@@ -170,7 +170,7 @@ export function formatTuningMarkdown(report: TuningReport) {
   }).join(" | ");
   const lines = ["# Front squat knee sensitivity", "", `Configuration ${report.configVersion} and rules ${report.rulesVersion} use a ${report.baselinePct}% baseline and a strict >${report.reviewPct}% positional review band.`,
     "", "## View and quality by request", "",
-    "| Clip | Split | Request / view | Annotated view | Expected status / protocol | Detected orientation | View status / reason | Effective protocol | Torso coverage | Agreement | Shoulder ratio | Hip ratio | Tracking quality / reference | Completed reps | Input |",
+    "| Clip | Split | Request / view | Annotated view | Expected status / protocol | Detected orientation | View status / reason | Effective protocol | Torso coverage | Agreement | Shoulder ratio | Hip ratio | Movement tracking / reference | Completed reps | Input |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"];
   for (const clip of report.clips) {
     const v = clip.view;

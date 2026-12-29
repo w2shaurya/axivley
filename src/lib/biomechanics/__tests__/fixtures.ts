@@ -3,7 +3,7 @@ import type { PoseExtractionResult } from "@/lib/pose/types";
 import { analyzePoseExtraction } from "../analyze";
 import { defaultConfig, type BiomechanicsConfig } from "../config";
 import type { Side } from "../types";
-import { fixture } from "@/lib/benchmark/synthetic-pose";
+import { fixture, motion } from "@/lib/benchmark/synthetic-pose";
 
 export { centers, fixture, motion } from "@/lib/benchmark/synthetic-pose";
 
@@ -43,4 +43,17 @@ export function obscure(input: PoseExtractionResult, indices: number[], start = 
   for (const frame of input.frames.slice(start, end)) {
     if (frame.detected) for (const index of indices) frame.landmarks[index].visibility = 0.1;
   }
+}
+
+export function setVisibility(input: PoseExtractionResult, indices: number[], visibility: number) {
+  for (const frame of input.frames) {
+    if (frame.detected) for (const index of indices) frame.landmarks[index].visibility = visibility;
+  }
+}
+
+export function frontReviewFixture() {
+  return frontSquatOffsets({
+    knee: (i, side) => side === "left" ? 0 : [10.8, 9.5, 8.5][i < 105 ? 0 : i < 195 ? 1 : 2] * motion(i),
+    hip: i => 12 + (i < 105 ? motion(i + 6) : i < 195 ? -4 * motion(i - 12) : 0),
+  });
 }

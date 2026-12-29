@@ -26,9 +26,11 @@ function terminal(section) {
 
 function renderedResults() {
   const tracking = document.querySelector("#diagnostics-title")?.closest("section");
-  const analysis = document.querySelector("#analysis-title")?.closest("section");
+  const analysis = document.querySelector('section[aria-label="Movement analysis"]');
+  const technical = document.querySelector('section[aria-label="Technical measurements"]');
   const assessment = document.querySelector("#assessment-title")?.closest("section");
-  if (!tracking || !analysis || !assessment) return null;
+  if (!tracking || !analysis || !technical || !assessment) return null;
+  // Closed disclosures keep the technical readings in the DOM.
   const definitionRows = section => [...section.querySelectorAll("dl > div")].map(row => ({
     label: row.querySelector("dt")?.textContent.trim(),
     readings: [...row.querySelectorAll("dd")].map(item => item.textContent.trim()),
@@ -38,11 +40,23 @@ function renderedResults() {
     tracking: definitionRows(tracking),
     qualityMessages: [...tracking.querySelectorAll("ul li")].map(item => item.textContent.trim()),
     analysisStatuses: [...analysis.querySelectorAll('[role="status"]')].map(item => item.textContent.trim()),
-    analysisDetails: [...analysis.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
+    analysisDetails: [...technical.querySelectorAll('[aria-label="Analysis details"] li')].map(item => item.textContent.trim()),
     analysisLimitations: [...analysis.querySelectorAll('[aria-label="Measurement limitations"] li')].map(item => item.textContent.trim()),
     summary: analysis.querySelector("h2")?.parentElement.nextElementSibling?.innerText,
-    measurements: definitionRows(analysis),
-    events: [...document.querySelectorAll('#reps-title + table [aria-label^="Jump to rep"]')].map(item => item.getAttribute("aria-label")),
+    measurements: [
+      ...[...technical.querySelectorAll("table")].flatMap(table => {
+        const columns = [...table.querySelectorAll("thead th")].slice(1);
+        return [...table.querySelectorAll("tbody tr")].flatMap(row => {
+          const label = row.querySelector("th").textContent.trim();
+          const readings = [...row.querySelectorAll("td")].map(cell => cell.textContent.trim());
+          return table.getAttribute("aria-label") === "Knee measurements"
+            ? readings.map((value, index) => ({ label: columns[index].textContent + " " + label.toLowerCase(), readings: [value] }))
+            : [{ label, readings }];
+        });
+      }),
+      ...definitionRows(technical),
+    ],
+    events: [...document.querySelectorAll('section[aria-labelledby="reps-title"] [aria-label^="Jump to rep "]')].map(item => item.getAttribute("aria-label")),
     observations: [...assessment.querySelectorAll('[aria-label="Movement observations"] > li')].map(item => ({
       label: item.querySelector("h3")?.textContent.trim(),
       severity: item.querySelector("h3 + span")?.textContent.trim(),
@@ -64,10 +78,12 @@ function completedSnapshot() {
       snapshot: {
         configVersion, rulesVersion: assessment.rulesVersion,
         quality: { qualityStatus, reasons, poseCoverageRatio, cropRiskRatio, maxGapMs },
+        measuredSide: analysis.measuredSide, facingDirection: analysis.facingDirection, trackingSource: analysis.trackingSource,
+        movementQuality: analysis.movementQuality, analysisStatus: analysis.assessmentStatus, analysisReasons: analysis.reasons,
         viewCheck, countEligible, completeRepCount, partialRepCount: reps.filter(rep => rep.status === "partial").length,
-        reps, summaryMetrics, assessmentStatus: assessment.status,
-        observations: assessment.observations.map(({ id, title, severity, evidence, recurrence, jumpTarget }) => ({
-          id, title, severity, evidence, recurrence: recurrence ?? [], jumpTarget: jumpTarget ?? null,
+        reps, summaryMetrics, assessmentStatus: assessment.status, frontSquat: assessment.frontSquat ?? null,
+        observations: assessment.observations.map(({ id, title, detail, cue, severity, evidence, recurrence, jumpTarget }) => ({
+          id, title, detail, cue, severity, evidence, recurrence: recurrence ?? [], jumpTarget: jumpTarget ?? null,
         })),
       },
       inference: {
@@ -169,7 +185,7 @@ export async function runPoseDownloads(devtools, page, context, directory, origi
   return { stage: "download", downloadFailures };
 }
 
-export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment) {
+export async function browserAttempt(devtools, origin, protocolUrl, request, video, publish, expectedDeployment, diagnostics = false) {
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   let stage = "setup", context, sessionId, tempRoot, directory, rendered, snapshot, inference, build, deployment;
@@ -185,9 +201,14 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     await Promise.all(["Page.enable", "DOM.enable", "DOMStorage.enable", "Network.enable", "Fetch.enable"]
       .map(method => page.send(method)));
     stage = "navigation";
+    if (diagnostics) {
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: "window.__kinemaBenchmarkDecoder = value => { window.__kinemaDecoderResult = value; };",
+      });
+    }
     await page.send("Page.navigate", { url: `${origin}${protocolUrl}` });
     await waitFor("requested protocol", () => page.evaluate((selector, requested) =>
-      document.querySelector(`${selector} select`)?.value === requested &&
+      document.querySelector(selector)?.dataset.protocol === requested &&
       Boolean(document.querySelector(`${selector} input[type="file"]`)), clipSection, request).catch(error => {
       if (error.message === "Runtime.evaluate timed out.") return false;
       throw error;
@@ -212,9 +233,9 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     await waitFor("clip selection", () => page.evaluate(selector => {
       const section = document.querySelector(selector);
       return section?.querySelector('[role="alert"]') ? "error" :
-        [...section?.querySelectorAll("button") ?? []].some(button => button.textContent === "Extract pose" && !button.disabled);
+        [...section?.querySelectorAll("button") ?? []].some(button => button.textContent === "Analyze video" && !button.disabled);
     }, clipSection)).then(result => requireValue(result === true, "The browser rejected the local file."));
-    requireValue(await page.evaluate(clickText, clipSection, "Extract pose"), "The extraction button is missing.");
+    requireValue(await page.evaluate(clickText, clipSection, "Analyze video"), "The extraction button is missing.");
     stage = "inference";
     const result = await waitFor("pose extraction", () => page.evaluate(terminal, clipSection).catch(error => {
       // Native inference can keep the renderer busy beyond one CDP request timeout.
@@ -234,6 +255,9 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     const exact = await page.evaluate(completedSnapshot).catch(() => null);
     snapshot = exact?.snapshot;
     inference = exact?.inference;
+    const decoderDiagnostics = diagnostics ? await page.evaluate(() => window.__kinemaDecoderResult) : undefined;
+    requireValue(!diagnostics || decoderDiagnostics?.samples.length === inference?.requestedSamples,
+      "Decoder diagnostics were unavailable.");
     stage = "download";
     const transfer = await runPoseDownloads(devtools, page, context, directory, origin, privateRun);
     downloadFailures = transfer.downloadFailures;
@@ -245,6 +269,7 @@ export async function browserAttempt(devtools, origin, protocolUrl, request, vid
     const poseDigest = await publish(transfer.bytes);
     return { status: snapshot ? "completed" : "failed", ...(snapshot ? {} : { stage: "snapshot" }),
       elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, poseDigest, build, deployment,
+      ...(decoderDiagnostics && { decoderDiagnostics }),
       ...(downloadFailures.length && { downloadFailures }) };
   } catch {
     return { status: "failed", stage, elapsedMs: elapsed(), browserResultMs, rendered, snapshot, inference, build, deployment,

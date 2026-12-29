@@ -15,9 +15,9 @@ const completionReasons = {
   finish_timing: "The count and available timings are the results this recording supports.",
   compare_saved: "With a similar stance, camera angle and pace, the saved and current measurements give you two recordings to compare.",
   matched_recheck: "There is no compatible saved comparison. If you choose another recording, keep the stance, camera position and pace similar.",
-  setup_changed: "A different stance or camera setup can change the projected offset. Start with the standing reference and the measured change in this clip.",
-  setup_unsure: "The setups may differ. Use the position and change measured in this clip on their own.",
-  knee_summary: "The evidence describes the knee’s position and its measured change within this recording.",
+  setup_changed: "A different stance or camera setup can change the projected offset. Review the positions in this clip on their own.",
+  setup_unsure: "The setups may differ. Review the measured positions in this clip on their own.",
+  knee_summary: "Review the knee position at each marked frame.",
   arm_comparison: "You confirmed the movement plane and visibility. The available 2D readings can now be compared.",
   withheld_plane: "Left-to-right comparison is withheld because the movement plane was unconfirmed or skipped.",
   withheld_visibility: "Left-to-right comparison is withheld because visibility was unconfirmed or skipped.",
@@ -65,7 +65,9 @@ export function startInvestigation(runId: number, analysis: MovementAnalysisResu
   const comparisonSupport: InvestigationState["comparisonSupport"] = evidence.kind === "arm" ? "available" :
     analysis.movement === "arm-raise" && analysis.viewCheck.effectiveView === "front" && analysis.completeRepCount
       ? "unavailable" : "not_applicable";
+  const hip = assessment.frontSquat?.hip;
   const state = { runId, revision: 0, initialReason: reason, evidence, observations, comparisonSupport,
+    ...(hip?.trigger && { hip }),
     completeRepCount: analysis.completeRepCount, answers: {},
     reps: reps.map(({ repIndex, startMs, peakOrBottomMs, endMs, durationMs }) =>
       ({ repIndex, startMs, peakOrBottomMs, endMs, durationMs })),

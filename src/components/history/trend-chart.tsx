@@ -41,10 +41,10 @@ export function TrendChart({ group }: { group: TrendGroup }) {
       {width > 0 && (
         <LineChart width={width} height={height} data={group.rows} title={`Saved measurements in ${group.unit}`}
           margin={{ top: 14, right: 42, bottom: 5, left: 2 }}>
-          <CartesianGrid stroke="var(--kinema-line)" vertical={false} />
+          <CartesianGrid stroke="var(--kinema-divider)" vertical={false} />
           <XAxis dataKey="savedAtMs" type="number" scale="time" domain={[first, last]} ticks={tickTimes} tick={axisText}
             tickFormatter={(value: number) => sameDay ? tickTime.format(value) : formatChartDate(value)} />
-          <YAxis unit={group.unit} tick={axisText} width={52} />
+          <YAxis unit={group.unit === "pp" ? " pp" : group.unit} tick={axisText} width={52} />
           {group.series.map(({ key, label }, index) => (
             <Line key={key} dataKey={`values.${key}`} name={label} type="linear" stroke={colors[index % colors.length]}
               strokeDasharray={dashes[index % dashes.length]} strokeWidth={2} dot={{ r: 2.5 }} connectNulls={false} isAnimationActive={false} />

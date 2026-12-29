@@ -8,7 +8,10 @@ test.each(["squat", "arm-raise"] as const)("static %s has an eligible zero, with
   expect(result).toMatchObject({ countEligible: true, completeRepCount: 0, reps: [], assessmentStatus: "assessed" });
   const neutral = result.summaryMetrics.find(metric => metric.id === "hipNeutralAlignment");
   if (movement === "squat") expect(neutral).toMatchObject({ status: "available", value: 0, repValues: [] });
-  const repMetrics = result.summaryMetrics.filter(metric => metric !== neutral);
+  const standing = result.summaryMetrics.filter(metric => metric.id.endsWith("NeutralAlignment"));
+  if (movement === "squat") expect(standing).toHaveLength(3);
+  for (const metric of standing) expect(metric).toMatchObject({ status: "available", value: 0, repValues: [] });
+  const repMetrics = result.summaryMetrics.filter(metric => !standing.includes(metric));
   expect(repMetrics.length).toBeGreaterThan(0);
   for (const metric of repMetrics) expect(metric).toMatchObject({ status: "unavailable", value: null, repValues: [] });
 });
@@ -61,7 +64,7 @@ test("adapted side squat uses a single visible hip and ankle throughout", () => 
   clip.clip.requestedView = "front";
   obscure(clip, [26, 28]);
   const result = run(clip);
-  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "partial",
+  expect(result).toMatchObject({ completeRepCount: 3, trackingSource: "left", assessmentStatus: "assessed",
     viewCheck: { status: "adapted", effectiveView: "side" } });
   expect(result.series.some(trace => trace.id === "kneeFlexion")).toBe(true);
   expect(result.reps.map(r => r.peakOrBottomMs)).toEqual([2000, 5000, 8000]);

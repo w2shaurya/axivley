@@ -1,8 +1,7 @@
-import { assessMovementAnalysis } from "@/lib/assessment/assess";
-import { analyzePoseExtraction } from "@/lib/biomechanics/analyze";
+import { reviewExtraction } from "@/lib/investigation/review-extraction";
 import { protocols } from "@/lib/pose/protocols";
-import { evaluatePoseQuality } from "@/lib/pose/quality";
 import type { BenchmarkCase } from "./manifest";
+import { caseOutcomes, outcomeTotals } from "./outcomes";
 import { parsePoseExport } from "./readPose";
 import { scoreTiming, scoreUnavailableTiming, summarizeOverlap, summarizeSignedTiming, summarizeTiming } from "./timing";
 
@@ -14,9 +13,7 @@ function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeo
     throw new Error("A reference repetition ends after the clip.");
   }
   const requested = { ...extraction, clip: { ...extraction.clip, requestedView } };
-  const quality = evaluatePoseQuality(requested);
-  const analysis = analyzePoseExtraction(requested, quality);
-  const assessment = assessMovementAnalysis(analysis, quality);
+  const { quality, analysis, assessment } = reviewExtraction(requested);
   const { viewCheck, measuredSide, facingDirection, completeRepCount } = analysis;
   const { effectiveProtocol } = viewCheck;
   return {
@@ -24,8 +21,10 @@ function analyzeBenchmarkCase(entry: BenchmarkCase, extraction: ReturnType<typeo
     configVersion: analysis.configVersion, rulesVersion: assessment.rulesVersion, sampleFps,
     viewCheck, measuredSide, facingDirection, trackingSource: analysis.trackingSource,
     qualityStatus: quality.qualityStatus, analysisStatus: analysis.assessmentStatus, assessmentStatus: assessment.status,
+    movementQuality: analysis.movementQuality, trackingQualityClass: analysis.movementQuality.trackingQualityClass,
     quality, countEligible: analysis.countEligible, completeRepCount,
     reps: analysis.reps, summaryMetrics: analysis.summaryMetrics,
+    ...caseOutcomes(assessment, analysis.summaryMetrics),
     reviewObservations: assessment.observations.filter(item => item.severity === "review")
       .map(({ id, evidence, jumpTarget }) => ({ id, evidence, jumpTarget })),
     highlightCounts: {
@@ -44,8 +43,9 @@ function failedPrediction(failureReason: FailureReason) {
     outcome: "failed" as const, failureReason, effectiveProtocol: null,
     configVersion: null, rulesVersion: null, sampleFps: null,
     viewCheck: null, measuredSide: null, facingDirection: null, trackingSource: null,
-    qualityStatus: null, quality: null, analysisStatus: null, assessmentStatus: null,
+    qualityStatus: null, quality: null, movementQuality: null, trackingQualityClass: null, analysisStatus: null, assessmentStatus: null,
     countEligible: false, completeRepCount: null,
+    ...caseOutcomes(),
     reps: [], summaryMetrics: [], reviewObservations: [], highlightCounts: { total: 0, bySeries: {} },
   };
 }
@@ -135,14 +135,14 @@ function categoricalSummary(clips: readonly ClipBenchmark[]) {
 
 function qualitySummary(clips: readonly ClipBenchmark[]) {
   return {
-    predicted: frequencies(clips.map(clip => clip.qualityStatus ?? "unavailable")),
+    predicted: frequencies(clips.map(clip => clip.trackingQualityClass ?? "unavailable")),
     classes: confusion(clips.flatMap(clip => clip.referenceQualityClass === null ? [] : [{
       expected: clip.referenceQualityClass,
-      predicted: clip.qualityStatus ?? "unavailable",
+      predicted: clip.trackingQualityClass ?? "unavailable",
     }]), clips.length),
     acceptance: confusion(clips.flatMap(clip => clip.referenceQualityEligible === null ? [] : [{
       expected: clip.referenceQualityEligible ? "accepted" : "rejected",
-      predicted: clip.qualityStatus === null ? "unavailable" : clip.qualityStatus === "unusable" ? "rejected" : "accepted",
+      predicted: clip.trackingQualityClass === null ? "unavailable" : clip.trackingQualityClass === "unusable" ? "rejected" : "accepted",
     }]), clips.length),
   };
 }
@@ -169,6 +169,7 @@ function countByExpectation(clips: readonly ClipBenchmark[]) {
 }
 
 export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
+  const failures = clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : []);
   const countCases = clips.filter(clip => clip.expectedCount !== null);
   const errors = countCases.flatMap(clip => clip.countError === null ? [] : [clip.countError]);
   const countMatches = matchRate(countCases.map(clip => clip.countError === 0));
@@ -176,7 +177,10 @@ export function aggregateBenchmarks(clips: readonly ClipBenchmark[]) {
   const pairs = timingCases.flatMap(timing => timing.pairs);
   return {
     caseCount: clips.length,
-    failures: frequencies(clips.flatMap(clip => clip.outcome === "failed" ? [clip.failureReason] : [])),
+    failures: frequencies(failures),
+    failedInputs: failures.length,
+    failedInputsByReason: frequencies(failures.map(reason => reason === "unextracted" ? "pose_path_missing" : reason)),
+    outcomeTotals: outcomeTotals(clips),
     assessmentStatuses: frequencies(clips.map(clip => clip.assessmentStatus ?? "unavailable")),
     reviewObservations: frequencies(clips.flatMap(clip => clip.reviewObservations.map(({ id }) => id))),
     totalHighlights: clips.reduce((sum, clip) => sum + clip.highlightCounts.total, 0),

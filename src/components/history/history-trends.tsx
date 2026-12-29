@@ -21,18 +21,21 @@ export function HistoryTrends({ trend }: { trend: ReturnType<typeof buildLongitu
     <section aria-labelledby="trends-title" className={historyPanelClass}>
       <h2 id="trends-title" className="text-lg font-semibold">Trends</h2>
       {trend.plottableSessionCount < 2 || !group ? (
-        <p className="text-sm text-muted">Trends need measurements from at least two sessions of this protocol.</p>
+        <p className="text-sm text-muted">Trends need measurements from at least two sessions with the same movement and camera angle.</p>
       ) : (
         <>
           <div role="group" aria-label="Trend measurement unit" className="flex flex-wrap gap-1.5">
             {trend.groups.map(({ unit }) => (
               <button key={unit} type="button" aria-pressed={group.unit === unit} onClick={() => setUnit(unit)}
-                aria-label={unitNames[unit]} className={`${buttonClass} ${numericClass} aria-pressed:border-accent aria-pressed:bg-canvas`}>
+                aria-label={`${unit} (${unitNames[unit].toLowerCase()})`} className={`${buttonClass} ${numericClass} aria-pressed:border-accent aria-pressed:bg-canvas aria-pressed:underline`}>
                 {unit}
               </button>
             ))}
           </div>
           <Caveats items={trend.caveats} />
+          {group.series.some(item => item.label.includes("knee") || item.label.includes("Hip offset")) &&
+            <p className="text-sm text-muted">{group.unit === "%" ? "Front squat positions use % of neutral pelvic width."
+              : "Changes from standing use percentage points (pp)."}</p>}
           <TrendChart group={group} />
         </>
       )}

@@ -1,3 +1,4 @@
+import { currentFrontSquat, legacyFrontSquat } from "@/lib/history/history-fixture.test-support";
 import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -23,13 +24,35 @@ function seed(...sessions: SavedSessionRecord[]) {
 }
 
 function chooseProtocol(value: string) {
-  fireEvent.change(screen.getByLabelText("Protocol"), { target: { value } });
+  fireEvent.change(screen.getByLabelText("Movement and camera angle"), { target: { value } });
 }
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it.each([
+  [3, "usable", "Rep count only"],
+  [0, "caution", "Rep count only"],
+  [null, "usable", "Unable to assess"],
+  [3, "unusable", "Unable to assess"],
+] as const)("shows the saved status for %s complete reps with %s tracking", (count, qualityStatus, label) => {
+  seed(savedSession("capture", {
+    configVersion: "8.5", rulesVersion: "8.5", qualityStatus,
+    assessmentStatus: "capture_guidance_only", analysisStatus: "unable_to_assess",
+    completeRepCount: count, summaryMetrics: [], observations: [],
+    reps: Array.from({ length: count ?? 0 }, (_, index) => ({ ...baseline.reps[0], repIndex: index + 1 })),
+  }));
+  render(<HistoryPage />);
+  expect(screen.getByText(label)).toBeTruthy();
+});
+
+it("keeps a limited assessment with zero complete reps distinct from count-only results", () => {
+  seed({ ...later, completeRepCount: 0, reps: [], observations: [], summaryMetrics: [] });
+  render(<HistoryPage />);
+  expect(screen.getByText("Limited assessment")).toBeTruthy();
 });
 
 it("explains opt-in on an empty history and disables empty data actions", () => {
@@ -43,14 +66,15 @@ it("explains opt-in on an empty history and disables empty data actions", () => 
 it("shows a saved note, observations, limitations, and guidance to save a second matching session", () => {
   seed(baseline);
   render(<HistoryPage />);
+  expect(screen.getByText(/same movement and camera angle/)).toBeTruthy();
   const list = screen.getByRole("list", { name: "Saved session list" });
   expect(within(list).getByText("First set")).toBeTruthy();
   expect(within(list).getByText("Squat — Side")).toBeTruthy();
-  fireEvent.click(within(list).getByText("Observations and limitations"));
+  fireEvent.click(within(list).getByText("Measurements, observations and limitations"));
   expect(within(list).getByRole("list", { name: "Observations" }).textContent).toContain("Median peak flexion");
   expect(within(list).getByRole("list", { name: "Limitations" }).textContent).toContain("Only the near side");
   chooseProtocol("squat-side");
-  expect(screen.getByText(/Save a second session of the same protocol/)).toBeTruthy();
+  expect(screen.getByText(/Save another matching session/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
 
@@ -58,10 +82,11 @@ it("filters protocols, switches chart units, and compares both directions with e
   seed(later, savedSession("other-view", {}, "squat-front"), baseline);
   render(<HistoryPage />);
   expect(screen.queryByRole("region", { name: "Trends" })).toBeNull();
+  expect(screen.getByText(/same movement and camera angle/)).toBeTruthy();
   chooseProtocol("squat-side");
   const trends = screen.getByRole("region", { name: "Trends" });
   expect(await within(trends).findByRole("img", { name: "Saved measurements in °" })).toBeTruthy();
-  fireEvent.click(within(trends).getByRole("button", { name: "Percent" }));
+  fireEvent.click(within(trends).getByRole("button", { name: "% (percent)" }));
   expect(await within(trends).findByRole("img", { name: "Saved measurements in %" })).toBeTruthy();
   expect(screen.queryByText("other-view.mp4")).toBeNull();
   const compare = screen.getByRole("region", { name: "Compare sessions" });
@@ -70,7 +95,7 @@ it("filters protocols, switches chart units, and compares both directions with e
   expect(baselinePicker.value).toBe("baseline");
   expect(comparisonPicker.value).toBe("later");
   expect(within(compare).getByRole("cell", { name: "+6.4°" })).toBeTruthy();
-  expect(within(compare).getByRole("cell", { name: "-3.2%" })).toBeTruthy();
+  expect(within(compare).getByRole("cell", { name: /-3.2\s+pp/ })).toBeTruthy();
   expect(within(compare).getByText(/measured side differs/i)).toBeTruthy();
   expect(within(compare).getByText(/limited assessment/i)).toBeTruthy();
   expect(within(compare).getByText(/Baseline Neutral.*Comparison Review/)).toBeTruthy();
@@ -141,4 +166,25 @@ it("keeps history and save copy free of clinical, fault, risk, and improvement c
   ]) {
     expect(readFileSync(file, "utf8"), file).not.toMatch(blocked);
   }
+});
+
+it("keeps whole-pose caution distinct from the saved assessment across versions", () => {
+  seed(savedSession("older", { configVersion: "8.5", rulesVersion: "8.5", qualityStatus: "caution",
+    analysisStatus: "partial", assessmentStatus: "limited" }),
+    savedSession("current", { configVersion: "8.6", rulesVersion: "8.6", qualityStatus: "caution" }));
+  render(<HistoryPage />);
+  const list = within(screen.getByRole("list", { name: "Saved session list" }));
+  expect(list.getAllByText("Whole-pose tracking · caution")).toHaveLength(2);
+  expect(list.getByText("Movement analysis · assessed")).toBeTruthy();
+  expect(list.getByText("Movement analysis · partial")).toBeTruthy();
+});
+
+it("shows saved front squat event times and a percentage-point comparison", () => {
+  seed(legacyFrontSquat(), currentFrontSquat());
+  render(<HistoryPage />);
+  chooseProtocol("squat-front");
+  expect(screen.getByRole("button", { name: "pp (percentage points)" })).toBeTruthy();
+  expect(screen.getAllByText(/\+10.8% · Rep 1 at 2.000/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/-4.0\s+pp · Rep 2 at 5.400/).length).toBeGreaterThan(0);
+  expect(screen.getByRole("cell", { name: /-5.5\s+pp/ })).toBeTruthy();
 });

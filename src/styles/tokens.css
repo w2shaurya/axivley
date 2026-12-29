@@ -1,15 +1,20 @@
 :root {
-  --kinema-canvas: #131312;
-  --kinema-panel: #1b1b19;
-  --kinema-line: #2a2926;
-  --kinema-ink: #eceae4;
-  --kinema-muted: #aaa8a0;
-  --kinema-overlay: #f8fafc;
-  --kinema-trace-slate: #a3afbb;
-  --kinema-accent: #3e968c;
-  --kinema-accent-ink: var(--kinema-canvas);
-  --kinema-caution: #d49b4b;
-  --kinema-stop: #d96b6b;
-  --kinema-radius-control: 0.375rem;
+  --kinema-canvas: #0A1420;
+  --kinema-panel: #102232;
+  --kinema-elevated: #193346;
+  --kinema-line: #68859B;
+  --kinema-divider: #294256;
+  --kinema-ink: #F1F5F9;
+  --kinema-muted: #A8BAC9;
+  --kinema-overlay: var(--kinema-ink);
+  --kinema-trace-slate: var(--kinema-muted);
+  --kinema-accent: #00B99B;
+  --kinema-accent-ink: #071F31;
+  --kinema-action: #00BD9E;
+  --kinema-action-hover: #00C9A8;
+  --kinema-action-active: #00BE9F;
+  --kinema-caution: #FBBF24;
+  --kinema-stop: #F87171;
+  --kinema-radius-control: 0.5rem;
   --kinema-radius-panel: 0.75rem;
 }

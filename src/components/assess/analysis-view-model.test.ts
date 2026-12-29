@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fixture, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
-import { activeRepIndex, buildChartGroups, clampTimestamp, formatMeasurement, groupReviewHighlights, nearestChartRow } from "./analysis-view-model";
+import { fixture, frontReviewFixture, obscure, run } from "@/lib/biomechanics/__tests__/fixtures";
+import { chartEvents, activeRepIndex, buildChartGroups, clampTimestamp, formatMeasurement, groupReviewHighlights, nearestChartRow } from "./analysis-view-model";
 
 describe("analysis view model", () => {
   it("groups degrees and percentages and preserves exact sample alignment and null gaps", () => {
@@ -77,9 +77,20 @@ describe("analysis view model", () => {
     ]);
     expect(formatMeasurement(0, "°")).toBe("0.0°");
     expect(formatMeasurement(14, "%")).toBe("14.0%");
-    expect(formatMeasurement(4, "pp")).toBe("4.0\u00a0pp");
+    expect(formatMeasurement(4, "pp")).toBe("+4.0\u00a0pp");
     expect(formatMeasurement(150, "ms")).toBe("150\u00a0ms");
     expect(formatMeasurement(null, "%")).toBe("Unavailable");
     expect(formatMeasurement(NaN, "°")).toBe("Unavailable");
   });
+});
+
+it("marks the positional peak and maximum excursion at their actual sample times", async () => {
+  const { reviewExtraction } = await import("@/lib/investigation/review-extraction");
+  const { assessment, analysis } = reviewExtraction(frontReviewFixture());
+  const [positions, changes] = buildChartGroups(analysis.series);
+  expect(chartEvents(assessment.frontSquat!, "%").map(event => event.timestampMs)).toEqual([2000, 1800]);
+  expect(chartEvents(assessment.frontSquat!, "pp").map(event => event.timestampMs)).toEqual([2000, 1800, 5400]);
+  expect(positions.rows[54]["hipDisplacement-smoothed"]).toBeCloseTo(13);
+  expect(changes.rows[54]["hipLateralExcursion-smoothed"]).toBeCloseTo(1);
+  expect(changes.rows[162]["hipLateralExcursion-smoothed"]).toBeCloseTo(-4);
 });

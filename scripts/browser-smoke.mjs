@@ -53,7 +53,7 @@ function monitor(devtools, session, origin) {
     const { pathname, search, hash } = new URL(url);
     const isSampleLaunch = pathname === "/assess" && search === "?sample=front-squat";
     sampleLaunchSeen ||= isSampleLaunch;
-    const allowed = !hash && (!search || isSampleLaunch);
+    const allowed = !hash && (!search || isSampleLaunch || (pathname === "/assess" && search === "?sample=front-squat-synthetic"));
     if (!allowed || containsNote(url)) fail("leaks", "Unexpected app navigation URL");
   }
   function remote(url) {
@@ -77,7 +77,9 @@ function monitor(devtools, session, origin) {
     }
     if (method === "Network.requestWillBeSent" && data.request.url.startsWith(`${origin}/`)) counts.requests++;
     if (method === "Network.webSocketCreated" && remote(data.url)) fail("thirdParty", "Non-local WebSocket");
-    if (method === "Network.responseReceived" && data.response.status >= 400) fail("httpErrors", `HTTP ${data.response.status}`);
+    if (method === "Network.responseReceived" && data.response.status >= 400) {
+      fail("httpErrors", `HTTP ${data.response.status} ${new URL(data.response.url).pathname}`);
+    }
     if (method === "Network.loadingFailed" && !data.canceled) fail("requestFailures", data.errorText);
     if (method === "DOMStorage.domStorageItemAdded" || method === "DOMStorage.domStorageItemUpdated") {
       fail("leaks", "Unexpected browser storage write");
@@ -169,17 +171,37 @@ async function checkNativePreview(devtools, page, label) {
 
 async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch) {
   await page.send("Page.navigate", { url: `${origin}/` });
-  const sampleLink = 'a[href="/assess?sample=front-squat"]';
-  await page.see("Home sample link", sampleLink, "Try sample session");
+  const sampleLink = 'main a[href="/assess?sample=front-squat"]';
+  await page.see("Home sample link", sampleLink, "Try an example");
   await waitFor("Home load", () => page.evaluate(() => document.readyState === "complete"));
   await assertLayout(page, width, "Home");
-  await page.click(sampleLink, "Try sample session");
+  await page.click(sampleLink, "Try an example");
+  const videoReplay = 'section[aria-label="Video replay"]';
+  await page.see("real video evidence", videoReplay, "16.600 s");
+  assert.ok(await page.evaluate(() => {
+    const video = document.querySelector("video");
+    return video.paused && !video.autoplay && video.currentTime === 16.6 &&
+      document.querySelector('input[type="range"]').value === "16.6" &&
+      document.querySelector('tr[aria-current="true"] th')?.getAttribute("aria-label") === "Rep 3, complete";
+  }));
+  await page.click("button", "Replay from start");
+  await page.see("real video restart", videoReplay, "0.000 s");
+  await page.click("button", "View rep 3 at 16.6\u00a0s");
+  await page.see("real video jump", videoReplay, "16.600 s");
+  await page.click("a", "Switch to the synthetic example");
   await page.see("synthetic replay", "#sample-replay-title", "Squat replay");
   assert.ok(sawSampleLaunch(), "Sample launch URL was not observed");
   assert.equal(await page.evaluate(() => location.pathname + location.search), "/assess");
+  await page.see("interactive heading", "main h1", "Interactive example");
+  await waitFor("current sample", () => page.evaluate(() =>
+    document.querySelector('nav [aria-current="page"]')?.textContent.trim() === "Try an example"));
+  assert.equal(await page.evaluate(() => !!document.querySelector('input[type="file"]')), false);
   await check("sample launch");
 
   const timeline = 'section[aria-labelledby="sample-replay-title"] input[type="range"]';
+  await page.see("initial evidence frame", 'section[aria-labelledby="sample-replay-title"]', "Frame 61");
+  await page.click("button", "Replay from start");
+  await waitFor("restart paused", () => page.evaluate(selector => document.querySelector(selector)?.value === "0", timeline));
   await page.click("button", "Play");
   await waitFor("sample clock advance", () => page.evaluate(selector => Number(document.querySelector(selector)?.value) > 0, timeline));
   await page.click("button", "Pause");
@@ -187,11 +209,19 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await page.key("Home");
   await page.key("ArrowRight");
   await waitFor("keyboard scrub", () => page.evaluate(selector => document.querySelector(selector)?.value === "1", timeline));
-  await page.click('[aria-label="Chart measurement unit"] button', "Changes from neutral (pp)");
-  await page.see("chart after unit switch", '[aria-label="Chart legend"]', "Right knee change from neutral");
+  await page.click("summary", "Technical measurements and charts");
+  await page.click('[aria-label="Chart measurement unit"] button', "Changes from standing (pp)");
+  await page.see("chart after unit switch", '[aria-label="Chart legend"]', "Right knee change from standing");
+  await page.see("standing comparison", '[aria-label="Movement observations"]', "farther inward than it was while standing");
   await page.see("recurrence badge", '[aria-label="Repetition evidence"]', "3 of 3");
+  await page.see("chart values", '[aria-label="Chart sample values"]', "ms");
+  await waitFor("visible chart", () => page.evaluate(() => {
+    const svg = document.querySelector(".recharts-surface");
+    return svg && svg.getBoundingClientRect().width > 0 && svg.getBoundingClientRect().width <= svg.parentElement.clientWidth;
+  }));
   await check("replay, chart, and recurrence");
 
+  await page.click("summary", "Explore possible recording factors");
   await page.click("button", "Compare with a similar setup");
   await page.see("guided branch", "main", "Optional matched re-check");
   await page.click("button", "Play");
@@ -211,9 +241,17 @@ async function sampleFlow(devtools, page, origin, width, check, sawSampleLaunch)
   await assertLayout(page, width, "Assess");
   await check("guided branch and evidence alignment");
 
-  await checkPrintLayout(page, "Print movement report", "Kinema movement report", { needle: "Synthetic sample demo" });
-  await checkNativePreview(devtools, page, "Print movement report");
+  await page.click("summary", "Explore possible recording factors");
+  await page.click("summary", "Technical measurements and charts");
+  assert.equal(await page.evaluate(selector => document.querySelector(selector).value, timeline), "2000");
+  await checkPrintLayout(page, "Print summary", "Axivley movement report", { needle: "Synthetic sample demo" });
+  await checkNativePreview(devtools, page, "Print summary");
   await check("movement print rendering and native preview");
+  await page.click("button", "Analyze your own video");
+  await page.see("upload controls", 'input[type="file"]');
+  await waitFor("current upload", () => page.evaluate(() =>
+    document.querySelector('nav [aria-current="page"]')?.textContent.trim() === "Analyze a movement"));
+  await assertPrivateState(page);
 }
 
 async function symptomFlow(devtools, page, width, check) {
@@ -222,9 +260,10 @@ async function symptomFlow(devtools, page, width, check) {
   const prompt = `${intake} h3`;
   const ask = async text => waitFor(text, () => page.evaluate((selector, title) =>
     document.activeElement?.matches(selector) && document.activeElement.textContent === title, prompt, text));
-  await page.click('nav a[href="/symptoms"]', "Symptoms");
-  await page.see("symptom intake", "#symptom-intake-heading", "Symptom intake");
-  await page.press(button, "Start intake");
+  if (width < 768) await page.click("nav button", "Menu");
+  await page.click('nav a[href="/symptoms"]', "Explore symptoms");
+  await page.see("symptom intake", "#symptom-intake-heading", "Describe your symptoms");
+  await page.press(button, "Get started");
   await ask("Where do you feel it?");
   await page.focus(`${intake} select`);
   await page.key("ArrowDown");
@@ -256,22 +295,23 @@ async function symptomFlow(devtools, page, width, check) {
   await check("keyboard intake, screening, and private draft");
 
   const handout = { needle: firstCheck };
-  await checkPrintLayout(page, "Print symptom summary", "Kinema symptom summary", handout);
+  await checkPrintLayout(page, "Print symptom summary", "Axivley symptom summary", handout);
   await page.press(`${intake} input[type="checkbox"]`, undefined, " ");
-  await checkPrintLayout(page, "Print symptom summary", "Kinema symptom summary", { ...handout, includeNote: true });
+  await checkPrintLayout(page, "Print symptom summary", "Axivley symptom summary", { ...handout, includeNote: true });
   assert.equal(await page.evaluate(selector => document.querySelector(`${selector} input[type="checkbox"]`)?.checked, intake), false);
   await checkNativePreview(devtools, page, "Print symptom summary");
   await check("symptom print rendering, one-print consent, and native preview");
 
   await page.press(button, "Clear intake");
   await waitFor("cleared intake focus", () => page.evaluate((selector, text) =>
-    document.activeElement?.textContent === "Start intake" && !document.querySelector(selector)?.textContent.includes(text), intake, note));
+    document.activeElement?.textContent === "Get started" && !document.querySelector(selector)?.textContent.includes(text), intake, note));
   assert.equal(await page.evaluate(() => location.pathname + location.search + location.hash), "/symptoms");
   await assertPrivateState(page);
   await check("intake clear and privacy");
 }
 
 async function historyFlow(page, width, check) {
+  if (width < 768) await page.click("nav button", "Menu");
   await page.click('nav a[href="/history"]', "History");
   await page.see("empty History", "main", "No saved sessions.");
   await page.send("Page.reload");
@@ -297,6 +337,16 @@ async function runViewport(devtools, origin, viewport) {
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1 });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await page.send("Page.navigate", { url: `${origin}/methodology` });
+    await page.see("methodology heading", "h1", "How Axivley works");
+    await waitFor("methodology load", () => page.evaluate(() => document.readyState === "complete"));
+    await assertLayout(page, viewport.width, "Methodology");
+    await page.press("main summary");
+    await page.see("tracking thresholds", "details[open] p", "visibility");
+    assert.ok(await page.evaluate(() =>
+      [...document.querySelectorAll("main a, main summary, footer a")].every(item => item.offsetHeight >= 44)));
+    await assertPrivateState(page);
+    await check("methodology layout, keyboard access and privacy");
     await sampleFlow(devtools, page, origin, viewport.width, check, verification.sawSampleLaunch);
     await symptomFlow(devtools, page, viewport.width, check);
     await historyFlow(page, viewport.width, check);

@@ -11,11 +11,11 @@ const blockedLanguage = [
 ];
 
 function regionIndex() {
-  return within(screen.getByRole("group", { name: "Regions by name" }));
+  return within(screen.getByRole("group", { name: "Find a body area" }));
 }
 
 function regionInspector() {
-  return within(screen.getByRole("region", { name: "Region inspector" }));
+  return within(screen.getByRole("region", { name: "About this area" }));
 }
 
 it("keeps the SVG and region index synchronized across front and back views", () => {

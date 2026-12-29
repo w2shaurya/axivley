@@ -217,6 +217,17 @@ test("official scoring binds every request and digitization file to a final seal
     code: 1, stderr: expect.stringContaining("does not match the final seal and deployment"),
   });
   await json(log, browserLog);
+  const snapshot = completed[0].snapshot;
+  const legacy = { ...snapshot, configVersion: "8.5", rulesVersion: "8.5", movementQuality: undefined,
+    measuredSide: undefined, facingDirection: undefined, trackingSource: undefined, analysisStatus: undefined, analysisReasons: undefined,
+    frontSquat: undefined, observations: snapshot.observations.map(item => ({ ...item, detail: undefined, cue: undefined })),
+    summaryMetrics: snapshot.summaryMetrics.filter(metric => !["leftKneeNeutralAlignment", "rightKneeNeutralAlignment", "hipChangeAtOffsetPeak"].includes(metric.id)) };
+  for (const [replacement, accepted] of [[legacy, true], [{ ...snapshot, measuredSide: undefined }, false], [{ ...snapshot, frontSquat: undefined }, false]] as const) {
+    await json(log, { ...browserLog, attempts: attempts.map(row => key(row) === key(completed[0]) ? { ...row, snapshot: replacement } : row) });
+    const output = await cli("benchmark", [...countArgs, ...flags]);
+    expect(output.stdout.includes("Exact count matches 6/6")).toBe(accepted);
+  }
+  await json(log, browserLog);
   const valid = await cli("benchmark", [...countArgs, ...flags]);
   expect(valid.stdout).toMatch(/\| SQ_HO_01 \| cross-view \| squat-side \| squat-front \| adapted .* Browser attempt \|/u);
   expect(valid.stdout).toContain("Exact count matches 6/6");
@@ -279,3 +290,31 @@ test("exploratory reuse requires --counterfactual and is labeled separately from
   expect(stdout).toMatch(/\| cross-view \| squat-side .* Request export \|/u);
   expect(stdout).not.toContain("Counterfactual replay");
 }, 35_000);
+
+test("validates expanded 8.6 snapshot fields and accepts null review context for other protocols", async () => {
+  const snapshots = syntheticBenchmarkCases().map(({ entry, pose }) => replayParityCase(entry, {
+    ...pose, clip: { ...pose.clip, requestedView: entry.requestedProtocol.endsWith("-side") ? "side" : "front" },
+  }));
+  const snapshot = snapshots[1];
+  const invalid = [
+    { ...snapshot, frontSquat: null },
+    { ...snapshot, frontSquat: { ...snapshot.frontSquat, hip: null } },
+    { ...snapshot, observations: [{ ...snapshot.observations[0], detail: undefined }] },
+    { ...snapshot, observations: [{ ...snapshot.observations[0], cue: "" }] },
+    { ...snapshot, frontSquat: { ...snapshot.frontSquat, knees: { ...snapshot.frontSquat!.knees,
+      right: { ...snapshot.frontSquat!.knees.right, crossingReps: 0 } } } },
+  ];
+  const script = `
+    import { attemptFailure } from "./scripts/attempt-log.mjs";
+    const { snapshots, invalid } = JSON.parse((await import("node:fs")).readFileSync(process.argv[1], "utf8"));
+    const entry = { clipId: "SYN", requestedProtocol: "squat-front" };
+    const row = { ...entry, movement: "squat", status: "completed", build: "1".repeat(64), poseDigest: "2".repeat(64) };
+    const check = snapshot => attemptFailure(entry, { ...row, snapshot }, {}) === null;
+    console.log(JSON.stringify([snapshots.every(check), invalid.every(item => !check(item))]));
+  `;
+  const path = join(root, "snapshot-input.json");
+  await json(path, { snapshots, invalid });
+  const { stdout } = await exec(process.execPath, ["--input-type=module", "-e", script, path],
+    { ...options, cwd: checkout });
+  expect(JSON.parse(stdout)).toEqual([true, true]);
+});

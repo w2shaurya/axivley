@@ -1,4 +1,4 @@
-# Kinema benchmark protocol
+# Axivley benchmark protocol
 
 ## 1. Recording catalog and freeze
 
@@ -57,6 +57,18 @@ Use a natural tempo for the standard clips and aim for three reps where count is
 If the arm-raise held-out catalog is incomplete before predictions are opened, freeze the squat-only fallback of `SQ_HO_01` through `SQ_HO_24`. Report the 24-clip scope and the catalog shortfall. Keep the same squat slots and conditions. An exclusion discovered after unblinding does not trigger the fallback or a replacement.
 
 Freeze the labeling instructions and catalog before running held-out predictions. Keep the held-out footage unavailable to anyone tuning the system. Once the reference labels are resolved, seal the annotation manifest, video inventory, and any digitization file with the evaluated Git commit and production deployment. Keep the browser attempt log with its export checksums, config and rules versions, and model identity. Record any later correction with its reason and preserve the original locked results.
+
+### v8.6 development
+
+Batch 2 remains the historical held-out evaluation of v8.5. For v8.6, the 12 timed Batch 2 squat clips and their 36 annotated repetitions serve as development data only. Independent evaluation of v8.6 requires fresh recordings and blind labels in Batch 2B.
+
+The private development manifest uses `SQ_TIMING_V86_*` aliases to keep the original catalog IDs reserved for held-out scoring. Each case records its source clip ID and pose checksum. Run `node scripts/benchmark.mjs --manifest <development-manifest>` on the copied exports. Phase A (`4207702`) matched the frozen v8.5 report (`c565bb2`) on all 36 timing pairs, with no missed or extra reps. Start, bottom and end MAE were 549.0, 43.7 and 385.1 ms. Mean temporal IoU was 0.6645 and the minimum was 0.556.
+
+Phase B used the same references to evaluate Candidate C. Score start and end against the [refined squat intervals](METHODOLOGY.md#timing-for-complete-squats). Count and bottom come from cycle confirmation. Measurements, highlights and assessment evidence use the original intervals. Phase B matched all 36 reps. Start, bottom and end MAE were 185.1, 43.7 and 138.8 ms. Mean temporal IoU was 0.8871. [Development results and limitations](VALIDATION.md#version-86-development-improvements)
+
+### Planned Batch 2B evaluation
+
+Use a fresh catalog for the 12 primary clips, balanced across front and side, and four supplemental challenge clips. Keep the recordings and labels out of development and tuning. Seal the new inputs and evaluated build before scoring. Report the challenge cases separately from the primary results. The historical Batch 2 catalog and report stay frozen.
 
 ## 2. Blind reference labeling
 
@@ -128,7 +140,7 @@ This fictitious example shows a count and timing reference an annotator could re
 
 **Offline replay.** Read the frozen `kinema.pose.v1` export and the requested protocol for each manifest case. Recompute quality before running the same analysis and assessment. The replay starts with image landmarks and the requested timestamp grid. It measures neither decoder nor inference performance. Missing or unreadable inputs remain failed cases. Unsupported metadata, malformed JSON or invalid samples also yield a failed case. An invalid manifest, an export path outside the manifest directory, or a contradiction between a valid export and its requested movement or reference times stops the run.
 
-**Paired parity.** Compare completed browser cases against replays of their exact exports and the same requests, versions and configurations. Check quality class, reasons and coverage, view and protocol, count eligibility, complete and partial event times, measurements, review evidence, recurrence and jump times. Expect exact equality after comparing equivalent data and ignoring presentation rounding and runtime. Report matching pairs, comparable pairs and all attempted pairs, with a reason for each missing pair. In development or tuning, add `--counterfactual` to `benchmark.mjs` to replay the primary export when a secondary export is missing. The report marks this use of the primary export. Official held-out secondary requests each need their own browser attempt and export.
+**Paired parity.** Compare completed browser cases against replays of their exact exports and the same requests, versions and configurations. Check whole-pose diagnostics, movement tracking class and joint support, analysis status and reasons, measured side, facing, tracking source, view and protocol, count eligibility, complete and partial event times, measurements, review evidence, recurrence and jump times. Expect exact equality after comparing equivalent data and ignoring presentation rounding and runtime. Report matching pairs, comparable pairs and all attempted pairs, with a reason for each missing pair. In development or tuning, add `--counterfactual` to `benchmark.mjs` to replay the primary export when a secondary export is missing. The report marks this use of the primary export. Official held-out secondary requests each need their own browser attempt and export.
 
 Exercise these edge cases in the deterministic pipeline before interpreting real footage. A mid-rep start can contain an uncounted opening segment. A partial final rep stays available for replay and does not increase complete count. A valid static recording yields zero. A visible sub-500 ms cycle can count for the rater and be missed by the 8.3 detector. The decoder can return duplicate or irregular media times while the requested grid stays increasing. Duplicate timestamps in a pose export are invalid. Oblique and back-facing clips exercise view withholding, including count-only squats and ambiguous arm views.
 
@@ -136,10 +148,20 @@ Exercise these edge cases in the deterministic pipeline before interpreting real
 
 Report all request cases, one primary case per unique clip, and secondary cross-view requests separately. Show denominators for each view, protocol, quality, count and timing result. The request-case totals measure system behavior across requested views. The primary totals give one observation per recording. Break down the totals by movement and split when interpreting a real run.
 
+In 8.6, class and acceptance scoring use `trackingQualityClass` from movement tracking. Earlier runs scored the whole-pose class. The per-case `qualityStatus` and `quality` fields still describe the whole pose. A clear tracking result can coexist with an uncertain view or an unusable standing reference. Compare parity snapshots only within matching measurement and rules versions.
+
 - **Categories.** Report the expected-by-predicted counts and exact agreement for view status and effective protocol over the labeled cases. Show valid absence of an effective protocol separately from unavailable input. Report tracking class and binary acceptance confusion where reference labels exist. Prediction accepts `usable` and `caution`, rejects `unusable`, and treats a failed input as unavailable. Quality acceptance and eligibility for a particular movement metric are distinct.
 - **Counts.** Pooled exact count accuracy includes all count-eligible numeric references. Missing or failed predictions count as misses. Pooled MAE uses covered predictions only. The separate breakdown gives exact matches, completed outcomes, returned counts, and MAE with its sample count for cases expected to count and cases expected to withhold. For expected refusals, a completed result with no count is an exact match. A failed attempt stays unavailable. Known arm conflicts, uncertain arm views, and explicit count ineligibility enter the withhold group. A squat with an uncertain view can still count. Returned-count MAE in either group uses only comparisons with both a reference count and a returned count.
 - **Timing.** Match complete intervals in chronological order and require strictly positive overlap. The baseline maximizes the number of matched pairs and then minimizes total absolute turning-point error. Ties favor matching and then skipping a reference before skipping a prediction when scores are otherwise equal. Report missed references and extra predictions separately. A failed prediction misses every labeled reference interval. Zero annotated events remain in the timing-case denominator. Each pair's temporal IoU is its overlap duration divided by union duration. Flag IoU below 0.50 as weak and keep the pair in the timing statistics. Report pooled mean, median and minimum IoU and the weak-pair count. For start, turning point, and end, report mean, median and maximum absolute error in ms and approximate sampled frames (`ms × sampleFps / 1000`). Also report the mean and median signed error in ms, calculated as prediction minus reference for matched pairs. Positive errors mean the predicted event came later. Approximate frames refer to the pose grid.
 - **Measurements.** Summarize manual 2D digitization error by metric, unit and view, with eligible frames, measured frames, and withheld or unmatched frames. Record systematic direction and absolute error where measurement polarity is defined. Use the timing subset to inspect whether wrong or weakly matched reps are hiding poor event coverage.
+
+### Assessment outcomes
+
+Each report gives `outcomeTotals` for all requests, primary clips and cross-view requests. For each group, neutral observations, review observations, `withinBandNoObservation` and `applicableSuppressions` add up to `applicableRules`. The silent rules cover hip shift, front arm elevation and timing differences, and side arm trunk change. `ruleSuppressions` includes view exclusions and partial suppressions, such as a missing knee measurement when the other knee produced an observation. Both appear in the reason counts.
+
+Each case lists observation IDs, rule inputs, suppressions and `measurementAvailability` by summary metric ID. Partial metrics with values count as available. Failed inputs contribute no measurements or rule outcomes. `failedInputsByReason` labels a missing pose path `pose_path_missing`. The original `failures` field uses `unextracted`.
+
+For front squats, `frontSquat` records the median of eligible rep peaks, the strongest peak and the trigger for each knee and the hip. JSON retains the measured values. The hip threshold uses absolute offset. A dash marks a trigger that does not apply. An unavailable standing comparison is distinct from a measured 0 pp change. The largest hip excursion has its own timestamp.
 
 Run `npm.cmd run benchmark -- --synthetic` to check deterministic fixtures without private files. It exits nonzero if any fixture assertion fails. A private offline run can write JSON and Markdown with `--report <stem>`. Keep those reports and all raw artifacts out of version control. Synthetic checks establish scorer behavior. The locked browser and replay evaluations measure performance against independent labels. [Threshold rationale](THRESHOLD_RATIONALE.md)
 
@@ -187,6 +209,12 @@ node scripts/parity.mjs --manifest $kinemaHeldManifest --video-root $kinemaVideo
 ```
 
 Omit `--digitize` when creating a final seal for count and timing only. For a rehearsal on disposable data, omit `--final`, `--base-url`, and `--digitize` to create a v1 draft seal for extraction or parity. Official scoring requires the final seal and its bound browser log. A missing, failed, skipped, or incomplete latest attempt leaves the request unavailable even when a pose export exists. Final replay checks the request and recording identity as well as the export checksum. The browser log records the selected video basename and SHA-256. Post-extraction seal verification and both scorers report the SHA-256 of the attempt log they read. Final resume retries failed or stale requests.
+
+### Decoder diagnostics
+
+For development or tuning, add `--decoder-diagnostics` to `scripts/batch-extract.mjs` and use a fresh attempt log. The JSON log records the requested inference time, the media clock after the seek, the callback’s presentation time and presentation minus request, all in milliseconds. The summary counts equal consecutive presentation times and samples with missing timestamps.
+
+The paused decoder can finish a seek before Chromium delivers a frame callback. The probe uses only metadata received during that seek. A missing, late or unsupported callback leaves the presentation time and difference null. A callback reports a frame sent for presentation, so it cannot establish which pixels the model read. Inference uses the requested grid and the pose export keeps its existing format.
 
 ## 7. Blind video labeling and manual digitization
 

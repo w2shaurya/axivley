@@ -1,10 +1,14 @@
+import type { FrontSquatReview } from "@/lib/assessment/types";
 import { useSyncExternalStore } from "react";
 import type { MovementAnalysisResult, Rep, SummaryMetric } from "@/lib/biomechanics/types";
-import { activeRepIndex, formatMeasurement, formatTime, turningPointLabel } from "./analysis-view-model";
+import { repRows } from "./front-squat-presentation";
+import { metricDisplay } from "./measurement-display";
+import { activeRepIndex, formatTime, turningPointLabel } from "./analysis-view-model";
 import type { ReplayClock } from "./replay-clock";
 import { buttonClass } from "./workbench-styles";
 
 type BreakdownProps = {
+  front?: FrontSquatReview;
   analysis: MovementAnalysisResult;
   clock: ReplayClock;
   onJump: (timestampMs: number) => void;
@@ -13,16 +17,16 @@ type BreakdownProps = {
 function RepTiming({ rep, turningPoint, onJump }: { rep: Rep; turningPoint: string; onJump: BreakdownProps["onJump"] }) {
   const events = [["Start", rep.startMs], [turningPoint, rep.peakOrBottomMs], ["End", rep.endMs]] as const;
   return (
-    <div className="grid grid-cols-3 gap-1.5 @min-[34rem]:flex @min-[34rem]:flex-nowrap">
+    <div className="grid grid-cols-2 gap-1.5 @min-[18rem]:grid-cols-3 @min-[34rem]:flex @min-[34rem]:flex-nowrap">
       {events.map(([label, timestampMs]) => (
         <button
           key={label}
           type="button"
-          aria-label={`Jump to rep ${rep.repIndex} ${label.toLowerCase()} at ${formatTime(timestampMs)}`}
+          aria-label={`Jump to rep ${rep.repIndex} ${label} ${formatTime(timestampMs)}`}
           className={`${buttonClass} min-w-0 flex-col gap-0 whitespace-nowrap px-1.5 py-1 text-xs @min-[34rem]:min-w-max`}
           onClick={() => onJump(timestampMs)}
         >
-          <span className="text-muted">{label}</span>
+          <span className="text-muted">{label}</span>{" "}
           <span className="font-mono tabular-nums">{formatTime(timestampMs)}</span>
         </button>
       ))}
@@ -37,7 +41,7 @@ function RepMeasurements({ repIndex, metrics }: { repIndex: number; metrics: Sum
         <div key={metric.id} className="flex flex-wrap items-baseline justify-between gap-x-2">
           <dt className="text-muted">{metric.label}</dt>
           <dd className="font-mono tabular-nums">
-            {formatMeasurement(metric.repValues.find((entry) => entry.repIndex === repIndex)?.value, metric.units)}
+            {metricDisplay(metric.id, metric.repValues.find((entry) => entry.repIndex === repIndex)?.value, metric.units)}
           </dd>
         </div>
       ))}
@@ -45,7 +49,7 @@ function RepMeasurements({ repIndex, metrics }: { repIndex: number; metrics: Sum
   );
 }
 
-export function RepetitionBreakdown({ analysis, clock, onJump }: BreakdownProps) {
+export function RepetitionBreakdown({ analysis, clock, onJump, front }: BreakdownProps) {
   const { reps } = analysis;
   const active = useSyncExternalStore(clock.subscribe, () => activeRepIndex(reps, clock.read()), () => null);
   const turningPoint = turningPointLabel(analysis.movement);
@@ -76,14 +80,19 @@ export function RepetitionBreakdown({ analysis, clock, onJump }: BreakdownProps)
                   </span>
                 </th>
                 <td role="cell" className="font-mono text-xs tabular-nums @min-[34rem]:py-3 @min-[34rem]:pr-3">
-                  <span className="mr-1 font-sans text-muted @min-[34rem]:sr-only">Duration </span>{formatTime(rep.durationMs)}
+                  <span className="mr-1 font-sans text-muted @min-[34rem]:sr-only">Duration </span>{formatTime(rep.durationMs, 2)}
                 </td>
                 <td role="cell" className="col-span-2 min-w-0 @min-[34rem]:py-3 @min-[34rem]:pr-3">
                   <RepTiming rep={rep} turningPoint={turningPoint} onJump={onJump} />
                 </td>
                 {metrics.length > 0 ? (
                   <td role="cell" className="col-span-2 border-t border-line pt-2 @min-[34rem]:border-t-0 @min-[34rem]:py-3">
-                    <RepMeasurements repIndex={rep.repIndex} metrics={metrics} />
+                    {front && rep.status === "complete" ? <details className="text-xs">
+                      <summary className="cursor-pointer">Positions and changes</summary>
+                      <dl className="mt-2 grid gap-2">{repRows(front, rep.repIndex).map(row =>
+                        <div key={row.label}><dt className="text-muted">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+                    </details> : <RepMeasurements repIndex={rep.repIndex}
+                      metrics={metrics.filter(metric => !metric.id.endsWith("NeutralAlignment"))} />}
                   </td>
                 ) : null}
               </tr>

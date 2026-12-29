@@ -127,9 +127,19 @@ export function checkView(frames: PixelFrame[], { movement, requestedView }: Pos
   };
 }
 
-function visibilityScore(frames: PoseFrame[], side: Side, chain: "body" | "leg") {
+export type SideSelectionChain = "squat-side" | "arm-raise-side" | "leg";
+
+/** Anatomical landmark indices for a fixed side, independent of image direction and units. */
+export function chainIndices(side: Side, chain: SideSelectionChain) {
   const { shoulder, elbow, wrist, hip, knee, ankle } = joints[side];
-  const indices = chain === "leg" ? [hip, ankle] : [shoulder, elbow, wrist, hip, knee, ankle];
+  if (chain === "leg") return [hip, ankle];
+  if (chain === "squat-side") return [shoulder, hip, knee, ankle];
+  return [shoulder, elbow, wrist, hip, knee, ankle];
+}
+
+/** Unitless mean over detected frames. Missing or cropped image points contribute zero. */
+export function visibilityScore(frames: PoseFrame[], side: Side, chain: SideSelectionChain) {
+  const indices = chainIndices(side, chain);
   let sum = 0, count = 0;
   for (const frame of frames) {
     if (!frame.detected) continue;
@@ -143,7 +153,7 @@ function visibilityScore(frames: PoseFrame[], side: Side, chain: "body" | "leg")
 }
 
 /** Anatomical side with higher unitless mean visibility, treating out-of-frame points as unsupported. */
-export function selectSide(frames: PoseFrame[], minVisibility: number, chain: "body" | "leg" = "body"): MeasuredSide {
+export function selectSide(frames: PoseFrame[], minVisibility: number, chain: SideSelectionChain): MeasuredSide {
   const left = visibilityScore(frames, "left", chain), right = visibilityScore(frames, "right", chain);
   if (Math.max(left, right) < minVisibility || Math.abs(left - right) < Number.EPSILON) return "none";
   return left > right ? "left" : "right";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { ClipMetadata } from "@/lib/video/local-video";
 import { findNearestPoseFrame } from "@/lib/pose/find-nearest-pose-frame";
 import { lowVisibility } from "@/lib/pose/quality";
 import type { PoseFrame } from "@/lib/pose/types";
@@ -12,17 +13,21 @@ import { buttonClass } from "./workbench-styles";
 const emptyFrames: readonly PoseFrame[] = [];
 
 export type ReplayHandle = { seekToMs: (timestampMs: number) => void };
-type ReplayProps = { url: string; result?: { frames: readonly PoseFrame[] }; clock: ReplayClock; ref: Ref<ReplayHandle> };
+type ReplayProps = {
+  url: string; result?: { frames: readonly PoseFrame[] }; clock: ReplayClock; ref: Ref<ReplayHandle>;
+  example?: { clip: ClipMetadata; timestampMs: number };
+  onError: (message: string) => void;
+};
 
-export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
+export function VideoReplay({ url, result, clock, ref, onError, example }: ReplayProps) {
   const frames = result?.frames ?? emptyFrames;
+  const evidenceMs = example?.timestampMs;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [duration, setDuration] = useState(0);
   const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [error, setError] = useState("");
   const frame = findNearestPoseFrame(frames, timeMs);
   const updateTime = useCallback((timestampMs: number) => {
     setTimeMs(timestampMs);
@@ -33,7 +38,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    const overlay = createPoseOverlay(canvas, video);
+    const overlay = createPoseOverlay(canvas, video, evidenceMs);
     const update = (mediaTime = video.currentTime) => {
       const timestampMs = mediaTime * 1000;
       updateTime(timestampMs);
@@ -70,7 +75,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
       events.forEach((event) => video.removeEventListener(event, sync));
       if (callback !== undefined) video.cancelVideoFrameCallback(callback);
     };
-  }, [frames, showOverlay, updateTime]);
+  }, [frames, showOverlay, updateTime, evidenceMs]);
 
   const seekToMs = useCallback((timestampMs: number) => {
     const video = videoRef.current;
@@ -96,7 +101,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
     try {
       await video.play();
     } catch {
-      setError("This clip could not play. Try reopening it.");
+      onError("This video could not play. Try reopening it.");
     }
   }
 
@@ -113,16 +118,24 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
           muted
           playsInline
           preload="auto"
-          aria-label="Selected local video"
+          aria-label={example ? "Face-blurred front squat" : "Selected local video"}
           className="block max-h-[58vh] min-h-32 w-full object-contain"
           onLoadedMetadata={(event) => {
-            const seconds = event.currentTarget.duration;
+            const video = event.currentTarget;
+            const seconds = video.duration;
+            if (example && (video.videoWidth !== example.clip.widthPx || video.videoHeight !== example.clip.heightPx ||
+              !Number.isFinite(seconds) || Math.abs(seconds - example.clip.durationS) > 0.001)) {
+              onError("Example video metadata mismatch");
+              return;
+            }
+            onError("");
             setDuration(Number.isFinite(seconds) && seconds > 0 ? seconds : 0);
+            if (example) seekToMs(example.timestampMs);
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
-          onError={() => setError("This browser could not decode the video. Try another file.")}
+          onError={() => onError("This browser could not decode the video. Try another MP4, MOV, or WebM file.")}
         />
         <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
       </div>
@@ -133,7 +146,7 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
             type="range"
             min={0}
             max={duration || 1}
-            step="any"
+            step={example ? 0.001 : "any"}
             disabled={!duration}
             value={timeMs / 1000}
             onChange={(event) => seekToMs(event.currentTarget.valueAsNumber * 1000)}
@@ -142,9 +155,11 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={buttonClass} disabled={!duration} onClick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
+          {example && <button type="button" className={buttonClass} disabled={!duration}
+            onClick={() => seekToMs(0)}>Replay from start</button>}
           <button type="button" className={buttonClass} disabled={!frame || frame.frameIndex === 0} onClick={() => step(-1)}>Previous frame</button>
           <button type="button" className={buttonClass} disabled={!frame || frame.frameIndex >= frames.length - 1} onClick={() => step(1)}>Next frame</button>
-          <label className="flex min-h-10 items-center gap-2 px-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 px-2 text-sm">
             <input type="checkbox" checked={showOverlay} disabled={!frames.length} onChange={(event) => setShowOverlay(event.currentTarget.checked)} className="accent-accent focus-visible:outline-2 focus-visible:outline-accent" />
             Show skeleton
           </label>
@@ -154,7 +169,6 @@ export function VideoReplay({ url, result, clock, ref }: ReplayProps) {
           {frame && <span>Frame {frame.frameIndex + 1} / {frames.length}</span>}
           <span>{visibility}</span>
         </div>
-        {error && <p role="alert" className="text-sm text-stop">{error}</p>}
       </div>
     </section>
   );

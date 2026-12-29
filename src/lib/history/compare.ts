@@ -93,6 +93,7 @@ function compareMetrics(before: readonly SummaryMetric[], after: readonly Summar
     const b = comparison.get(id) ?? null;
     const definitionChanged = a !== null && b !== null && metricDefinition(a) !== metricDefinition(b);
     return { id, label: a?.label ?? b!.label, baseline: a, comparison: b, definitionChanged,
+      deltaUnit: a?.units === "%" ? "pp" as const : a?.units,
       delta: a && b && !definitionChanged ? delta(a.value, b.value) : null };
   });
 }

@@ -2,7 +2,7 @@ import { evaluatePoseQuality } from "@/lib/pose/quality";
 import { buildPoseExport } from "./exportPose";
 import { events, type BenchmarkCase } from "./manifest";
 import { buildBenchmarkReport, runBenchmarkCase, type BenchmarkReport } from "./run";
-import { centers, fixture, motion } from "./synthetic-pose";
+import { centers, fixture, motion, motionRadiusFrames } from "./synthetic-pose";
 
 export function wideStanceSquat(depthOffset: -15 | 15) {
   const input = fixture("squat", "front");
@@ -21,12 +21,12 @@ export function wideStanceSquat(depthOffset: -15 | 15) {
 
 function referenceReps(leadingFrames: number, trailingFrames: number) {
   const ms = (frame: number) => Math.round(frame * 1000 / 30);
-  // Boundaries on the fixture's known, unfiltered trajectory at the neutral return band.
+  // Squats use the full motion envelope. Arm raises use the neutral return band.
   return centers.map(center => ({ startMs: ms(center - leadingFrames), peakOrBottomMs: ms(center), endMs: ms(center + trailingFrames) }));
 }
 
 export function syntheticBenchmarkCases() {
-  const squatReps = referenceReps(25, 26);
+  const squatReps = referenceReps(motionRadiusFrames, motionRadiusFrames);
   const wide = wideStanceSquat(-15), loaded = wideStanceSquat(15), side = fixture("squat", "side");
   const frontRaise = fixture("arm-raise", "front"), sideRaise = fixture("arm-raise", "side");
   const oblique = fixture("squat", "front");

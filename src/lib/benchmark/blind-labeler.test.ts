@@ -114,7 +114,7 @@ test("loopback status, byte ranges, and atomic manifest saves make no pose or at
   expect(await wrongHost(origin)).toBe(403);
   const page = await fetch(origin);
   expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
-  expect(await page.text()).toContain("<h1>Kinema blind labeler</h1>");
+  expect(await page.text()).toContain("<h1>Axivley blind labeler</h1>");
   const initial = await status(origin);
   expect(initial.clips[0]).toMatchObject({ clipId, state: "pending" });
   expect(JSON.stringify(initial)).not.toMatch(/posePath|requestedProtocol|condition|SENTINEL/u);
