@@ -19,6 +19,16 @@ const steps = [
   "Generate observations and sync replay",
 ];
 
+const references = [
+  ["Axivley source code", brand.repositoryUrl],
+  ["Measurement methodology", brand.docs.methodology],
+  ["Assessment rules", brand.docs.assessmentRules],
+  ["Validation and limitations", brand.docs.validation],
+  ["Frozen v8.5 Batch 2 results", brand.docs.batch2Results],
+  ["Benchmark protocol", brand.docs.benchmarkProtocol],
+  ["Earlier squat research", brand.researchUrl],
+] as const;
+
 export default function MethodologyPage() {
   return (
     <article className="mx-auto max-w-4xl space-y-9 leading-relaxed text-muted [&_h2]:mb-3 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_p+p]:mt-3">
@@ -130,6 +140,15 @@ export default function MethodologyPage() {
           {brand.name}’s measurement and assessment code runs in a web app built with Next.js and React.
           Google’s MediaPipe Pose supplies the landmark estimates. Development included AI assistance.
         </p>
+        <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
+          {references.map(([label, href]) => (
+            <li key={href}>
+              <a href={href} className="inline-flex min-h-11 items-center text-accent underline underline-offset-4">
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
       </section>
     </article>
   );

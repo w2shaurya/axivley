@@ -1,6 +1,17 @@
+const repositoryUrl = "https://github.com/w2shaurya/axivley";
+const docsUrl = `${repositoryUrl}/blob/main/docs`;
+
 export const brand = {
   name: "Axivley",
   formerName: "Kinema",
+  repositoryUrl,
+  docs: {
+    methodology: `${docsUrl}/METHODOLOGY.md`,
+    assessmentRules: `${docsUrl}/ASSESSMENT_RULES.md`,
+    validation: `${docsUrl}/VALIDATION.md`,
+    batch2Results: `${docsUrl}/evaluation/BATCH_2_RESULTS.md`,
+    benchmarkProtocol: `${docsUrl}/BENCHMARK_PROTOCOL.md`,
+  },
   researchUrl: "https://github.com/w2shaurya/biomechanical-pose-estimation",
   tagline: "Understand your movement.",
   description: "Review squats and overhead arm raises from a video in your browser.",
